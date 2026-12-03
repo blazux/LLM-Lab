@@ -13,13 +13,13 @@ export interface CorpusChoice {
   validationSplit?: string
 }
 
-// Dataset cards and Hub configurations checked on 2026-10-16.
+// Dataset cards and Hub configurations checked on 2026-11-20.
 // Published corpus sizes are context, never the amount a run must consume.
 export const PRETRAINING_CORPORA: CorpusChoice[] = [
   {
-    id: 'stories', title: 'TinyStories', language: 'English', purpose: 'My first experiment',
+    id: 'stories', title: 'TinyStories', language: 'English', purpose: 'First experiment',
     size: 'About 2.1M training stories', license: 'CDLA-Sharing 1.0',
-    quality: 'Short synthetic stories with a simple vocabulary. A small model can learn recognizable story completion.',
+    quality: 'Short synthetic stories with a simple vocabulary for observing next-token learning at a small scale.',
     limitation: 'Narrow vocabulary and subject matter. Success here does not imply general knowledge or assistant skills.',
     source: { name: 'roneneldan/TinyStories', split: 'train', revision: 'f54c09fd23315a6f9c86f9dc80f725de7d8f9c64' },
     validationSplit: 'validation',
@@ -37,6 +37,7 @@ export const PRETRAINING_CORPORA: CorpusChoice[] = [
     quality: 'Language-specific filtering and deduplication of web text. The fra_Latn configuration selects French.',
     limitation: 'Broad web text, not an educational-only selection. Use a tokenizer that represents French efficiently.',
     source: { name: 'HuggingFaceFW/fineweb-2', subset: 'fra_Latn', split: 'train', revision: 'af9c13333eb981300149d5ca60a8e9d659b276b9' },
+    validationSplit: 'test',
   },
   {
     id: 'textbooks', title: 'Cosmopedia v2', language: 'English', purpose: 'Educational synthetic text',
@@ -55,9 +56,66 @@ export const PRETRAINING_CORPORA: CorpusChoice[] = [
 ]
 
 export function corpusSources(choice: CorpusChoice, trainDocuments?: number) {
-  const base = { ...choice.source, text_field: 'text' }
+  const base = { ...choice.source, text_field: choice.source.text_field || 'text' }
   return {
     datasets: [{ ...base, skip: choice.validationSplit ? 0 : 512, ...(trainDocuments ? { take: trainDocuments } : {}) }],
     validation_datasets: [{ ...base, split: choice.validationSplit ?? base.split, take: 512 }],
   }
 }
+
+export const TRAINING_DOCUMENT_BUDGETS = [
+  { documents: 2000, label: '2,000 · pipeline check' },
+  { documents: 40000, label: '40,000 · initial experiment' },
+  { documents: 200000, label: '200,000 · larger sample' },
+] as const
+
+export interface PostTrainingCorpus {
+  id: string
+  title: string
+  language: string
+  purpose: string
+  size: string
+  description: string
+  schema: string
+  license: string
+  limitation: string
+  source: DatasetEntry
+}
+export const SFT_CORPORA: PostTrainingCorpus[] = [
+  {
+    id: 'smol-smoltalk', title: 'Smol-SmolTalk', language: 'English', purpose: 'Instruction-following demonstrations',
+    size: '460,341 training conversations', license: 'Apache 2.0',
+    description: 'A mixture of synthetic instruction and conversation examples used for small-model supervised fine-tuning.',
+    schema: 'messages: a list of role/content messages',
+    limitation: 'Generated demonstrations can contain errors. SFT adapts an existing model; it does not replace pretraining.',
+    source: { name: 'HuggingFaceTB/smol-smoltalk', subset: 'default', split: 'train' },
+  },
+  {
+    id: 'ultrachat', title: 'UltraChat 200k', language: 'English', purpose: 'Multi-turn conversation demonstrations',
+    size: '207,865 conversations in train_sft', license: 'MIT',
+    description: 'Filtered synthetic conversations with several user and assistant turns.',
+    schema: 'messages: a list of role/content messages',
+    limitation: 'Synthetic conversations are not verified answers. Inspect examples and choose a context length that fits the turns selected for training.',
+    source: { name: 'HuggingFaceH4/ultrachat_200k', subset: 'default', split: 'train_sft' },
+  },
+]
+export const PREFERENCE_CORPORA: PostTrainingCorpus[] = [
+  {
+    id: 'hh-rlhf', title: 'HH-RLHF', language: 'English', purpose: 'Helpful and harmless response preferences',
+    size: '160,800 training preference pairs', license: 'MIT',
+    description: 'Chosen and rejected conversation strings collected for helpfulness and harmlessness comparisons.',
+    schema: 'chosen/rejected: full conversation strings with Human/Assistant role markers',
+    limitation: 'These judgments reflect the collection tasks and annotators. They are not a general measure of response quality.',
+    source: { name: 'Anthropic/hh-rlhf', split: 'train' },
+  },
+]
+export const PROMPT_CORPORA: PostTrainingCorpus[] = [
+  {
+    id: 'ultrachat-prompts', title: 'UltraChat prompts', language: 'English', purpose: 'Prompts for reward-scored generation',
+    size: '256,032 prompts in train_gen', license: 'MIT',
+    description: 'Use the initial prompt column; PPO or GRPO generates new responses and scores them with the configured reward model.',
+    schema: 'prompt: a nonempty string',
+    limitation: 'A reward model and a trained policy checkpoint are required. Reward scores can favor behavior that differs from the intended task.',
+    source: { name: 'HuggingFaceH4/ultrachat_200k', subset: 'default', split: 'train_gen' },
+  },
+]

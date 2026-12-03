@@ -6,7 +6,7 @@ from model.factory import build_model
 from data import load_tokenizer
 
 
-def load_model_for_inference(checkpoint_path: str, device: str = None):
+def load_model_for_inference(checkpoint_path: str, device: str = None, local_files_only: bool = False):
     """Load model from checkpoint for inference (supports both base and RLHF models)"""
     # Clean up any existing GPU memory first
     if torch.cuda.is_available():
@@ -29,7 +29,13 @@ def load_model_for_inference(checkpoint_path: str, device: str = None):
     model_config = checkpoint['model_config']
 
     # Load tokenizer
-    tokenizer = load_tokenizer(model_config.tokenizer_name)
+    if local_files_only:
+        from transformers import AutoTokenizer
+        tokenizer = AutoTokenizer.from_pretrained(model_config.tokenizer_name, local_files_only=True)
+        if tokenizer.pad_token_id is None:
+            tokenizer.pad_token = tokenizer.eos_token
+    else:
+        tokenizer = load_tokenizer(model_config.tokenizer_name)
 
     # Note: SFT models now use text markers ("User:", "Assistant:") instead of special tokens
     # No tokenizer modifications needed - the model already knows these tokens

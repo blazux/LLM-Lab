@@ -95,6 +95,8 @@ export interface TrainingConfig {
   wsd_decay_fraction: number
   z_loss_weight: number
   use_compile: boolean
+  gradient_checkpointing?: boolean
+  use_8bit_optimizer?: boolean
   use_doc_masks: boolean
   eval_every: number
   eval_steps: number
@@ -187,7 +189,8 @@ export interface Project {
   modelConfig: ModelConfig
   trainingConfig: TrainingConfig | SFTConfig | RLHFConfig
   currentStep: number
-  lastRunId?: string
+  lastRunId?: string | null
+  revision?: number
 }
 
 // ─── API / Training Status ───────────────────────────────────────────────────
@@ -332,6 +335,7 @@ export function defaultTrainingConfig(): TrainingConfig {
 export function defaultSFTConfig(): SFTConfig {
   return {
     ...defaultTrainingConfig(),
+    datasets: [{ name: 'HuggingFaceTB/smol-smoltalk', subset: 'default', split: 'train' }],
     policy_checkpoint: '',
     use_lora: false,
     lora_preset: 'attention_only',
@@ -371,6 +375,6 @@ export function defaultRLHFConfig(): RLHFConfig {
     temperature: 1.0,
     top_k: 0,
     top_p: 1.0,
-    datasets: [{ name: 'Anthropic/hh-rlhf', split: 'train' }],
+    datasets: [{ name: 'HuggingFaceH4/ultrachat_200k', subset: 'default', split: 'train_gen' }],
   }
 }

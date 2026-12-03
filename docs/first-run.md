@@ -4,6 +4,9 @@ Install and launch using [the installation guide](installation.md), then open th
 local address printed by `bash gui/start.sh`. Keep the terminal open. Python
 3.11–3.13 is supported; select the CUDA environment to use your NVIDIA GPU.
 
+Projects are saved on the Lab server. Browsers connected to the same
+installation can use the same project links.
+
 1. Create a **Pretrain** project. Open **Architecture templates**, choose
    **Llama 3 / Nano**, and build its editable graph. This creates random weights,
    not a downloaded language model. Keep the tokenizer setting or select your

@@ -8,7 +8,8 @@ general language benchmark or an instruction-following assistant.
 ## Open the experiment
 
 Follow the [installation guide](installation.md) and open LLM-Lab. Choose
-**Open guided experiment** on the project dashboard. You can also append
+**Learn**, then **Open guided experiment** under **Understand a language model**.
+You can also append
 `#experiment=small-model-learning` to your own Lab address. Opening the page
 does not start training.
 

@@ -31,7 +31,7 @@ def export_assembly(checkpoint_path, output_dir, config, name, description, lice
     here = Path(__file__).parent
     for file in ['configuration_assembly.py', 'modeling_assembly.py']:
         shutil.copy2(here / 'custom_model_files' / file, root / file)
-    for runtime_file in ['assembly_runtime.py', 'assembly_schema.py', 'modern_bricks.py']:
+    for runtime_file in ['assembly_runtime.py', 'assembly_schema.py', 'modern_bricks.py', 'attention_observer.py']:
         shutil.copy2(here.parent / 'model' / runtime_file, root / runtime_file)
     (root / 'requirements.txt').write_text('torch>=2.7.0\ntransformers==5.20.1\nsafetensors>=0.4.0\n')
     metadata = {'assembly_template': getattr(config, 'assembly_template', None), 'author': author, 'tags': tags or [], 'datasets': datasets or [], 'metrics': metrics or {}}

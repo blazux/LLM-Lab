@@ -1,11 +1,27 @@
 # Capabilities and limitations
 
-LLM-Lab's core learning path is **small dense causal text pretraining**. Graph
-connections define executable computation; runs keep their configuration,
-measurements and checkpoints. Modern templates, SFT and policy optimization
-remain experimental. The current version is a release candidate.
+LLM-Lab provides a **44-chapter curriculum** and a separate **Projects** workflow.
+Graph connections define executable computation; runs keep their configuration,
+measurements and checkpoints. Modern templates and policy optimization in
+Projects remain experimental. The current version is a release candidate.
 
-## Workflows
+## Curriculum
+
+Chapters 1–20 cover classification, language modeling, explicit transformers,
+pretraining and dense inference. Chapters 21–33 add reference implementations of
+expert routing, recurrence, compressed and shared caches, selected-block
+attention, Muon, multi-token prediction and greedy speculative decoding.
+Chapters 34–37 provide versioned architecture references and reduced executable
+constructions. Chapters 38–44 provide SFT, LoRA, uniform packed four-bit
+adaptation, DPO, arithmetic GRPO, distillation and standalone export.
+
+The post-training path uses float32 and one batch per update. Four-bit bases
+are dequantized for floating-point multiplication; this is not an NF4 or fused
+four-bit implementation. Speculative verification compares its generated tokens
+with an independently executed greedy target. Timing and storage observations
+describe the measured configuration and scope. See the [chapter guide](chapters.md).
+
+## Projects workflows
 
 | Feature | Scope |
 | --- | --- |
@@ -67,7 +83,7 @@ convolution fallbacks remain available without optional accelerators, with
 substantial performance limits. Optional FLA and causal-convolution packages are
 not installed as part of the default environment. Compilation is optional.
 
-Assembled graph generation currently recomputes the prefix; it does not implement
+Projects graph generation currently recomputes the prefix; it does not implement
 an optimized hybrid KV cache or asynchronous n-gram offload. Weights normally
 reside on the selected device. Assembly exports support unpadded sequences and
 require their declared dependency versions and `trust_remote_code=True`.

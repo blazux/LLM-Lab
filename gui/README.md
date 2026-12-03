@@ -1,214 +1,89 @@
-# LLM Lab GUI
+# LLM-Lab graphical interface
 
-A visual, drag-and-drop interface for building and configuring LLM models. Build your model like LEGO blocks!
+Build a language model, prepare its data and follow its training in the browser.
+Use **Projects** for your models, **Model Tools** for saved checkpoints, and
+**Learn** for guided experiments linked to
+[Understanding AI](https://www.thelastserver.com/understanding-ai/).
 
-## Features
+## Start locally
 
-- **Visual Model Builder**: Drag and drop components to design your LLM architecture
-- **Interactive Canvas**: Connect blocks with visual flow connections
-- **Real-time Validation**: Instant feedback on model configuration
-- **Beautiful UI**: Modern, animated interface with smooth interactions
-- **Component Library**:
-  - 🔤 Tokenizer blocks
-  - 📍 Positional encoding (RoPE, ALiBi, sinusoidal and learned embeddings)
-  - 👁️ Attention mechanisms (MHA, GQA, MQA, MLA)
-  - ⚡ Feed-forward networks with various activations
-  - 🔷 Complete transformer layers
+Follow the [installation guide](../docs/installation.md) for Python, Node and
+CPU/CUDA requirements. From the repository root:
 
-## Architecture
-
-```
-gui/
-├── backend/          # FastAPI server
-│   ├── main.py      # API server
-│   └── api/         # API routes
-└── frontend/         # React + TypeScript
-    └── src/
-        ├── components/    # UI components
-        │   ├── AssemblyWorkshop.tsx         # React Flow canvas
-        │   ├── ArchitectureTemplates.tsx        # Component palette
-        │   └── nodes/             # Custom node types
-        └── styles/        # CSS styles
-```
-
-## Current setup
-
-Use the [supported installation guide](../docs/installation.md) and
-`LLMLAB_DEVICE=cpu bash gui/start.sh` from the repository root (or choose CUDA).
-The launcher installs model and API dependencies together in `.venv`.
-The historical manual instructions below install only API dependencies and are
-not a complete standalone installation.
-
-## Historical manual setup
-
-### Backend Setup
-
-1. Navigate to the backend directory:
 ```bash
-cd gui/backend
+bash gui/start.sh
 ```
 
-2. Install Python dependencies:
+Open **http://127.0.0.1:5174** and keep the terminal open. The launcher installs
+both model and API dependencies, starts or reuses the API on port **8000**, then
+starts the frontend. `Ctrl+C` stops the servers it started. Use
+`LLMLAB_DEVICE=cpu` or `LLMLAB_DEVICE=cuda` before the command to select the
+installation explicitly. Port and environment overrides are documented in the
+[installation guide](../docs/installation.md#start-the-interface).
+
+Opening the interface or a learning path does not start training. Run controls
+start the work explicitly.
+
+## Find your way around
+
+| Menu | What you can do |
+| --- | --- |
+| **Projects** | Create or reopen a model project and work through Model, Dataset, Training and Run. |
+| **Model Tools** | Select a saved checkpoint for Playground, Export & Push, or Merge LoRA. Available operations depend on its format; see the [capability matrix](../docs/capabilities.md). |
+| **Learn** | Explore prediction and generation, small-model learning, context and attention, and residual connections. Sampling and attention experiments require a recorded checkpoint. |
+
+## Create a project
+
+1. In **Projects**, select **New Project**, enter a name and choose **Pretrain**.
+   SFT and RLHF are marked experimental.
+2. In **Model**, choose an architecture template or edit the visual graph.
+   Read its tokenizer vocabulary and validate the graph. Templates configure a
+   model with random weights; they do not download a pretrained checkpoint.
+3. In **Dataset**, select your text sources and held-out validation data.
+   Review the dataset's license and download requirements.
+4. In **Training**, set the batch size, learning rate and update budget.
+   Check the token budget before starting.
+5. In **Run**, start when ready. Follow recorded metrics and logs, stop a run,
+   or resume an available checkpoint. A few updates verify the workflow; use
+   validation data and generated samples to assess what the model has learned.
+6. Open **Model Tools** to try the checkpoint in **Playground** or export it.
+   A local export writes files on the Lab server. Publishing to the Hub requires
+   the separate **Push to Hub** action.
+
+The [first-run guide](../docs/first-run.md) walks through these steps. The
+[visual workshop guide](../docs/visual-workshop.md) explains graph connections,
+repeated blocks and layer settings.
+
+## Keep your projects and results
+
+Projects are saved on the Lab server, including their graph and settings.
+Another browser connected to the same installation sees the same saved
+projects. Keep the server's data directory and the referenced tokenizer, data
+and checkpoint files across upgrades. Paths refer to the server or container,
+not to the computer running your browser.
+
+The **Run** view restores recorded history; **Model Tools** can filter
+checkpoints by recorded run. See [recorded runs](../docs/minimal-pretraining.md#recorded-runs-in-the-interface)
+for storage and resume details, and [project storage](../docs/installation.md#projects-and-browser-access)
+for migration, backups and save conflicts.
+
+## Guides
+
+- [Datasets and validation splits](../docs/datasets.md)
+- [Small-model learning](../docs/learning-path.md)
+- [Sampling and token-by-token generation](../docs/sampling.md)
+- [Context and attention](../docs/context-attention.md)
+- [Residual connections](../docs/residual-connections.md)
+- [Supported and experimental capabilities](../docs/capabilities.md)
+
+## Frontend development
+
+After installing the runtime and frontend dependencies:
+
 ```bash
-pip install -r requirements.txt
+npm --prefix gui/frontend test
+npm --prefix gui/frontend run build
 ```
 
-3. Start the FastAPI server:
-```bash
-python main.py
-```
-
-The API will be available at `http://localhost:8000`
-- API docs: `http://localhost:8000/docs`
-
-### Frontend Setup
-
-1. Navigate to the frontend directory:
-```bash
-cd gui/frontend
-```
-
-2. Install Node.js dependencies:
-```bash
-npm install
-```
-
-3. Start the development server:
-```bash
-npm run dev
-```
-
-The GUI will be available at `http://localhost:5173`
-
-## Usage
-
-1. **Start both servers** (backend and frontend)
-2. **Open your browser** to `http://localhost:5173`
-3. **Drag blocks** from the left sidebar onto the canvas
-4. **Connect blocks** by dragging from one node's handle to another
-5. **Click any block** to configure its parameters (panel slides in from right)
-6. **Create loops for repeated layers:**
-   - Build ONE layer by connecting blocks from bottom-to-top (Norm → Attention → Norm → FFN)
-   - Connect the top block back down to the bottom (creates a loop arrow!)
-   - The loop arrow appears going around the RIGHT side
-   - Click the glowing "↺ Repeat ×24" badge to configure layer count
-
-**Note:** Models are built **bottom-to-top** like the original Transformer paper - tokenizer at bottom, output at top!
-7. **Generate config** when ready (coming soon)
-
-💡 **Pro Tip:** Instead of dragging 24 individual layers, draw a loop! Connect the end of your layer back to the beginning, and the system creates a beautiful loop arrow with a repetition counter.
-
-## Component Blocks
-
-### 🔤 Tokenizer Block (Purple)
-- Starting point for any model
-- Converts text to tokens
-- Configurable tokenizer (HuggingFace)
-
-### 📍 Positional Encoding (Blue)
-- RoPE - Rotary Position Embeddings
-- ALiBi - Attention with Linear Biases
-- YARN - Yet Another RoPE Extension
-- Sinusoidal - Original Transformer
-
-### 🔄 Normalization (Yellow)
-- RMSNorm (faster, modern)
-- LayerNorm (traditional)
-- Essential for training stability
-
-### 👁️ Attention Block (Green)
-- MHA - Multi-Head Attention
-- GQA - Grouped-Query Attention
-- MQA - Multi-Query Attention
-- MLA - Multi-Head Latent Attention
-
-### ⚡ Feed Forward (Orange)
-- SwiGLU activation
-- GELU, ReLU, SiLU
-- Configurable hidden dimensions
-
-### 🔁 Loop Arrows
-- Connect backward to create loops
-- Glowing violet arrows with badges
-- Click badge to set repeat count (1-96)
-- Curves around blocks for clarity
-
-## Keyboard Shortcuts
-
-- `Delete` / `Backspace` - Delete selected nodes
-- `Ctrl/Cmd + C` - Copy selected nodes
-- `Ctrl/Cmd + V` - Paste nodes
-- `Ctrl/Cmd + Z` - Undo
-- Mouse wheel - Zoom in/out
-- Click + Drag - Pan canvas
-
-## Coming Soon
-
-- [ ] Config generation from visual layout
-- [ ] Load existing configs into visual editor
-- [ ] Training pipeline builder
-- [ ] Real-time parameter count calculation
-- [ ] Memory usage estimation
-- [ ] Model presets (GPT-2, Llama-style, etc.)
-- [ ] Export to JSON config
-- [ ] Training job submission
-- [ ] Real-time training logs
-- [ ] Checkpoint browser
-
-## Tech Stack
-
-### Frontend
-- **React** with TypeScript
-- **React Flow** for node-based editor
-- **Framer Motion** for animations
-- **TailwindCSS** for styling
-- **Vite** for fast development
-
-### Backend
-- **FastAPI** for REST API
-- **Pydantic** for validation
-- Integration with existing LLM-Lab configs
-
-## Development
-
-### Building for Production
-
-Frontend:
-```bash
-cd gui/frontend
-npm run build
-```
-
-Backend (with production server):
-```bash
-cd gui/backend
-uvicorn main:app --host 0.0.0.0 --port 8000
-```
-
-### Project Structure
-
-```
-LLM-Lab/
-├── src/                    # Original CLI code
-│   ├── config/            # ModelConfig, TrainingConfig
-│   ├── model/             # Model implementations
-│   └── training/          # Training loops
-└── gui/                   # New GUI
-    ├── backend/           # FastAPI server
-    └── frontend/          # React app
-```
-
-## Contributing
-
-The GUI is designed to integrate seamlessly with the existing LLM-Lab codebase. All model configurations are validated against the existing `ModelConfig` dataclass.
-
-## License
-
-Same as LLM-Lab main project
-
-## Durable run monitoring
-
-The Run step restores recorded training history and supports checkpoint resume.
-Model Tools can filter checkpoints by recorded run. See the
-[run and metric guide](../docs/minimal-pretraining.md#recorded-runs-in-the-interface)
-for storage locations, legacy imports and perplexity definitions.
+The frontend uses React, TypeScript and Vite. The FastAPI backend exposes its
+interactive API reference at **http://127.0.0.1:8000/docs** while running.

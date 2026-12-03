@@ -182,6 +182,8 @@ describe('Executable model workshop', () => {
     fireEvent.doubleClick(document.querySelector('.react-flow__node[data-id="block"]')!)
     fireEvent.click(document.querySelector('.react-flow__node[data-id="attn"]')!)
     fireEvent.change(screen.getByLabelText('Attention positional method'), { target: { value: 'alibi' } })
+    fireEvent.click(screen.getByText('Model', { selector: 'summary' }))
+    fireEvent.click(screen.getByText('Resize the whole model', { selector: 'summary' }))
     fireEvent.change(screen.getByLabelText('Global model dimension'), { target: { value: '128' } })
     fireEvent.change(screen.getByLabelText('Global layer count'), { target: { value: '4' } })
     fireEvent.click(screen.getByRole('button', { name: 'Apply global size' }))

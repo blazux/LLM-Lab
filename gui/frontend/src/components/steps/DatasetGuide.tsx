@@ -1,38 +1,32 @@
 import { useState } from 'react'
 import type { TrainingConfig } from '../../types'
-import { PRETRAINING_CORPORA, corpusSources } from '../../content/pretraining-datasets'
+import { PRETRAINING_CORPORA, TRAINING_DOCUMENT_BUDGETS, corpusSources } from '../../content/pretraining-datasets'
 
 interface Props { config: TrainingConfig; onChange: (config: TrainingConfig) => void; sequenceLength?: number }
 
 export default function DatasetGuide({ config, onChange, sequenceLength }: Props) {
+  const [language, setLanguage] = useState('All languages')
   const [choiceId, setChoiceId] = useState('stories')
-  const [limited, setLimited] = useState(true)
-  const choice = PRETRAINING_CORPORA.find(c => c.id === choiceId)!
+  const [documents, setDocuments] = useState(40000)
+  const choices = PRETRAINING_CORPORA.filter(choice => language === 'All languages' || choice.language === language)
+  const choice = choices.find(candidate => candidate.id === choiceId) || choices[0]
+  const alreadyAdded = config.datasets.some(source => source.name === choice.source.name && (source.subset || 'default') === (choice.source.subset || 'default') && source.split === choice.source.split)
+  function addToMixture() {
+    if (alreadyAdded) return
+    const selected = corpusSources(choice, documents)
+    const existing = config.datasets.filter(source => source.name.trim())
+    onChange({ ...config, datasets: [...existing, ...selected.datasets], validation_datasets: [...(config.validation_datasets || []).filter(source => source.name.trim()), ...selected.validation_datasets] })
+  }
   const input = 'rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100'
   return <section aria-label="Pretraining dataset guide" className="space-y-4 rounded-xl border border-accent/30 bg-slate-800/40 p-4">
-    <div><h3 className="font-semibold text-slate-200">What would you like your model to learn?</h3>
-      <p className="mt-1 text-sm text-slate-400">For a first run, choose TinyStories and a small model. Pretraining learns to continue text; teaching an assistant comes later with SFT.</p></div>
-    <label className="block text-xs text-slate-400">Learning goal
-      <select aria-label="Learning goal" className={`${input} mt-1 block w-full`} value={choiceId} onChange={e => setChoiceId(e.target.value)}>
-        {PRETRAINING_CORPORA.map(c => <option key={c.id} value={c.id}>{c.purpose} — {c.title} ({c.language})</option>)}
-      </select>
-    </label>
-    <div className="space-y-2 text-sm text-slate-300">
-      <div className="flex flex-wrap justify-between gap-2"><strong>{choice.title} · {choice.language}</strong>
-        <a className="text-accent underline" href={`https://huggingface.co/datasets/${choice.source.name}/blob/${choice.source.revision}/README.md`} target="_blank" rel="noreferrer">Read dataset card</a></div>
-      <p>{choice.quality}</p><p className="text-xs text-amber-200/80">Limits: {choice.limitation}</p>
-      <p className="text-xs text-slate-400">Published size: {choice.size}. This is not your training budget.</p>
-      <p className="text-xs text-slate-400">Dataset license: {choice.license}. The card describes source terms and attribution for sharing your work.</p>
-    </div>
-    <label className="flex items-start gap-2 text-sm text-slate-300"><input type="checkbox" className="mt-1" checked={limited} onChange={e => setLimited(e.target.checked)} />
-      <span>Start with 40,000 training documents<span className="mt-1 block text-xs text-slate-500">A document limit is not a token limit: lengths vary. When the stream ends, training reuses it until Max steps is reached. Streaming fetches and caches data as needed; a shard may be larger than this selection.</span></span></label>
-    <p className="text-xs leading-5 text-slate-400">Validation: {choice.validationSplit ? '512 documents from the separate validation split.' : 'reserve the first 512 training documents, then train on later documents. The published test split stays untouched.'} These documents are kept out of training. Row separation does not remove duplicate text across the corpus.</p>
-    <button className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-white" onClick={() => onChange({ ...config, ...corpusSources(choice, limited ? 40000 : undefined) })}>Use {choice.title} — replace data sources</button>
-    <div className="border-t border-slate-700 pt-3 text-xs text-slate-400">
-      <p className="mb-2 text-slate-300" aria-live="polite">Current run: {config.max_steps.toLocaleString('en-US')} updates × {config.batch_size} examples × accumulation {config.gradient_accumulation_steps}{sequenceLength && sequenceLength > 1 ? ` × ${sequenceLength - 1} predicted tokens = approximately ${(config.max_steps * config.batch_size * config.gradient_accumulation_steps * (sequenceLength - 1)).toLocaleString('en-US')} tokens.` : '.'} Repeated documents count again.</p>
-      <p>For a short first test: 1,000 optimizer updates, batch size 1, accumulation 4, evaluation every 100 updates on up to 20 batches. Runtime and VRAM depend on your model and context length.</p>
-      <button className="mt-2 text-accent underline" onClick={() => onChange({ ...config, max_steps: 1000, warmup_steps: 100, batch_size: 1, gradient_accumulation_steps: 4, eval_every: 100, eval_steps: 20 })}>Apply short test training settings</button>
-      <p className="mt-2">Next: choose a tokenizer matching the language, check the token budget in Training, then watch validation loss and generated samples. Compare runs with the same tokenizer and held-out corpus.</p>
-    </div>
+    <div><h3 className="font-semibold text-slate-200">Training objective</h3><p className="mt-1 text-sm leading-6 text-slate-400">Choose the language and kind of text to model. Pretraining learns to continue text; assistant demonstrations belong to the later SFT stage.</p></div>
+    <div className="grid gap-3 sm:grid-cols-[1fr_2fr]"><label className="block text-xs text-slate-400">Corpus language<select aria-label="Corpus language" className={`${input} mt-1 block w-full`} value={language} onChange={event => setLanguage(event.target.value)}>{['All languages', 'English', 'French'].map(value => <option key={value}>{value}</option>)}</select></label><label className="block text-xs text-slate-400">Learning goal<select aria-label="Learning goal" className={`${input} mt-1 block w-full`} value={choice.id} onChange={event => setChoiceId(event.target.value)}>{choices.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.purpose} — {candidate.title}</option>)}</select></label></div>
+    <div className="space-y-2 text-sm text-slate-300"><div className="flex flex-wrap justify-between gap-2"><strong>{choice.title} · {choice.language}</strong><a className="text-accent underline" href={`https://huggingface.co/datasets/${choice.source.name}/blob/${choice.source.revision}/README.md`} target="_blank" rel="noreferrer">Read dataset card</a></div><p className="leading-6">{choice.quality}</p><p className="text-xs leading-5 text-slate-400">Limits: {choice.limitation}</p><p className="text-xs leading-5 text-slate-400">Published size: {choice.size}. The run uses the document range below.</p><p className="text-xs leading-5 text-slate-400">Dataset license: {choice.license}. Read the card for attribution and content terms.</p></div>
+    <fieldset><legend className="mb-2 text-xs font-medium text-slate-400">Training document budget</legend><div className="flex flex-wrap gap-2">{TRAINING_DOCUMENT_BUDGETS.map(budget => <button key={budget.documents} aria-pressed={documents === budget.documents} onClick={() => setDocuments(budget.documents)} className={`rounded-lg border px-3 py-2 text-xs ${documents === budget.documents ? 'border-accent/60 bg-accent/10 text-accent' : 'border-slate-700 text-slate-400 hover:border-slate-500'}`}>{budget.label}</button>)}</div></fieldset>
+    <p className="text-xs leading-5 text-slate-400">Take {documents.toLocaleString('en-US')} training rows. A document limit is not a token limit: lengths vary and empty rows still count. The trainer repeats a finite stream until Max steps is reached. Streaming may fetch and cache shards larger than this range.</p>
+    <p className="text-xs leading-5 text-slate-400">Validation: {choice.validationSplit ? `512 documents from the separate ${choice.validationSplit} split.` : 'reserve the first 512 training rows, then train on later rows.'} These rows are kept out of training; row separation does not remove duplicate text.</p>
+    {choice.validationSplit === 'test' && <p className="text-xs leading-5 text-slate-400">The selected test rows serve as validation in this run, so they are not an independent final benchmark.</p>}
+    <div className="flex flex-wrap gap-3"><button className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-slate-950" onClick={() => onChange({ ...config, ...corpusSources(choice, documents) })}>Use {choice.title} — replace data sources</button><button disabled={alreadyAdded} onClick={addToMixture} className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-300 hover:border-accent/50 disabled:opacity-40">Add {choice.title} to mixture</button></div>
+    <div className="border-t border-slate-700 pt-3 text-xs leading-5 text-slate-400"><p className="mb-2 text-slate-300" aria-live="polite">Current run: {config.max_steps.toLocaleString('en-US')} updates × {config.batch_size} examples × accumulation {config.gradient_accumulation_steps}{sequenceLength && sequenceLength > 1 ? ` × ${sequenceLength - 1} predicted tokens = approximately ${(config.max_steps * config.batch_size * config.gradient_accumulation_steps * (sequenceLength - 1)).toLocaleString('en-US')} tokens.` : '.'} Repeated documents count again.</p><p>For a short pipeline test: 1,000 optimizer updates, batch size 1, accumulation 4, evaluation every 100 updates on up to 20 batches. This budget does not guarantee fluent text; runtime and memory depend on the model and context length.</p><button className="mt-2 text-accent underline" onClick={() => onChange({ ...config, max_steps: 1000, warmup_steps: 100, batch_size: 1, gradient_accumulation_steps: 4, eval_every: 100, eval_steps: 20 })}>Apply short test training settings</button><p className="mt-3">For French and English together, add both sources below and set their document sampling weights. Weights are not token percentages. Use a tokenizer that covers both languages and keep each validation source fixed for comparisons.</p><p className="mt-2">For a small model, check the vocabulary size as well as the language: the embedding and output layers can consume a large part of the parameter budget.</p></div>
   </section>
 }

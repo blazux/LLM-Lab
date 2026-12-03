@@ -16,6 +16,10 @@ from api.merge import router as merge_router
 from api.export import router as export_router
 from api.assembly import router as assembly_router
 from api.learning import router as learning_router
+from api.sampling import router as sampling_router
+from api.context_attention import router as context_attention_router
+from api.projects import router as projects_router
+from api.education import router as education_router
 
 @asynccontextmanager
 async def lifespan(app):
@@ -24,6 +28,8 @@ async def lifespan(app):
     yield
     from api.learning import shutdown
     shutdown()
+    from education_process import shutdown as shutdown_education
+    shutdown_education()
 
 
 VERSION = (Path(__file__).resolve().parents[2] / 'VERSION').read_text().strip()
@@ -52,6 +58,10 @@ app.include_router(merge_router, prefix="/api/merge", tags=["merge"])
 app.include_router(export_router, prefix="/api/export", tags=["export"])
 app.include_router(assembly_router, prefix="/api/assembly", tags=["assembly"])
 app.include_router(learning_router, prefix="/api/learning", tags=["learning"])
+app.include_router(sampling_router, prefix="/api/sampling", tags=["sampling"])
+app.include_router(context_attention_router, prefix="/api/context-attention", tags=["context-attention"])
+app.include_router(projects_router, prefix="/api/projects", tags=["projects"])
+app.include_router(education_router, prefix="/api/education", tags=["education"])
 
 # Built frontend path
 frontend_dist = Path(__file__).parent.parent / "frontend" / "dist"

@@ -1,15 +1,12 @@
 import packageInfo from '../../package.json'
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Plus, Cpu, Brain, GitBranch, Trash2, ArrowRight, X, FlaskConical, Wrench } from 'lucide-react'
+import { Plus, Cpu, Brain, GitBranch, Trash2, ArrowRight, X, FlaskConical } from 'lucide-react'
 import { useProjects } from '../context/ProjectContext'
 import type { ProjectType } from '../types'
-import { LEARNING_EXPERIMENT_ID, RESIDUAL_EXPERIMENT_ID, type LearningExperimentId } from '../services/learning'
 
 interface Props {
   onOpenProject: (id: string) => void
-  onOpenTools: () => void
-  onOpenLearning: (id?: LearningExperimentId) => void
 }
 
 const TYPE_META: Record<ProjectType, { label: string; description: string; icon: React.ReactNode; color: string }> = {
@@ -33,8 +30,8 @@ const TYPE_META: Record<ProjectType, { label: string; description: string; icon:
   },
 }
 
-export default function Dashboard({ onOpenProject, onOpenTools, onOpenLearning }: Props) {
-  const { projects, createProject, deleteProject } = useProjects()
+export default function Dashboard({ onOpenProject }: Props) {
+  const { projects, createProject, deleteProject, loading, loaded } = useProjects()
   const [showModal, setShowModal] = useState(false)
   const [newName, setNewName] = useState('')
   const [newType, setNewType] = useState<ProjectType>('pretrain')
@@ -60,14 +57,8 @@ export default function Dashboard({ onOpenProject, onOpenTools, onOpenLearning }
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={onOpenTools}
-              className="flex items-center gap-2 px-4 py-2 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700 rounded-lg font-medium text-sm transition-colors"
-            >
-              <Wrench size={16} />
-              Model Tools
-            </button>
-            <button
               onClick={() => setShowModal(true)}
+              disabled={!loaded}
               className="flex items-center gap-2 px-4 py-2 bg-accent hover:bg-accent-dim text-slate-950 rounded-lg font-medium text-sm transition-colors"
             >
               <Plus size={16} />
@@ -79,22 +70,18 @@ export default function Dashboard({ onOpenProject, onOpenTools, onOpenLearning }
 
       {/* Body */}
       <main className="max-w-6xl mx-auto px-6 py-10">
-        <section aria-labelledby="guided-experience" className="mb-10 rounded-2xl border border-accent/25 bg-linear-to-br from-accent/10 via-slate-900 to-slate-900 p-6 sm:p-8">
-          <p className="mb-3 text-xs font-medium uppercase tracking-[.18em] text-accent">Learn by experimenting</p>
-          <div className="flex flex-wrap items-end justify-between gap-5">
-            <div className="max-w-xl"><h2 id="guided-experience" className="text-2xl font-semibold text-slate-100">What does a small model learn?</h2><p className="mt-3 text-sm leading-6 text-slate-400">Train a tiny model on a supplied corpus. Follow its validation error and compare the same prompts before and after, with links to Understanding AI.</p></div>
-            <button onClick={() => onOpenLearning(LEARNING_EXPERIMENT_ID)} className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-accent-dim"><FlaskConical size={16} />Open guided experiment<ArrowRight size={15} /></button>
-          </div>
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-accent/15 pt-5"><div className="max-w-xl"><h3 className="font-medium text-slate-200">What do residual connections change?</h3><p className="mt-2 text-sm leading-6 text-slate-400">Train the same small architecture with and without its bypass additions. Compare prediction errors and gradient norms across two recorded runs.</p></div><button onClick={() => onOpenLearning(RESIDUAL_EXPERIMENT_ID)} className="flex items-center gap-2 rounded-lg border border-accent/30 px-4 py-2.5 text-sm font-medium text-accent hover:bg-accent/10">Explore residual connections<ArrowRight size={15} /></button></div>
-        </section>
-        {projects.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-32 text-center">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div><h1 className="text-2xl font-semibold text-slate-100">Projects</h1><p className="mt-2 text-sm text-slate-500">Configure a model, prepare its data and follow training runs.</p></div>
+          <a href="#view=learn" className="text-sm text-accent hover:underline">First time? Start learning<ArrowRight size={14} className="ml-1.5 inline-block" /></a>
+        </div>
+        {!loaded ? <p role="status" className="py-16 text-center text-sm text-slate-400">{loading ? 'Loading projects…' : 'Project data is unavailable. Retry loading to see projects.'}</p> : projects.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
             <div className="w-16 h-16 rounded-2xl bg-slate-800 flex items-center justify-center mb-6">
               <FlaskConical size={32} className="text-slate-600" />
             </div>
             <h2 className="text-xl font-semibold text-slate-300 mb-2">No projects yet</h2>
             <p className="text-slate-500 mb-8 max-w-sm">
-              Create your first project to start configuring and training an LLM.
+              Create a first project to start configuring and training an LLM.
             </p>
             <button
               onClick={() => setShowModal(true)}
@@ -107,7 +94,6 @@ export default function Dashboard({ onOpenProject, onOpenTools, onOpenLearning }
         ) : (
           <>
             <div className="mb-8">
-              <h1 className="text-2xl font-bold text-slate-100">Projects</h1>
               <p className="text-slate-500 mt-1">{projects.length} project{projects.length !== 1 ? 's' : ''}</p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -215,7 +201,7 @@ export default function Dashboard({ onOpenProject, onOpenTools, onOpenLearning }
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') handleCreate() }}
-                    placeholder="My LLM Project"
+                    placeholder="LLM Project"
                     className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-slate-100 placeholder-slate-600 focus:outline-hidden focus:border-accent text-sm"
                   />
                 </div>

@@ -2,28 +2,18 @@ import torch
 from torch.utils.data import IterableDataset
 from datasets import load_dataset, interleave_datasets
 from transformers import AutoTokenizer
-import os
-import pickle
 
 
 def load_tokenizer(tokenizer_name: str, cache_dir: str = "cache"):
-    """Load or cache tokenizer"""
-    os.makedirs(cache_dir, exist_ok=True)
-    cache_file = f"{cache_dir}/tokenizer.pkl"
+    """Read portable tokenizer files using Transformers' own Hub file cache.
 
-    if os.path.exists(cache_file):
-        with open(cache_file, "rb") as f:
-            cached = pickle.load(f)
-            if cached.get("name") == tokenizer_name:
-                return cached["tokenizer"]
-
+    Local folders are read as supplied, including changes to their vocabulary
+    and special tokens. ``cache_dir`` remains accepted for older callers; the
+    Lab no longer reads or writes its former ``tokenizer.pkl`` object cache.
+    """
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_name)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
-
-    with open(cache_file, "wb") as f:
-        pickle.dump({"name": tokenizer_name, "tokenizer": tokenizer}, f)
-
     return tokenizer
 
 

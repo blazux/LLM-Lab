@@ -1,6 +1,6 @@
 """Build a source release candidate from an explicit allowlist, including new sources.
 
-Does not commit, tag, upload, publish, or include training data/credentials/caches.
+Does not commit, tag, upload, publish, or include personal datasets/credentials/caches.
 The JSON manifest records hashes and sources not yet present in the Git index.
 """
 import argparse
@@ -15,7 +15,8 @@ import tarfile
 
 ROOT=Path(__file__).resolve().parents[1]
 DIRECTORIES=['assets','src','gui/backend','gui/frontend','docs','examples','recipes','scripts','tests','.github/workflows']
-FILES=['VERSION','README.md','LICENSE','Dockerfile','.dockerignore','.gitignore','requirements.txt','requirements-dev.txt','requirements-gpu.txt','constraints.txt','llm-lab.sh','gui/start.sh','build-docker.sh','CHANGELOG.md']
+FILES=['VERSION','README.md','LICENSE','Dockerfile','.dockerignore','.gitignore','requirements.txt','requirements-dev.txt','requirements-gpu.txt','constraints.txt','llm-lab.sh','gui/start.sh','build-docker.sh','CHANGELOG.md',
+       'src/education/data/digits.csv.gz']
 EXCLUDED={'venv','.venv','env','node_modules','__pycache__','cache','.cache','dist','outputs','checkpoints','sft_checkpoints','rlhf_checkpoints','.git'}
 EXTENSIONS={'.py','.js','.jsx','.ts','.tsx','.json','.md','.sh','.toml','.txt','.yml','.yaml','.html','.css','.cjs','.mjs','.png','.jpg','.jpeg','.svg'}
 PRIVATE_RECORDS={'docs/roadmap-1.0.md','docs/release-validation.md','docs/assets/reference-learning.png'}
@@ -27,7 +28,8 @@ def is_private_record(path):
 
 
 def sources():
-    result=[ROOT/name for name in FILES if (ROOT/name).is_file()]
+    result=[ROOT/name for name in FILES if (ROOT/name).is_file() and not (ROOT/name).is_symlink()
+            and (ROOT/name).resolve().is_relative_to(ROOT.resolve())]
     for name in DIRECTORIES:
         for current,dirs,files in os.walk(ROOT/name):
             dirs[:]=sorted(d for d in dirs if d not in EXCLUDED and not (d == 'data' and Path(current).relative_to(ROOT).parts[:2] == ('gui', 'backend')) and not (Path(current)/d).is_symlink())

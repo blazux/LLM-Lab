@@ -46,8 +46,8 @@ export async function resumeRun(runId: string, additionalSteps: number): Promise
 
 // ─── Inference ────────────────────────────────────────────────────────────────
 
-export async function listCheckpoints(runId?: string): Promise<CheckpointInfo[]> {
-  const res = await client.get('/inference/checkpoints', { params: { run_id: runId || undefined } })
+export async function listCheckpoints(runId?: string, loadMetadata = true): Promise<CheckpointInfo[]> {
+  const res = await client.get('/inference/checkpoints', { params: { run_id: runId || undefined, ...(!loadMetadata ? { load_metadata: false } : {}) } })
   return res.data.checkpoints
 }
 
@@ -233,6 +233,8 @@ export function buildPretrainPayload(
       wsd_decay_fraction: trainingConfig.wsd_decay_fraction,
       z_loss_weight: trainingConfig.z_loss_weight,
       use_compile: trainingConfig.use_compile,
+      ...(typeof trainingConfig.gradient_checkpointing === 'boolean' ? { gradient_checkpointing: trainingConfig.gradient_checkpointing } : {}),
+      ...(typeof trainingConfig.use_8bit_optimizer === 'boolean' ? { use_8bit_optimizer: trainingConfig.use_8bit_optimizer } : {}),
       use_doc_masks: trainingConfig.use_doc_masks,
       eval_every: trainingConfig.eval_every,
       eval_steps: trainingConfig.eval_steps,

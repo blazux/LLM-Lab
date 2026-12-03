@@ -1,0 +1,179 @@
+import type { Localized } from './curriculum'
+
+export const NUMERIC_TUTORIAL_STAGES = ['network', 'data', 'training', 'observation', 'try'] as const
+export type NumericTutorialStage = typeof NUMERIC_TUTORIAL_STAGES[number]
+export type NumericTutorialField = 'dataset' | 'normalization' | 'noise' | 'train_fraction' | 'validation_fraction' | 'test_fraction' | 'epochs' | 'batch_size' | 'learning_rate' | 'seed' | 'weight_decay' | 'optimizer' | 'device'
+
+export interface NumericTutorialStep {
+  id: string
+  title: Localized
+  body: Localized
+}
+
+export interface NumericTutorialSection {
+  title: Localized
+  steps: NumericTutorialStep[]
+}
+
+/** Reading and field help only: these values never initialize a project. */
+export interface NumericTutorial {
+  sections: Record<NumericTutorialStage, NumericTutorialSection>
+  fields: Record<NumericTutorialField, Localized>
+}
+
+const text = (fr: string, en: string): Localized => ({ fr, en })
+const step = (id: string, titleFr: string, titleEn: string, fr: string, en: string): NumericTutorialStep => ({ id, title: text(titleFr, titleEn), body: text(fr, en) })
+const section = (fr: string, en: string, steps: NumericTutorialStep[]): NumericTutorialSection => ({ title: text(fr, en), steps })
+
+export const NUMERIC_NORMALIZATION_LABELS = {
+  unit: text('Échelle unité (0 à 1)', 'Unit scale (0 to 1)'),
+  none: text('Sans normalisation', 'No normalization'),
+}
+
+const commonFields: NumericTutorial['fields'] = {
+  dataset: text('Choisir « MNIST · chiffres 28 × 28 ». Chaque image est accompagnée du chiffre attendu : son étiquette.', 'Choose “MNIST · digits 28 × 28”. Each image comes with its expected digit: its label.'),
+  normalization: text('Les pixels ont des valeurs de 0 à 255. Choisir « Échelle unité (0 à 1) » pour les diviser par 255 et les ramener entre 0 et 1. « Sans normalisation » garde les valeurs de 0 à 255.', 'Pixel values range from 0 to 255. Choose “Unit scale (0 to 1)”: dividing by 255 brings them between 0 and 1. “No normalization” keeps values from 0 to 255.'),
+  noise: text('Le bruit ajoute une variation aléatoire aux valeurs d’entrée. Saisir 0 pour ce premier entraînement.', 'Noise adds a random variation to input values. Enter 0 for this first training run.'),
+  train_fraction: text('Saisir 0,9 pour utiliser 54 000 des 60 000 images d’entraînement officielles : elles serviront à ajuster les poids.', 'Enter 0.9 to use 54,000 of the 60,000 official training images: they will be used to adjust weights.'),
+  validation_fraction: text('Saisir 0,1 pour réserver les 6 000 autres images à la validation : elles servent à suivre les progrès pendant l’entraînement et à comparer les réglages.', 'Enter 0.1 to hold out the other 6,000 images for validation: they track progress during training and help compare settings.'),
+  test_fraction: text('Les 10 000 images du test officiel restent séparées. Elles servent à mesurer le résultat final, après le choix des réglages.', 'The 10,000 official test images remain separate. They measure the final result after settings have been chosen.'),
+  epochs: text('Une époque est un passage sur tous les exemples d’entraînement. Commencer par 3 époques.', 'One epoch is a pass through all training examples. Begin with 3 epochs.'),
+  batch_size: text('Un batch est un groupe d’exemples utilisé pour calculer une mise à jour des poids. Essayer 64 exemples par groupe.', 'A batch is a group of examples used to calculate one weight update. Try 64 examples per group.'),
+  learning_rate: text('Ce nombre règle l’ampleur des corrections des poids. Essayer 0,001 avec Adam.', 'This number controls the size of weight corrections. Try 0.001 with Adam.'),
+  seed: text('La graine est le nombre de départ des tirages aléatoires, utilisés notamment pour le découpage des données. Saisir 42 ; garder la même graine pour comparer deux réglages.', 'The seed is the starting number for random draws, used for tasks such as the dataset split. Enter 42; keep the same seed when comparing two settings.'),
+  weight_decay: text('Ce réglage ajoute une pénalité aux poids de grande valeur. Saisir 0 pour ce premier entraînement.', 'This setting adds a penalty to large weights. Enter 0 for this first training run.'),
+  optimizer: text('L’optimiseur est la méthode qui ajuste les poids à partir des erreurs. Choisir Adam pour ce premier essai.', 'The optimizer is the method that adjusts weights using errors. Choose Adam for this first trial.'),
+  device: text('Choisir où effectuer les calculs : CPU utilise le processeur ; CUDA GPU utilise une carte graphique NVIDIA compatible, si elle est disponible.', 'Choose where to run calculations: CPU uses the processor; CUDA GPU uses a compatible NVIDIA graphics card when available.'),
+}
+
+const rebuildNetwork = () => section('Reconstruire le réseau', 'Rebuild the network', [
+  step('rebuild', 'Retrouver le MLP', 'Rebuild the MLP', 'Ajouter une entrée de 784 valeurs, puis des couches linéaires 784 → 128 → 64 → 16 → 10. Placer une ReLU après chacune des trois couches cachées et relier chaque sortie à l’entrée suivante. Un bloc enregistré peut aussi être inséré puis modifié.', 'Add a 784-value input, then linear layers 784 → 128 → 64 → 16 → 10. Put a ReLU after each of the three hidden layers and connect each output to the next input. A saved block can also be inserted and edited.'),
+  step('output', 'Vérifier la sortie', 'Check the output', 'Les dix sorties sont les scores des chiffres 0 à 9. Garder la dernière couche sans activation : la perte d’entropie croisée reçoit directement ces scores et les étiquettes. Les largeurs cachées restent modifiables.', 'The ten outputs are scores for digits 0 through 9. Keep the final layer without an activation: cross-entropy receives these scores and labels directly. The hidden widths remain editable.'),
+])
+
+const firstTraining = () => section('Faire apprendre les poids', 'Train the weights', [
+  step('settings', 'Lancer une référence', 'Run a baseline', 'Choisir Adam et renseigner les réglages ci-dessous, puis cliquer sur « Lancer l’expérience ». Cette première tentative conserve le réseau, les données et les réglages qui serviront de référence aux variantes.', 'Choose Adam and fill in the settings below, then click “Run the experiment”. This first attempt retains the network, data and settings that will serve as the baseline for variants.'),
+])
+
+export const NUMERIC_TUTORIALS: Record<string, NumericTutorial> = {
+  '01': {
+    sections: {
+      network: section('Construire un premier réseau', 'Build a first network', [
+        step('01', '1. Faire entrer les pixels', '1. Provide the pixels', 'Cliquer sur « + Entrée ». Dans « Éditer une brique », saisir 784 dans « Nombre d’entrées ». Une image MNIST de 28 lignes et 28 colonnes fournit 784 nombres, lus ligne par ligne : un nombre pour la luminosité de chaque pixel.', 'Click “+ Input”. In “Edit a brick”, enter 784 in “Input features”. An MNIST image with 28 rows and 28 columns supplies 784 numbers, read row by row: one number for each pixel’s brightness.'),
+        step('02', '2. Ajouter 128 neurones', '2. Add 128 neurons', 'Cliquer sur « + Linéaire ». Saisir 784 dans « Dimension d’entrée » et 128 dans « Nombre de neurones ». Pour relier les deux briques, choisir l’Entrée dans « Depuis… », la couche Linéaire dans « Vers… », puis cliquer sur « Relier ». Cette couche reçoit les pixels et calcule 128 nouvelles valeurs.', 'Click “+ Linear”. Enter 784 in “Input dimension” and 128 in “Number of neurons”. To connect the two bricks, choose Input in “From…”, the Linear layer in “To…”, then click “Connect”. This layer receives the pixels and computes 128 new values.'),
+        step('03', '3. Ajouter les transformations suivantes', '3. Add the next transformations', 'Cliquer sur « + Activation » et choisir « relu » dans « Fonction d’activation ». ReLU garde les valeurs positives et remplace les négatives par zéro. Relier la couche précédente à cette activation, puis continuer dans cet ordre : Linéaire 128 → 64, Activation relu, Linéaire 64 → 16, Activation relu. Pour chaque couche Linéaire, la flèche indique la dimension d’entrée puis le nombre de neurones.', 'Click “+ Activation” and choose “relu” in “Activation function”. ReLU keeps positive values and replaces negative values with zero. Connect the preceding layer to this activation, then continue in this order: Linear 128 → 64, Activation relu, Linear 64 → 16, Activation relu. For each Linear layer, the arrow gives the input dimension followed by the number of neurons.'),
+        step('04', '4. Produire les dix scores', '4. Produce the ten scores', 'Ajouter une dernière couche « Linéaire » de 16 entrées et 10 neurones, puis la relier à l’activation précédente. Le réseau se termine par cette couche 16 → 10. Ses dix nombres sont les scores, aussi appelés logits, des chiffres 0 à 9. Un score plus élevé indique la réponse que le modèle favorise.', 'Add a final “Linear” layer with 16 inputs and 10 neurons, then connect it to the preceding activation. The network ends with this 16 → 10 layer. Its ten numbers are the scores, also called logits, for digits 0 through 9. A higher score indicates the answer the model favors.'),
+      ]),
+      data: section('Préparer les chiffres', 'Prepare the digits', [
+        step('05', 'Préparer les exemples MNIST', 'Prepare the MNIST examples', 'Choisir « MNIST · chiffres 28 × 28 » et renseigner les champs, puis cliquer sur « Préparer et inspecter les données ». Le premier chargement récupère les archives officielles et les conserve dans l’installation. Dans l’aperçu, parcourir plusieurs images et comparer chacune avec son chiffre attendu.', 'Choose “MNIST · digits 28 × 28” and fill in the fields, then click “Prepare and inspect data”. The first preparation retrieves the official archives and caches them in the installation. Browse several preview images and compare each with its expected digit.'),
+      ]),
+      training: section('Faire apprendre le réseau', 'Train the network', [
+        step('09', 'Lancer l’apprentissage', 'Start learning', 'Renseigner les réglages, puis cliquer sur « Lancer l’expérience ». Le modèle compare ses scores au chiffre attendu pour calculer une erreur, appelée perte. L’optimiseur ajuste ensuite les poids pour réduire cette perte, batch après batch.', 'Fill in the settings, then click “Run the experiment”. The model compares its scores with the expected digit to calculate an error, called loss. The optimizer then adjusts weights to reduce this loss, batch after batch.'),
+      ]),
+      observation: section('Regarder ce qui a été appris', 'Inspect what was learned', [
+        step('curves', 'Lire les résultats', 'Read the results', 'La perte mesure l’erreur ; l’exactitude mesure la proportion de réponses correctes. Comparer l’entraînement avec la validation, qui utilise des images réservées. Si seul l’entraînement s’améliore, le modèle peut être en train de mémoriser les images vues.', 'Loss measures error; accuracy measures the fraction of correct answers. Compare training with validation, which uses held-out images. If only training improves, the model may be memorizing familiar images.'),
+        step('capture', 'Suivre le calcul pour une image', 'Follow the calculation for one image', 'Une capture enregistre les valeurs calculées à un moment de l’entraînement. En choisir une, puis cliquer sur « Déplier la vue neuronale de cette capture ». Regarder son image, puis suivre les activations : ce sont les valeurs calculées par les couches pour cette image. La capture indique aussi l’étape à laquelle ces valeurs ont été enregistrées.', 'A capture records values computed at one point during training. Choose one, then click “Expand the neuron view of this capture”. Look at its image, then follow the activations: these are the values computed by layers for this image. The capture also shows the step when those values were recorded.'),
+      ]),
+      try: section('Tester le reconnaisseur', 'Test the recognizer', [
+        step('10', 'Dessiner et demander une réponse', 'Draw and request an answer', 'Dessiner un chiffre dans la grille, puis cliquer sur « Prédire l’exemple ». L’outil convertit les dix scores en probabilités : la plus grande correspond à la réponse choisie par le modèle. Comparer cette réponse au chiffre prévu, puis essayer d’autres écritures. Le modèle peut se tromper même avec une probabilité élevée.', 'Draw a digit in the grid, then click “Predict the example”. The tool converts the ten scores to probabilities: the largest corresponds to the model’s chosen answer. Compare this answer with the intended digit, then try other handwriting styles. The model can be wrong even with a high probability.'),
+        step('fashion', 'Extension : reconnaître des vêtements', 'Extension: recognize clothing', 'Dans Données, choisir « Fashion-MNIST · vêtements 28 × 28 », puis préparer les données. Garder la construction à 784 entrées et 10 sorties et lancer une nouvelle expérience pour apprendre de nouveaux poids. Choisir ensuite des images de test dans la galerie, demander leurs prédictions et comparer les catégories attendues : pantalon, robe, basket…', 'In Data, choose “Fashion-MNIST · clothing 28 × 28”, then prepare the data. Keep the 784-input, 10-output construction and start a new experiment to learn new weights. Then choose test images from the gallery, request predictions and compare the expected categories: trousers, dresses, sneakers…'),
+      ]),
+    },
+    fields: {
+      ...commonFields,
+      dataset: text('Commencer par « MNIST · chiffres 28 × 28 ». L’étiquette de chaque image est le chiffre attendu. Fashion-MNIST propose ensuite le même format avec des catégories de vêtements.', 'Begin with “MNIST · digits 28 × 28”. Each image’s label is its expected digit. Fashion-MNIST then offers the same format with clothing categories.'),
+      normalization: text('Les pixels ont des valeurs de 0 à 255. Choisir « Échelle unité (0 à 1) » pour les diviser par 255. « Sans normalisation » garde leur valeur d’origine.', 'Pixel values range from 0 to 255. Choose “Unit scale (0 to 1)”: dividing by 255 brings them between 0 and 1. “No normalization” keeps the original values.'),
+      train_fraction: text('Saisir 0,9 pour utiliser 90 % des 60 000 images d’entraînement officielles, soit 54 000 images. Elles servent à ajuster les poids.', 'Enter 0.9 to use 90% of the 60,000 official training images, or 54,000 images. They are used to adjust weights.'),
+      validation_fraction: text('Saisir 0,1 pour réserver les 10 % restants à la validation, soit 6 000 images. Elles servent à suivre les progrès et à comparer les réglages.', 'Enter 0.1 to hold out the remaining 10% for validation, or 6,000 images. They track progress and help compare settings.'),
+      test_fraction: text('Les 10 000 images du test officiel restent séparées. Elles servent à mesurer le résultat final, après le choix des réglages.', 'The 10,000 official test images remain separate. They measure the final result after settings have been chosen.'),
+      epochs: text('Une époque est un passage sur tous les exemples d’entraînement. Commencer par 3 époques, puis examiner les résultats.', 'One epoch is a pass through all training examples. Begin with 3 epochs, then inspect the results.'),
+      batch_size: text('Un batch est un groupe d’exemples utilisé pour calculer une mise à jour des poids. Essayer 64 exemples par groupe.', 'A batch is a group of examples used to calculate one weight update. Try 64 examples per group.'),
+    },
+  },
+  '02': {
+    sections: {
+      network: section('Construire le réseau à entraîner', 'Build the network to train', [
+        step('rebuild', 'Assembler le reconnaisseur', 'Assemble the recognizer', 'Dans le Réseau vide, ajouter une Entrée de 784 valeurs, puis les couches Linéaires 784 → 128, 128 → 64, 64 → 16 et 16 → 10. Ajouter une Activation relu après chacune des trois premières couches. Un bloc enregistré peut aussi être inséré explicitement.', 'In the empty Network, add an Input with 784 values, then Linear layers 784 → 128, 128 → 64, 64 → 16 and 16 → 10. Add an Activation relu after each of the first three layers. A saved block can also be explicitly inserted.'),
+        step('output', 'Relier les calculs', 'Connect the computations', 'Relier chaque sortie à l’entrée suivante avec « Depuis… », « Vers… » et « Relier ». Le réseau se termine par la couche Linéaire de dix scores. Ces scores et le chiffre attendu servent à calculer la perte : la mesure de l’erreur.', 'Connect each output to the next input using “From…”, “To…” and “Connect”. The network ends with the Linear layer of ten scores. These scores and the expected digit are used to calculate loss: the error measurement.'),
+      ]),
+      data: section('Fixer les exemples de référence', 'Set the reference examples', [
+        step('prepare', 'Préparer les chiffres', 'Prepare the digits', 'Dans Données, renseigner les champs, puis cliquer sur « Préparer et inspecter les données ». Examiner les images et leurs étiquettes. Conserver les mêmes données, fractions et graine pour comparer ensuite les réglages d’apprentissage.', 'In Data, fill in the fields, then click “Prepare and inspect data”. Inspect images and labels. Keep the same data, fractions and seed when later comparing learning settings.'),
+      ]),
+      training: section('Faire une première tentative avec SGD', 'Run a first attempt with SGD', [
+        step('sgd', 'Lancer les corrections des poids', 'Start the weight updates', 'Dans Entraînement, choisir SGD et renseigner les réglages ci-dessous, puis cliquer sur « Lancer l’expérience ». Pour chaque batch, le modèle calcule une perte moyenne, en déduit les gradients, puis l’optimiseur corrige les poids. Une capture permet de revoir une de ces mises à jour.', 'In Training, choose SGD and fill in the settings below, then click “Run the experiment”. For each batch, the model computes a mean loss, obtains gradients from it, then the optimizer adjusts weights. A capture allows one of these updates to be replayed.'),
+      ]),
+      observation: section('Suivre une correction enregistrée', 'Follow a recorded update', [
+        step('gradient', 'Choisir le calcul à examiner', 'Choose the computation to inspect', 'Dans Tentatives d’entraînement, aller à « Revoir un calcul enregistré » et choisir une capture d’entraînement avec une mise à jour appliquée. Les activations décrivent l’image affichée. La perte moyenne du batch sert à calculer les gradients des poids.', 'In Training attempts, go to “Replay a recorded computation” and choose a training capture with an applied update. Activations describe the displayed image. The mean batch loss is used to calculate weight gradients.'),
+        step('update', 'Vérifier la mise à jour d’un poids', 'Check one weight update', 'Dans « Suivre une mise à jour », choisir une couche Linéaire, un neurone, puis une entrée. Lire le poids avant, son gradient du batch et la correction calculée. Comparer le résultat au poids après enregistré dans la capture. Avec SGD et une régularisation des poids de 0, la correction vaut −taux × gradient.', 'In “Follow one update”, choose a Linear layer, a neuron and an input. Read the weight before the update, its batch gradient and the calculated correction. Compare the result with the weight after the update recorded in the capture. With SGD and weight decay 0, the correction is −rate × gradient.'),
+      ]),
+      try: section('Tester le reconnaisseur entraîné', 'Test the trained recognizer', [
+        step('predict', 'Relier les corrections aux réponses', 'Relate updates to answers', 'Dans Test du modèle, dessiner un chiffre et cliquer sur « Prédire l’exemple ». Examiner les probabilités et le chiffre reconnu. Effacer la grille avant de dessiner un autre exemple. Les expériences facultatives ci-dessous permettent ensuite de comparer des réglages d’apprentissage.', 'In Test the model, draw a digit and click “Predict the example”. Inspect probabilities and the recognized digit. Clear the grid before drawing another example. The optional experiments below then allow learning settings to be compared.'),
+      ]),
+    },
+    fields: {
+      ...commonFields,
+      optimizer: text('Choisir SGD pour ce premier essai. Cet optimiseur corrige les poids à partir du gradient du batch et du taux d’apprentissage.', 'Choose SGD for this first trial. This optimizer adjusts weights using the batch gradient and learning rate.'),
+      learning_rate: text('Essayer 0,05 avec SGD. Ce nombre multiplie le gradient pour déterminer la taille de la correction. Pour l’expérience facultative avec Adam, essayer 0,001.', 'Try 0.05 with SGD. This number multiplies the gradient to determine the correction size. For the optional Adam experiment, try 0.001.'),
+      weight_decay: text('Saisir 0 pour suivre la correction SGD seule : poids suivant = poids précédent − taux × gradient.', 'Enter 0 to follow the SGD correction alone: next weight = previous weight − rate × gradient.'),
+    },
+  },
+  '03': {
+    sections: {
+      network: rebuildNetwork(),
+      data: section('Constituer des exemples', 'Build examples', [
+        step('source', 'Compléter les chiffres fournis', 'Supplement the supplied digits', 'Choisir MNIST et renseigner les champs de préparation. Dans « Ajouter des exemples (facultatif) », garder « Utiliser uniquement les exemples ajoutés » décoché pour entraîner le modèle sur les chiffres fournis et les dessins ajoutés.', 'Choose MNIST and fill in the preparation fields. In “Add examples (optional)”, leave “Use only added examples” unchecked to train on both supplied digits and added drawings.'),
+        step('collect', 'Dessiner, étiqueter et choisir un groupe', 'Draw, label and choose a split', 'Dessiner un chiffre et saisir sa réponse attendue de 0 à 9 dans « Étiquette réelle ». Choisir son groupe : Entraînement pour apprendre, Validation pour comparer les réglages, Test pour la mesure finale. Cliquer sur « Ajouter aux données », puis réaliser un autre dessin. Réserver aussi des dessins différents à la validation et au test.', 'Draw a digit and enter its expected answer from 0 to 9 in “True label”. Choose its split: Training for learning, Validation for comparing settings, Test for the final measurement. Click “Add to data”, then make another drawing. Also hold out different drawings for validation and test.'),
+        step('edit', 'Vérifier et corriger les ajouts', 'Check and correct additions', 'Examiner les dessins dans la liste. Le bouton « Modifier l’exemple » permet de changer le dessin, l’étiquette ou le groupe ; cliquer ensuite sur « Enregistrer la correction ». « Annuler la correction » conserve la version précédente. Le bouton « Retirer l’exemple » supprime cet ajout.', 'Inspect drawings in the list. “Edit example” allows the drawing, label or split to be changed; then click “Save correction”. “Cancel correction” keeps the previous version. “Remove example” deletes that addition.'),
+        step('prepare', 'Inspecter le jeu préparé', 'Inspect the prepared dataset', 'Cliquer sur « Préparer et inspecter les données ». Examiner les effectifs par chiffre et par groupe, ainsi que l’image et l’étiquette des exemples ajoutés. Après un ajout ou une correction, préparer les données à nouveau pour actualiser cet aperçu.', 'Click “Prepare and inspect data”. Inspect counts by digit and split, together with added examples’ images and labels. After adding or correcting an example, prepare data again to refresh this preview.'),
+      ]),
+      training: firstTraining(),
+      observation: section('Examiner la qualité des données', 'Inspect data quality', [
+        step('inspect', 'Relier une erreur à son exemple', 'Relate an error to its example', 'Dans Tentatives d’entraînement, parcourir les données de la tentative. Choisir un dessin ajouté avec « Charger cet exemple à prédire », puis demander sa prédiction dans Test du modèle. Comparer la réponse au chiffre attendu et lire les erreurs par classe dans « Évaluation finale ».', 'In Training attempts, browse the attempt’s data. Select an added drawing with “Load this example for prediction”, then request its prediction in Test the model. Compare the answer with the expected digit and read per-class errors in “Final evaluation”.'),
+      ]),
+      try: section('Essayer une écriture nouvelle', 'Try new handwriting', [
+        step('held-out', 'Dessiner sans ajouter aux données', 'Draw without adding to data', 'Dans Test du modèle, dessiner un chiffre nouveau et cliquer sur « Prédire l’exemple ». Cette grille sert à essayer le modèle ; l’ajout aux données se fait dans le formulaire de collecte. Comparer plusieurs formes d’un même chiffre, en effaçant la grille entre deux essais.', 'In Test the model, draw a new digit and click “Predict the example”. This grid is for trying the model; examples are added to data through the collection form. Compare several shapes of one digit, clearing the grid between trials.'),
+      ]),
+    },
+    fields: {
+      ...commonFields,
+      dataset: text('Choisir MNIST pour les compléter avec des dessins. Chaque dessin personnel garde le groupe choisi lors de son ajout, même si les fractions changent ensuite.', 'Choose MNIST to supplement them with drawings. Each personal drawing keeps the split selected when added, even if fractions change later.'),
+      noise: text('Le bruit ajoute des variations aux seuls exemples d’entraînement, avant la normalisation. Saisir 0 pour commencer avec les dessins collectés.', 'Noise adds variations only to training examples, before normalization. Enter 0 to begin with the collected drawings.'),
+      train_fraction: text('Saisir 0,9 pour affecter 54 000 images MNIST à l’entraînement. Les dessins ajoutés gardent leur groupe choisi.', 'Enter 0.9 to assign 54,000 MNIST images to training. Added drawings keep their chosen split.'),
+      validation_fraction: text('Saisir 0,1 pour réserver 6 000 images MNIST à la validation. Les dessins ajoutés avec le groupe Validation s’y ajoutent.', 'Enter 0.1 to hold out 6,000 MNIST images for validation. Drawings added to the Validation split join them.'),
+      test_fraction: text('Les 10 000 images du test officiel restent séparées ; les dessins affectés à Test s’y ajoutent. Les effectifs préparés donnent les tailles réelles des groupes.', 'The 10,000 official test images remain separate; drawings assigned to Test join them. Prepared counts give the actual split sizes.'),
+      batch_size: text('Le nombre d’exemples par mise à jour. Essayer 64, puis l’adapter à la taille réelle du groupe d’entraînement.', 'The number of examples per update. Try 64, then adapt it to the actual size of the training split.'),
+    },
+  },
+  '04': {
+    sections: {
+      network: section('Construire une référence', 'Build a baseline', [
+        ...rebuildNetwork().steps,
+      ]),
+      data: section('Séparer apprentissage et mesure', 'Separate learning and measurement', [
+        step('split', 'Préparer les trois groupes', 'Prepare the three splits', 'Choisir MNIST, renseigner les champs et cliquer sur « Préparer et inspecter les données ». Examiner les effectifs d’entraînement, de validation et de test. Conserver données, fractions et graine pour que les variantes utilisent les mêmes groupes.', 'Choose MNIST, fill in the fields and click “Prepare and inspect data”. Inspect training, validation and test counts. Keep data, fractions and seed so variants use the same splits.'),
+      ]),
+      training: firstTraining(),
+      observation: section('Repérer la mémorisation', 'Spot memorization', [
+        step('generalize', 'Lire l’écart entre les courbes', 'Read the gap between curves', 'Comparer les pertes d’entraînement et de validation en fin d’époque. Une baisse sur l’entraînement accompagnée d’une hausse en validation peut signaler du surapprentissage : le modèle s’adapte aux exemples vus et réussit moins bien sur les images réservées.', 'Compare training and validation losses at the end of each epoch. Falling training loss alongside rising validation loss can indicate overfitting: the model adapts to familiar examples and performs worse on held-out images.'),
+        step('compare', 'Comparer une seule modification', 'Compare one change', 'Après une expérience facultative, ouvrir « Comparer des entraînements (facultatif) », choisir la référence et cliquer sur « Superposer et comparer ». Lire les pertes de validation et les différences de configuration. Choisir une variante avec la validation, puis lire sa mesure sur le test dans « Évaluation finale ».', 'After an optional experiment, open “Compare training attempts (optional)”, select the baseline and click “Overlay and compare”. Read validation losses and configuration differences. Choose a variant using validation, then read its test measurement in “Final evaluation”.'),
+      ]),
+      try: section('Vérifier sur de nouveaux dessins', 'Check new drawings', [
+        step('predict', 'Tester la variante choisie', 'Test the chosen variant', 'Dans Test du modèle, dessiner de nouveaux chiffres et cliquer sur « Prédire l’exemple ». Relever les réponses correctes et les erreurs. Une probabilité élevée accompagne parfois une mauvaise réponse ; les résultats concernent les exemples effectivement essayés.', 'In Test the model, draw new digits and click “Predict the example”. Record correct answers and mistakes. A high probability can accompany a wrong answer; results describe the examples actually tried.'),
+      ]),
+    },
+    fields: {
+      ...commonFields,
+      weight_decay: text('Cette pénalité freine les poids de grande valeur. Saisir 0 pour la référence ; une expérience facultative comparera ce réglage à 0,01.', 'This penalty discourages large weights. Enter 0 for the baseline; an optional experiment compares this setting with 0.01.'),
+    },
+  },
+}
+
+/** Complete reading fallback for consumers that do not place sections beside controls. */
+export function numericTutorialInstructions(chapterId: string): Localized<string[]> {
+  const tutorial = NUMERIC_TUTORIALS[chapterId]
+  const steps = tutorial ? NUMERIC_TUTORIAL_STAGES.flatMap(stage => tutorial.sections[stage].steps) : []
+  return {
+    fr: steps.map(item => `${item.title.fr}. ${item.body.fr}`),
+    en: steps.map(item => `${item.title.en}. ${item.body.en}`),
+  }
+}

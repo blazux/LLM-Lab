@@ -40,7 +40,7 @@ export default function ArchitectureTemplates({ onApply }: { onApply: (patch: Pa
   }
   return <section className="rounded-xl border border-slate-700 bg-slate-900/70 p-4 text-slate-100">
     <h2 className="text-sm font-semibold">Start from a known architecture</h2>
-    <p className="mt-2 text-xs leading-5 text-slate-400">Build a fresh, scaled architecture with random weights. Keep your tokenizer, then edit any layer. These are versioned starting points, not pretrained checkpoints.</p>
+    <p className="mt-2 text-xs leading-5 text-slate-400">Build a fresh, scaled architecture with random weights. Keep the tokenizer, then edit any layer. These are versioned starting points, not pretrained checkpoints.</p>
     <div className="mt-3 flex flex-wrap items-end gap-3">
       <label className="flex flex-col gap-1 text-xs text-slate-400">Architecture template<select className={field} value={family} onChange={e => setFamily(e.target.value)} disabled={busy}>{families.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
       <label className="flex flex-col gap-1 text-xs text-slate-400">Starting size<select className={field} value={size} onChange={e => setSize(e.target.value)} disabled={busy}>{Object.keys(selected?.sizes ?? {}).map(s => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}</select></label>
@@ -50,7 +50,7 @@ export default function ArchitectureTemplates({ onApply }: { onApply: (patch: Pa
     {selected?.status && <p className="mt-2 text-xs text-amber-200">{selected.status}</p>}
     {selected?.scope && <p className="mt-2 text-xs text-amber-200">{selected.scope}</p>}
     {dimensions && <p className="mt-1 font-mono text-[11px] text-slate-400">d_model {dimensions.d_model} · {dimensions.n_layers} layers · {dimensions.n_heads} Q / {dimensions.n_kv_heads} KV heads · FFN {dimensions.d_ff} · context {dimensions.max_seq_len}</p>}
-    <p className="mt-2 text-[11px] text-slate-500">Applying a template replaces the graph. Undo restores your previous model. Parameter count depends on your tokenizer vocabulary.</p>
+    <p className="mt-2 text-[11px] text-slate-500">Applying a template replaces the graph. Undo restores the previous model. Parameter count depends on the tokenizer vocabulary.</p>
     {error && <p role="alert" className="mt-2 text-xs text-rose-300">{error}</p>}
   </section>
 }

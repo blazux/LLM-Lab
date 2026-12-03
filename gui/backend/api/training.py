@@ -10,6 +10,8 @@ from sse_starlette.sse import EventSourceResponse
 import json
 import queue
 import time
+import pickle
+from functools import wraps
 
 # Import from existing LLM-Lab source
 project_root = str(Path(__file__).parent.parent.parent.parent)
@@ -54,6 +56,20 @@ class PersistentState(dict):
 
 
 training_state = PersistentState(idle_state())
+
+
+def reserve_training_slot(start):
+    """Atomically admit training against short model probes and sampling work."""
+    @wraps(start)
+    async def reserved(*args, **kwargs):
+        from .assembly import probe_lock
+        if not probe_lock.acquire(blocking=False):
+            raise HTTPException(409, 'A model computation is active. Wait for it to finish.')
+        try:
+            return await start(*args, **kwargs)
+        finally:
+            probe_lock.release()
+    return reserved
 
 
 def restore_state():
@@ -578,6 +594,7 @@ def run_sft(sft_config_dict: Dict):
 
 
 @router.post("/start")
+@reserve_training_slot
 async def start_training(request: TrainingRequest):
     """Start training in the background"""
     global training_thread
@@ -658,6 +675,7 @@ async def start_training(request: TrainingRequest):
 
 
 @router.post("/sft/start")
+@reserve_training_slot
 async def start_sft_training(request: SFTRequest):
     """Start SFT training in the background"""
     global training_thread
@@ -806,6 +824,7 @@ def run_rlhf(rlhf_config_dict: Dict):
 
 
 @router.post("/rlhf/start")
+@reserve_training_slot
 async def start_rlhf_training(request: RLHFRequest):
     """Start RLHF training in the background"""
     global training_thread
@@ -939,7 +958,7 @@ async def import_run(request: ImportRunRequest):
 
 @router.post('/runs/{run_id}/resume')
 async def resume_run(run_id: str, request: ResumeRunRequest):
-    from dataclasses import asdict
+    from dataclasses import asdict, is_dataclass
     import torch
     run = require_run(run_id)
     if run['training_type'] != 'pretraining':
@@ -951,10 +970,15 @@ async def resume_run(run_id: str, request: ResumeRunRequest):
         raise HTTPException(422, 'No resumable checkpoint has been saved yet.')
     try:
         saved = torch.load(files[0], map_location='cpu', weights_only=False)
+        if saved.get('checkpoint_version') != 2:
+            raise ValueError('This checkpoint uses a legacy format that does not support exact resume. Its saved weights are unchanged.')
+        if not is_dataclass(saved['model_config']) or not is_dataclass(saved['train_config']):
+            raise ValueError('This checkpoint uses a configuration format that does not support resume. You can still view its recorded history.')
         model, config = asdict(saved['model_config']), asdict(saved['train_config'])
         if request.additional_steps == 0 and saved['step'] >= config['max_steps']:
             raise HTTPException(409, 'This checkpoint reached its budget. Set additional optimizer steps to extend it.')
-    except (KeyError, TypeError, ValueError, RuntimeError, OSError) as error:
+    except (KeyError, TypeError, ValueError, RuntimeError, OSError, EOFError,
+            ImportError, AttributeError, pickle.UnpicklingError) as error:
         raise HTTPException(422, f'Could not read the checkpoint configuration: {error}')
     return await start_training(TrainingRequest(model_cfg=model, training_cfg=config,
         checkpoint_path=str(files[0]), additional_steps=request.additional_steps,

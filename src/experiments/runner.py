@@ -130,14 +130,16 @@ def samples(model, tokenizer, recipe):
 def baseline(root, recipe, model_config, training, tokenizer):
     import torch
     from torch.utils.data import DataLoader
-    from data import create_token_stream, StreamingTokenDataset, lm_collate_fn
+    from data import create_token_stream, StreamingTokenDataset, lm_collate_fn, lm_collate_fn_docs
     from model.factory import build_model
     from training.train import evaluate_model
     torch.manual_seed(recipe['experiment']['seed'])
     model = build_model(model_config).to(recipe['experiment']['device']).eval()
     initial_weights_sha256 = initial_weights_fingerprint(model)
+    use_doc_masks = training.use_doc_masks
     loader = DataLoader(StreamingTokenDataset(create_token_stream(training.validation_datasets, tokenizer),
-        model_config.max_seq_len, split='all'), batch_size=training.batch_size, collate_fn=lm_collate_fn,
+        model_config.max_seq_len, split='all', with_doc_ids=use_doc_masks), batch_size=training.batch_size,
+        collate_fn=lm_collate_fn_docs if use_doc_masks else lm_collate_fn,
         generator=torch.Generator().manual_seed(0))
     value = {'metrics': evaluate_model(model, loader, training, model_config.vocab_size),
              'samples': samples(model, tokenizer, recipe), 'parameters': model.count_parameters(),

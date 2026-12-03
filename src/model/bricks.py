@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import math
+from .attention_observer import attention, observing_attention
 
 try:
     from flash_attn import flash_attn_func
@@ -206,6 +207,7 @@ class MultiHeadAttention(nn.Module):
         # Flash attention for full-sequence sliding window passes (no KV cache active)
         use_flash = (
             _FLASH_ATTN_AVAILABLE
+            and not observing_attention()
             and self.sliding_window is not None and self.sliding_window > 0
             and past_key_values is None
             and doc_ids is None
@@ -262,8 +264,8 @@ class MultiHeadAttention(nn.Module):
             attn_mask = attn_bias
             is_causal = False
 
-        attn_output = F.scaled_dot_product_attention(
-            q, k, v, attn_mask=attn_mask, is_causal=is_causal, dropout_p=self.dropout if self.training else 0.0
+        attn_output = attention(
+            self, q, k, v, attn_mask=attn_mask, is_causal=is_causal, dropout_p=self.dropout if self.training else 0.0
         )
         attn_output = attn_output.transpose(1, 2).contiguous().view(batch_size, seq_len, self.d_model)
         if self.attn_gate is not None:
@@ -356,6 +358,7 @@ class MultiQueryAttention(nn.Module):
         # Flash attention (MQA natively supported, no repeat needed)
         use_flash = (
             _FLASH_ATTN_AVAILABLE
+            and not observing_attention()
             and self.sliding_window is not None and self.sliding_window > 0
             and past_key_values is None
             and doc_ids is None
@@ -414,8 +417,8 @@ class MultiQueryAttention(nn.Module):
             attn_mask = attn_bias
             is_causal = False
 
-        attn_output = F.scaled_dot_product_attention(
-            q, k_expanded, v_expanded, attn_mask=attn_mask, is_causal=is_causal, dropout_p=self.dropout if self.training else 0.0
+        attn_output = attention(
+            self, q, k_expanded, v_expanded, attn_mask=attn_mask, is_causal=is_causal, dropout_p=self.dropout if self.training else 0.0
         )
         attn_output = attn_output.transpose(1, 2).contiguous().view(batch_size, seq_len, self.d_model)
         if self.attn_gate is not None:
@@ -552,6 +555,7 @@ class GroupedQueryAttention(nn.Module):
         # Flash attention (GQA natively supported, no repeat needed)
         use_flash = (
             _FLASH_ATTN_AVAILABLE
+            and not observing_attention()
             and self.sliding_window is not None and self.sliding_window > 0
             and past_key_values is None
             and doc_ids is None
@@ -640,8 +644,8 @@ class GroupedQueryAttention(nn.Module):
             attn_mask = attn_bias
             is_causal = False
 
-        attn_output = F.scaled_dot_product_attention(
-            q, k_expanded, v_expanded,
+        attn_output = attention(
+            self, q, k_expanded, v_expanded,
             attn_mask=attn_mask,
             is_causal=is_causal,
             dropout_p=self.dropout if self.training else 0.0

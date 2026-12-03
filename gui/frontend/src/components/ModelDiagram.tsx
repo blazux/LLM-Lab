@@ -86,12 +86,12 @@ function TI({ v, s }: { v: boolean; s: (b: boolean) => void }) {
 // ─── Field help texts ─────────────────────────────────────────────────────────
 
 const HELP: Record<string, string> = {
-  tokenizer: 'The tokenizer converts text into token IDs. Reusing a pretrained tokenizer (recommended) means you don’t have to train one — the vocab size below comes from it.',
-  vocab_size: 'Number of distinct tokens. Set automatically from the chosen tokenizer at training start — you cannot edit it.',
+  tokenizer: 'The tokenizer converts text into token IDs. Reusing a pretrained tokenizer (recommended) avoids training a new one — the vocab size below comes from it.',
+  vocab_size: 'Number of distinct tokens. Set automatically from the chosen tokenizer at training start — it is not editable.',
   d_model: 'Width of the model: the size of every token’s hidden vector. The main knob for model capacity. Must be divisible by n_heads.',
   encoding: 'How the model knows token positions. RoPE is today’s standard; YaRN extends RoPE for longer contexts; ALiBi biases attention by distance.',
   norm_type: 'Normalization keeps activations stable. RMSNorm is the modern default (Llama, Qwen); LayerNorm is the classic choice.',
-  norm_eps: 'Small constant avoiding division by zero in normalization. Leave the default unless you know why.',
+  norm_eps: 'Small constant avoiding division by zero in normalization. Keep the default for standard use.',
   attn_type: 'MHA: every head has its own K/V (max quality, max memory). GQA: heads share K/V in groups — the modern default. MQA: all heads share one K/V. MLA: DeepSeek-style latent compression of K/V.',
   n_heads: 'Number of attention heads. Each head attends to different patterns. d_model must be divisible by n_heads.',
   n_kv_heads: 'Number of key/value heads shared across query heads (GQA). Fewer = less KV-cache memory. Must divide n_heads.',

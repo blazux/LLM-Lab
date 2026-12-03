@@ -20,9 +20,9 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   tokenizer: {
     title: 'Tokenizer',
     body:
-      'Neural networks work on numbers, not text. The tokenizer chops text into “tokens” — frequent words and word-pieces — and maps each to an integer ID. “unbelievable” might become [un, believ, able]. This is BPE (byte-pair encoding): the vocabulary is learned by repeatedly merging the most frequent character pairs in a corpus. Reusing a pretrained tokenizer (Qwen, LLaMA…) is standard practice: training your own adds little and breaks compatibility with existing ecosystems.',
+      'Neural networks work on numbers, not text. The tokenizer chops text into “tokens” — frequent words and word-pieces — and maps each to an integer ID. “unbelievable” might become [un, believ, able]. This is BPE (byte-pair encoding): the vocabulary is learned by repeatedly merging the most frequent character pairs in a corpus. Reusing a pretrained tokenizer (Qwen, LLaMA…) is standard practice: training a new tokenizer adds little and breaks compatibility with existing ecosystems.',
     tradeoffs:
-      'Bigger vocabulary → shorter sequences (cheaper attention) but a bigger embedding table. With a 151k vocab and a small d_model, the embedding table can dominate your parameter count — watch the live estimate when you shrink the model.',
+      'Bigger vocabulary → shorter sequences (cheaper attention) but a bigger embedding table. With a 151k vocab and a small d_model, the embedding table can dominate the parameter count — the live estimate tracks changes in model size.',
     usedBy: 'Every LLM. Qwen2.5 (151k vocab), LLaMA (32k), GPT-4 (~100k).',
   },
   embed: {
@@ -46,7 +46,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
     body:
       'Deep networks are numerically fragile: activations can drift, explode, or collapse as they pass through dozens of layers. A normalization layer rescales each token vector to a stable magnitude before every sub-layer (this is “pre-norm”, the layout that made deep Transformers trainable without tricks). RMSNorm is LayerNorm minus the mean-centering — slightly cheaper, equally effective, and the modern default.',
     tradeoffs:
-      'norm_eps only matters for numerical safety — leave it. The interesting knob you don’t see here: this lab also applies QK-norm inside GQA attention, normalizing queries/keys per head, which lets you train at higher learning rates without logit explosions.',
+      'norm_eps only matters for numerical safety — leave it. Another internal setting: this lab also applies QK-norm inside GQA attention, normalizing queries/keys per head, which permits training at higher learning rates without logit explosions.',
     usedBy: 'RMSNorm: LLaMA, Qwen, DeepSeek, Gemma. QK-norm: Qwen3, OLMo 2, Gemma 3.',
   },
   attn: {
@@ -68,7 +68,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   moe: {
     title: 'Mixture of Experts',
     body:
-      'Instead of one FFN per layer, keep N “expert” FFNs and a tiny router that sends each token to its top-k best experts (usually 2). You get the knowledge capacity of a much bigger model while each token still only pays for 2 experts of compute. The catch is load balancing: left alone, the router collapses onto a few favorite experts. The classic fix is an auxiliary loss punishing imbalance; DeepSeek-V3’s aux-loss-free trick instead nudges a per-expert bias up/down each step — no gradient interference with the main objective.',
+      'Instead of one FFN per layer, keep N “expert” FFNs and a tiny router that sends each token to its top-k best experts (usually 2). The network has the knowledge capacity of a much bigger model while each token still only pays for 2 experts of compute. The catch is load balancing: left alone, the router collapses onto a few favorite experts. The classic fix is an auxiliary loss punishing imbalance; DeepSeek-V3’s aux-loss-free trick instead nudges a per-expert bias up/down each step — no gradient interference with the main objective.',
     tradeoffs:
       'Sigmoid routing (DeepSeek-V3) scores experts independently instead of softmax-competing. A shared expert always runs alongside routed ones, absorbing common patterns so specialists can specialize. Fine-grained trend: more, thinner experts beats few big ones at equal compute.',
     usedBy: 'Mixtral (8×top-2 softmax), DeepSeek-V3 (256 experts, sigmoid + aux-free + shared), Qwen3-MoE, Kimi K2.',
@@ -82,7 +82,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   'lm-head': {
     title: 'LM Head',
     body:
-      'The final projection from d_model back to vocabulary size: one score (logit) per possible next token. A softmax turns these into probabilities, and training pushes the true next token’s probability up (cross-entropy). At generation time you sample from this distribution — temperature and top-p reshape it.',
+      'The final projection from d_model back to vocabulary size: one score (logit) per possible next token. A softmax turns these into probabilities, and training pushes the true next token’s probability up (cross-entropy). At generation time tokens are sampled from this distribution — temperature and top-p reshape it.',
     tradeoffs:
       'tie_embed reuses the input embedding table here (transposed) — saves vocab×d_model parameters and often trains better at small scale.',
     usedBy: 'Universal. Tied: GPT-2, Gemma, most small models.',
@@ -90,7 +90,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   block: {
     title: 'Transformer Block ×N',
     body:
-      'The repeating unit: normalize → mix tokens (attention) → add residual → normalize → process tokens (FFN) → add residual. Stack it N times and you have an LLM. Depth (n_layers) × width (d_model) sets capacity; typical shapes keep d_model ≈ 40-60× n_layers. Early layers tend to learn syntax and local patterns, later layers more abstract semantics.',
+      'The repeating unit: normalize → mix tokens (attention) → add residual → normalize → process tokens (FFN) → add residual. Stacking it N times forms an LLM. Depth (n_layers) × width (d_model) sets capacity; typical shapes keep d_model ≈ 40-60× n_layers. Early layers tend to learn syntax and local patterns, later layers more abstract semantics.',
     tradeoffs:
       'Hybrid GDN replaces the attention in some layers with Gated DeltaNet — a linear-attention layer keeping a fixed-size memory updated with a “delta rule” (write new value, erase what was stored under that key) plus a learned decay. O(1) memory per token at inference instead of a growing KV-cache. The 3:1 pattern (3 linear : 1 full attention) is what Qwen3-Next and Kimi ship: linear layers do the bulk cheaply, periodic full-attention layers restore exact recall.',
     usedBy: 'Hybrid 3:1: Qwen3-Next, Qwen3.5, Kimi Linear/K3. Full attention: most others.',

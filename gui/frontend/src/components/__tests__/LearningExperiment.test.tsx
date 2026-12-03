@@ -42,6 +42,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   window.history.replaceState(null, '', '/')
   localStorage.clear()
+  localStorage.setItem('llmlab-education-locale', 'en')
   vi.mocked(api.getLearningExperiment).mockResolvedValue(descriptor)
   vi.mocked(api.listLearningRuns).mockResolvedValue([recorded])
   vi.mocked(api.getLearningRun).mockImplementation(async id => ({ ...recorded, run_id: id }))
@@ -61,15 +62,16 @@ describe('Guided learning experience', () => {
     expect(screen.getByRole('link', { name: /How pretraining works/ }).getAttribute('href')).toBe('https://www.thelastserver.com/understanding-ai/#tech-gpt1')
   })
 
-  it('offers the experiment on the dashboard without creating a project or starting training', async () => {
+  it('offers the experiment through Learn without creating a project or starting training', async () => {
     render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Learn' }))
     fireEvent.click(screen.getByRole('button', { name: /Open guided experiment/ }))
     await screen.findByRole('option', { name: 'NVIDIA GPU · Test GPU' })
     expect(window.location.hash).toBe('#experiment=small-model-learning')
     expect(api.startLearningRun).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Projects' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Learn' }))
     expect(screen.getByRole('button', { name: /Open guided experiment/ })).toBeTruthy()
-    expect(window.location.hash).toBe('')
+    expect(window.location.hash).toBe('#view=learn')
     expect(JSON.parse(localStorage.getItem('llmlab_v2_projects') || '[]')).toHaveLength(0)
   })
 
@@ -220,6 +222,14 @@ describe('Guided learning experience', () => {
     await waitFor(() => expect(api.compareLearningRuns).toHaveBeenCalledTimes(2))
     expect((screen.getByLabelText('Run A') as HTMLSelectElement).value).toBe('saved-learning')
     expect((screen.getByLabelText('Run B') as HTMLSelectElement).value).toBe('saved-b')
+    expect(api.startLearningRun).not.toHaveBeenCalled()
+  })
+  it('offers the trained run to sampling without starting another training or generation', async () => {
+    const openSampling = vi.fn()
+    window.history.replaceState(null, '', '/#experiment=small-model-learning&run=saved-learning')
+    render(<LearningExperiment onBack={vi.fn()} onOpenSampling={openSampling} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Explore sampling with this run' }))
+    expect(openSampling).toHaveBeenCalledWith('saved-learning')
     expect(api.startLearningRun).not.toHaveBeenCalled()
   })
 })

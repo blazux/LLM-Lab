@@ -40,13 +40,13 @@ const SECTION_LEARN = {
   optimizer:
     'The optimizer decides how weights move given their gradients. AdamW keeps a running mean and variance of each gradient and is the safe default. Muon orthogonalizes updates for the 2D matrices — the trick behind the nanoGPT speedrun records, often faster per step at small scale. Lion is a lighter sign-based variant; Sophia (simplified here) scales by a curvature estimate. When in doubt: AdamW, lr 3e-4, weight_decay 0.1.',
   scheduler:
-    'The learning rate is the most sensitive hyperparameter, and good runs vary it over time: a warmup ramp (protects the randomly-initialized model from huge early updates), then a decay. Cosine is the classic shape. WSD (warmup-stable-decay) holds the LR constant on a long plateau and only decays in the final stretch — its superpower is that you can extend a run or branch from any plateau checkpoint without replanning the whole schedule.',
+    'The learning rate is the most sensitive hyperparameter, and good runs vary it over time: a warmup ramp (protects the randomly-initialized model from huge early updates), then a decay. Cosine is the classic shape. WSD (warmup-stable-decay) holds the LR constant on a long plateau and only decays in the final stretch — it allows extending a run or branch from any plateau checkpoint without replanning the whole schedule.',
   loss:
     'Cross-entropy is THE language-modeling loss: maximize the probability of the true next token; language perplexity is exp(token-averaged cross-entropy), excluding auxiliary objectives and z-loss — “how many tokens is the model hesitating between”. The optional z-loss keeps logit magnitudes bounded on long runs. MAXIS is this lab’s sampled-softmax experiment: it approximates the full softmax with a subset of negative candidates, saving memory on very large vocabularies.',
   loop:
-    'The effective batch = batch_size × grad_accum_steps: gradients from several small forward passes are accumulated before one weight update, simulating a large batch within your VRAM budget. For pretraining, max_steps counts weight updates: tokens seen ≈ max_steps × effective batch × (seq_len − 1). doc-boundary masks (advanced) stop attention from leaking between the different documents packed into one sequence.',
+    'The effective batch = batch_size × grad_accum_steps: gradients from several small forward passes are accumulated before one weight update, simulating a large batch within the available VRAM budget. For pretraining, max_steps counts weight updates: tokens seen ≈ max_steps × effective batch × (seq_len − 1). doc-boundary masks (advanced) stop attention from leaking between the different documents packed into one sequence.',
   algorithm:
-    'Pretraining and SFT teach the model to imitate text; RLHF optimizes it directly for what you actually want. PPO is the classic recipe: the policy generates responses, a separate reward model scores them, and a value network stabilizes the updates — powerful but heavy (3 models in memory). DPO skips reinforcement learning entirely: it trains directly on chosen/rejected preference pairs against a frozen reference — the simplest and cheapest option, and the best starting point. GRPO removes the value network: it generates a group of responses per prompt and uses the group mean reward as the baseline — the algorithm behind DeepSeek-R1. The sequence-level importance option is GSPO (Qwen3); clip-higher and dynamic sampling come from DAPO.',
+    'Pretraining and SFT teach the model to imitate text; RLHF optimizes it directly for the desired behavior. PPO is the classic recipe: the policy generates responses, a separate reward model scores them, and a value network stabilizes the updates — powerful but heavy (3 models in memory). DPO skips reinforcement learning entirely: it trains directly on chosen/rejected preference pairs against a frozen reference — the simplest and cheapest option, and the best starting point. GRPO removes the value network: it generates a group of responses per prompt and uses the group mean reward as the baseline — the algorithm behind DeepSeek-R1. The sequence-level importance option is GSPO (Qwen3); clip-higher and dynamic sampling come from DAPO.',
   generation:
     'PPO and GRPO create their own training data: at every step the policy generates responses to dataset prompts, which are then scored by the reward model. These knobs control that sampling. Temperature/top-k/top-p tune exploration — too greedy and the model never stumbles on better answers to be rewarded for; too random and the reward signal drowns in noise. max_new_tokens bounds rollout length and directly drives step time and VRAM.',
 } as const
@@ -577,7 +577,7 @@ export default function TrainingStep({ projectType, modelConfig, config, onChang
             { value: 'constant', label: 'Constant' },
             { value: 'adaptive', label: 'Adaptive' },
           ]}
-          hint="WSD keeps LR constant then decays at the end — lets you extend training from any plateau checkpoint (SmolLM/MiniCPM style)"
+          hint="WSD keeps LR constant then decays at the end — allows extending training from any plateau checkpoint (SmolLM/MiniCPM style)"
         />
         {config.scheduler === 'wsd' && (
           <div className="ml-4 pl-3 border-l-2 border-slate-700 space-y-3">
@@ -627,7 +627,7 @@ export default function TrainingStep({ projectType, modelConfig, config, onChang
 
       {/* Training loop */}
       <FormSection title="Training Loop" learn={SECTION_LEARN.loop}>
-        <InputField label="batch_size" type="number" value={config.batch_size} onChange={(v) => set('batch_size', v as number)} min={1} hint={isRLHF ? 'Prompts per rollout batch' : 'Sequences per forward pass. Raise until you run out of VRAM, then use grad accumulation'} />
+        <InputField label="batch_size" type="number" value={config.batch_size} onChange={(v) => set('batch_size', v as number)} min={1} hint={isRLHF ? 'Prompts per rollout batch' : 'Sequences per forward pass. Raise within the available VRAM, then use grad accumulation'} />
         {isRLHF && (
           <InputField label="mini_batch_size" type="number" value={rlhf.mini_batch_size ?? 4} onChange={(v) => setRLHF('mini_batch_size', v as number)} min={1} hint="Optimization slice of the rollout batch — must divide batch_size" />
         )}

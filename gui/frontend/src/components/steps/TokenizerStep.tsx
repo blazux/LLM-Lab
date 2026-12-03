@@ -37,8 +37,8 @@ export default function TokenizerStep({ config, onChange }: Props) {
       <div>
         <h3 className="text-base font-semibold text-slate-200 mb-1">Tokenizer</h3>
         <p className="text-sm text-slate-500">
-          Choose the tokenizer used to encode your training data.
-          The <span className="text-slate-300 font-medium">vocab_size</span> in your model config must match the tokenizer's vocabulary.
+          Choose the tokenizer used to encode the training data.
+          The <span className="text-slate-300 font-medium">vocab_size</span> in the model config must match the tokenizer's vocabulary.
         </p>
       </div>
 
@@ -88,7 +88,7 @@ export default function TokenizerStep({ config, onChange }: Props) {
       {config.tokenizer_name === 'EleutherAI/gpt-neox-20b' && config.vocab_size !== 50257 && (
         <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-4">
           <p className="text-xs text-amber-400">
-            GPT-NeoX tokenizer has vocab size 50,257 but your model is set to {config.vocab_size.toLocaleString()}.
+            GPT-NeoX tokenizer has vocab size 50,257 but the model is set to {config.vocab_size.toLocaleString()}.
             Update <span className="font-medium">vocab_size</span> in the Model step to match.
           </p>
         </div>
@@ -96,7 +96,7 @@ export default function TokenizerStep({ config, onChange }: Props) {
       {(config.tokenizer_name === 'meta-llama/Llama-2-7b-hf' || config.tokenizer_name === 'mistralai/Mistral-7B-v0.1') && config.vocab_size !== 32000 && (
         <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-4">
           <p className="text-xs text-amber-400">
-            This tokenizer has vocab size 32,000 but your model is set to {config.vocab_size.toLocaleString()}.
+            This tokenizer has vocab size 32,000 but the model is set to {config.vocab_size.toLocaleString()}.
             Update <span className="font-medium">vocab_size</span> in the Model step to match.
           </p>
         </div>

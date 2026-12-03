@@ -34,13 +34,87 @@ For a known starting architecture, see [editable Llama, Gemma and Qwen templates
 You can also **Start from a blank canvas**: connect Input IDs → Token Embedding →
 LM Head. This is a valid small model. Add attention to let it use context.
 Drag from a layer’s **top output** to the next layer’s **bottom input**.
-Residual Add receives its bypass through the **left input** (`b`).
+Add has two equivalent inputs, `a` and `b`; its left port is `b`.
 **Arrange layers** lays out the current graph and its nested blocks upward;
 existing diagrams using the old downward convention are migrated when opened.
 
+## Find a brick and follow its connections
+
+The **Layers & blocks** library groups embeddings, attention, feed-forward
+networks, positions, normalization and modern mechanisms. Search for a name such
+as **GQA**, **SwiGLU**, **PLE** or **DeltaNet**. Click a brick to add it, or drag it
+to the desired position. MHA, GQA, MQA and MLA start with different attention
+settings; changing the settings updates the brick's title and head diagram.
+RoPE and ALiBi are settings of attention. Additive position embeddings have their
+own bricks.
+
+Select a brick to open **Inspector**. **Highlight selected connections** emphasizes
+its incoming and outgoing links. The connection legend identifies token IDs,
+hidden states, per-layer inputs, shared K/V and addition branches. A residual
+bypass is identified when the graph contains the parallel path through a
+sublayer; two parallel FFN outputs are addition branches. The Inspector and
+library can be hidden independently to enlarge the canvas.
+Use **Zoom to brick** to read the selected operation at a larger scale; the
+canvas's **fit view** control returns to the whole graph.
+
+## Compact layer stacks
+
+**Compact layers** groups chains of four or more connected decoder blocks into
+a stack. A 128-layer architecture can appear as one stack between its embeddings
+and output head. The card lists its composition, including hybrid attention and
+feed-forward variants. Blocks keep their individual architecture and settings.
+
+Select a stack to browse its layers in **Inspector**. Search for **Layer 64**, use
+the layer selector, or page through the list. **Open layer** opens that block's
+actual subgraph. **Layer settings** selects its saved settings while keeping the
+overview compact. An existing block repeated N times remains one entry with N
+copies; editing its body changes the architecture of those copies, whose
+trainable weights are independent.
+
+PLE and shared K/V connections remain visible. A connection labelled
+**Per-layer inputs × 64** represents 64 original links to the stack's layers.
+The inspector lists the contributing sources and internal K/V reuse. Layers
+with different mixers or settings remain distinguishable in the list.
+
+**Expand stack** shows all its blocks. **Collapse all stacks** restores the
+compact view. **Show all layers**, or clearing **Compact layers**, enables
+full-model wiring, movement and deletion on the canvas. Open an individual layer
+to edit its operations directly. Switching views and browsing layers do not
+change the saved model or its positions.
+
+Double-click a decoder block to open its graph. Use the breadcrumbs to return to
+the model or a containing block. **Your model** contains global dimensions and
+whole-model resizing; the selected brick's controls affect that operation.
+
+## Inspect attention, PLE and DeltaNet
+
+The **Inside this brick** panel contains interactive explanations. These are
+labelled illustrations, not recorded activations or attention weights. Their
+controls change the drawing; the model settings below change the saved graph.
+
+- **Attention:** choose a query position to see which keys its causal mask
+  permits. A local window and Llama's fixed chunks are drawn differently.
+  MHA, MQA, GQA and MLA show their key/value organization. For QSA, change the
+  example length and indexer ranking to inspect complete compressed groups and
+  the incomplete tail. The ranking is an explicit example, not a prediction
+  of the learned indexer.
+- **Per-layer embeddings:** follow the graph's actual PLE connections into each
+  consuming layer. **Inspect** opens the connected injection, including inside
+  nested blocks. Each injection selects its configured layer slice and applies
+  its learned gate, projection, normalization and addition.
+- **Gated DeltaNet:** advance through example positions and select the
+  convolution, memory retention, correction, query read or output gate. The
+  diagram distinguishes the recurrent matrix state from token history and
+  explains its symbols. The displayed head dimensions and convolution size
+  come from the selected brick's settings.
+
+The decoder blocks remain editable graphs. Internal operations of the composed
+modern modules are explained by these panels; they are not independent editable
+subgraphs. Modern architectures remain experimental.
+
 ## Learn by changing a residual connection
 
-Residual Add takes two tensors of the same shape. In the example, `a` receives
+Add takes two tensors of the same shape. In the example, `a` receives
 the sublayer output and `b` receives the original residual stream. Delete a
 connection and read the validation error to see which input is missing.
 To try a model without a residual connection, remove the addition and connect

@@ -51,8 +51,9 @@ interface Props {
   experimentId?: LearningExperimentId
   initialPreset?: LearningPreset
   onOpenExperiment?: (id: LearningExperimentId, preset?: LearningPreset) => void
+  onOpenSampling?: (runId: string) => void
 }
-export default function LearningExperiment({ onBack, experimentId = LEARNING_EXPERIMENT_ID, initialPreset, onOpenExperiment }: Props) {
+export default function LearningExperiment({ onBack, experimentId = LEARNING_EXPERIMENT_ID, initialPreset, onOpenExperiment, onOpenSampling }: Props) {
   const residual = experimentId === RESIDUAL_EXPERIMENT_ID
   const [descriptor, setDescriptor] = useState<LearningDescriptor | null>(null)
   const [runs, setRuns] = useState<LearningRun[]>([])
@@ -79,7 +80,7 @@ export default function LearningExperiment({ onBack, experimentId = LEARNING_EXP
       setDescriptor(value); setSteps(initialPreset?.steps ?? value.default_steps); setSeed(initialPreset?.seed ?? value.seed)
       setDevice(value.default_device || value.device)
       setVariant(initialPreset?.variant ?? value.default_variant ?? 'with-residuals')
-      if (initialPreset) setNotice('Recipe loaded. Review the settings and choose Start experiment when you are ready.')
+      if (initialPreset) setNotice('Recipe loaded. Review the settings and choose Start experiment after reviewing the settings.')
     }).catch(err => { if (current) setError(`Could not load this experience: ${errMessage(err)}`) })
     listLearningRuns(experimentId).then(value => { if (current) setRuns(value) })
       .catch(err => { if (current) setError(`Could not load recorded runs: ${errMessage(err)}`) })
@@ -158,7 +159,7 @@ export default function LearningExperiment({ onBack, experimentId = LEARNING_EXP
       }
       setSteps(preset.steps); setSeed(preset.seed)
       if (residual) setVariant(preset.variant ?? 'with-residuals')
-      setNotice('Recipe loaded. Review the settings and choose Start experiment when you are ready.')
+      setNotice('Recipe loaded. Review the settings and choose Start experiment after reviewing the settings.')
     } catch (err) { if (mounted.current) setError(errMessage(err)) }
   }
 
@@ -196,8 +197,8 @@ export default function LearningExperiment({ onBack, experimentId = LEARNING_EXP
   return <div className="min-h-screen bg-slate-950 text-slate-200">
     <header className="border-b border-slate-800 bg-slate-900/60">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-        <button onClick={onBack} className="flex items-center gap-2 rounded-lg px-2 py-1 text-sm text-slate-400 hover:text-white"><ArrowLeft size={16} />Projects</button>
-        <span className="flex items-center gap-2 text-sm font-medium"><FlaskConical size={18} className="text-accent" />LLM Lab · Learning experience {residual ? '02' : '01'}</span>
+        <button onClick={onBack} className="flex items-center gap-2 rounded-lg px-2 py-1 text-sm text-slate-400 hover:text-white"><ArrowLeft size={16} />Back to Learn</button>
+        <span className="flex items-center gap-2 text-sm font-medium"><FlaskConical size={18} className="text-accent" />LLM Lab · {residual ? 'Architecture' : 'Discovery · 02'}</span>
         <a href={`https://www.thelastserver.com/understanding-ai/#tech-${residual ? 'transformer' : 'gpt1'}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-sm text-accent hover:underline"><BookOpen size={15} />{residual ? 'How residual connections work' : 'How pretraining works'}<ExternalLink size={12} /></a>
       </div>
     </header>
@@ -280,6 +281,7 @@ export default function LearningExperiment({ onBack, experimentId = LEARNING_EXP
             </div>
             {active && <button onClick={() => void stop()} disabled={busy || run?.status === 'stopping'} className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200 disabled:opacity-40"><Square size={14} />{run?.status === 'stopping' ? 'Stopping safely…' : 'Stop experiment'}</button>}
             {run?.status === 'completed' && <span className="flex items-center gap-1.5 text-sm text-accent"><CheckCircle2 size={16} />Run completed</span>}
+            {run && after && !active && onOpenSampling && <button onClick={() => onOpenSampling(run.run_id)} className="rounded-lg border border-accent/30 px-3 py-2 text-xs text-accent hover:bg-accent/10">Explore sampling with this run</button>}
           </div>
           {run && <><progress aria-label="Training updates completed" max={run.max_steps || 1} value={run.current_step} className="mt-4 h-2 w-full accent-emerald-400" /><p className="mt-1 text-right text-xs text-slate-500">{number(percent, 0)}%</p></>}
           {run?.error && <p role="alert" className="mt-4 rounded-lg bg-red-950/40 p-3 text-sm text-red-200">{run.error}</p>}

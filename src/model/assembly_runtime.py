@@ -12,6 +12,7 @@ import json
 import torch
 from torch import nn
 from torch.nn import functional as F
+from .attention_observer import attention
 
 
 class AssemblyError(ValueError):
@@ -281,7 +282,7 @@ class AssemblyAttention(nn.Module):
                 mask = bias.masked_fill(~mask, float('-inf')).to(q.dtype)
         from torch.nn.attention import sdpa_kernel, SDPBackend
         with sdpa_kernel(SDPBackend.MATH) if self.backend == 'math' else nullcontext():
-            out = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, is_causal=mask is None)
+            out = attention(self, q, k, v, attn_mask=mask, is_causal=mask is None)
         out = out.transpose(1, 2).contiguous().view(B, T, -1)
         if self.gate is not None: out = out * torch.sigmoid(self.gate(x))
         return self.out(out)

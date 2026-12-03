@@ -12,6 +12,7 @@ from typing import Optional
 from model.factory import build_model
 from config import RLHFConfig
 from data import load_tokenizer, format_prompt_for_generation, format_preference_pair
+from data.preference_data import extract_preference_pair
 from training.report import TrainingReport
 
 
@@ -378,72 +379,17 @@ def train_dpo(config: RLHFConfig, callback=None):
             for _ in range(config.batch_size):
                 try:
                     sample = next(dataset_iter)
-
-                    # Extract prompt and responses from sample
-                    # Support different dataset formats
-                    prompt = None
-                    chosen = None
-                    rejected = None
-
-                    if 'prompt' in sample and 'chosen' in sample and 'rejected' in sample:
-                        # Standard preference format
-                        prompt = sample['prompt']
-                        chosen = sample['chosen']
-                        rejected = sample['rejected']
-                    elif 'chosen' in sample and 'rejected' in sample:
-                        # HH-RLHF format - chosen/rejected contain full conversations
-                        # Extract prompt from chosen (everything before the last response)
-                        chosen_parts = sample['chosen'].split('\n\n')
-                        if len(chosen_parts) >= 2:
-                            prompt = '\n\n'.join(chosen_parts[:-1])
-                            chosen = chosen_parts[-1]
-                        else:
-                            prompt = ""
-                            chosen = sample['chosen']
-
-                        rejected_parts = sample['rejected'].split('\n\n')
-                        if len(rejected_parts) >= 2:
-                            rejected = rejected_parts[-1]
-                        else:
-                            rejected = sample['rejected']
-                    else:
-                        # Fallback: try to construct from available fields
-                        prompt = sample.get('prompt', sample.get('question', sample.get('instruction', 'Hello')))
-                        chosen = sample.get('chosen', sample.get('response', ''))
-                        rejected = sample.get('rejected', sample.get('response', ''))
-
-                    # Strip any existing role markers from the responses
-                    # (in case dataset already has partial formatting)
-                    if chosen.startswith('Assistant:'):
-                        chosen = chosen[len('Assistant:'):].strip()
-                    if rejected.startswith('Assistant:'):
-                        rejected = rejected[len('Assistant:'):].strip()
-
-                    # Ensure all are strings and non-empty
-                    if not isinstance(prompt, str) or not prompt.strip():
-                        prompt = "Hello"
-                    if not isinstance(chosen, str) or not chosen.strip():
-                        chosen = "Yes"
-                    if not isinstance(rejected, str) or not rejected.strip():
-                        rejected = "No"
-
-                    prompts.append(prompt.strip())
-                    chosen_responses.append(chosen.strip())
-                    rejected_responses.append(rejected.strip())
-
                 except StopIteration:
-                    # Reset iterator if we reach the end
                     dataset_iter = iter(dataset)
-                    sample = next(dataset_iter)
+                    try:
+                        sample = next(dataset_iter)
+                    except StopIteration:
+                        raise ValueError("The preference dataset is empty.") from None
 
-                    # Same extraction logic
-                    prompt = sample.get('prompt', 'Hello')
-                    chosen = sample.get('chosen', 'Yes')
-                    rejected = sample.get('rejected', 'No')
-
-                    prompts.append(prompt.strip() if isinstance(prompt, str) else 'Hello')
-                    chosen_responses.append(chosen.strip() if isinstance(chosen, str) else 'Yes')
-                    rejected_responses.append(rejected.strip() if isinstance(rejected, str) else 'No')
+                prompt, chosen, rejected = extract_preference_pair(sample)
+                prompts.append(prompt)
+                chosen_responses.append(chosen)
+                rejected_responses.append(rejected)
 
             # Debug: print first sample on first step
             if step == 1:

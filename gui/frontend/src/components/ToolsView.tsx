@@ -186,7 +186,7 @@ function ExportTab({ runId }: { runId: string }) {
 
       <div className="space-y-3">
         <Field label="Model name" help="Display name used in the model card (optional)">
-          <input className={inputCls} value={modelName} onChange={(e) => setModelName(e.target.value)} placeholder="My tiny LLM" />
+          <input className={inputCls} value={modelName} onChange={(e) => setModelName(e.target.value)} placeholder="Tiny LLM" />
         </Field>
         <Field label="Description" help="One or two sentences for the README (optional)">
           <textarea
@@ -229,7 +229,7 @@ function ExportTab({ runId }: { runId: string }) {
           <Rocket size={15} className="text-amber-400" /> Push to Hugging Face Hub
         </h3>
         <Field label="Repository" help="username/model-name — created if it doesn't exist">
-          <input className={inputCls + ' font-mono'} value={repoId} onChange={(e) => setRepoId(e.target.value)} placeholder="username/my-tiny-llm" />
+          <input className={inputCls + ' font-mono'} value={repoId} onChange={(e) => setRepoId(e.target.value)} placeholder="username/tiny-llm" />
         </Field>
         <Field label="Access token" help="Optional with backend hf login; otherwise use a write token — never stored">
           <input type="password" className={inputCls + ' font-mono'} value={hfToken} onChange={(e) => setHfToken(e.target.value)} placeholder="hf_…" />

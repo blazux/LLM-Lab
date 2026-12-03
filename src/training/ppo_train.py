@@ -13,6 +13,7 @@ from typing import Optional
 from model.factory import build_model
 from config import RLHFConfig
 from data import load_tokenizer, format_prompt_for_generation
+from data.preference_data import extract_prompt
 from training.report import TrainingReport
 
 
@@ -169,10 +170,8 @@ def generate_responses(
 
     model.eval()
 
-    for idx, prompt in enumerate(prompts):
-        # Ensure prompt is valid
-        if not prompt or not prompt.strip():
-            prompt = "Hello, how are you?"
+    for prompt in prompts:
+        prompt = extract_prompt({"prompt": prompt})
 
         # Format prompt with role markers for consistency with SFT
         # Format: "User: {prompt}\n\nAssistant:" - model continues from here
@@ -181,16 +180,8 @@ def generate_responses(
         # Tokenize formatted prompt - ensure Long dtype
         input_ids = tokenizer.encode(formatted_prompt, return_tensors="pt").to(device).long()
 
-        # Skip if empty prompt (shouldn't happen now, but safety check)
         if input_ids.size(1) == 0:
-            print(f"⚠️  Warning: Empty token sequence for prompt {idx}: '{prompt}'")
-            # Try with a fallback prompt
-            input_ids = tokenizer.encode("Hello", return_tensors="pt").to(device).long()
-            if input_ids.size(1) == 0:
-                # If even "Hello" doesn't work, skip
-                responses.append("")
-                all_log_probs.append([])
-                continue
+            raise ValueError("The tokenizer returned no tokens for a generation prompt.")
 
         generated_tokens = []
         log_probs = []
@@ -484,44 +475,13 @@ def train_ppo(config: RLHFConfig, callback=None):
             for _ in range(config.batch_size):
                 try:
                     sample = next(dataset_iter)
-                    # Extract prompt from sample (adjust based on dataset format)
-                    prompt = None
-
-                    if 'prompt' in sample:
-                        prompt = sample['prompt']
-                    elif 'text' in sample:
-                        prompt = sample['text'][:200]  # Use first 200 chars as prompt
-                    elif 'chosen' in sample:
-                        # For HH-RLHF style datasets
-                        prompt = sample['chosen'].split('\n\n')[0] if sample['chosen'] else ""
-                    elif 'question' in sample:
-                        prompt = sample['question']
-                    elif 'instruction' in sample:
-                        prompt = sample['instruction']
-                    else:
-                        # Default: use first key
-                        first_value = list(sample.values())[0] if sample.values() else ""
-                        prompt = str(first_value)[:200]
-
-                    # Ensure prompt is a non-empty string
-                    if not prompt or not isinstance(prompt, str):
-                        prompt = "Hello"  # Fallback to simple prompt
-
-                    # Strip whitespace
-                    prompt = prompt.strip()
-                    if not prompt:
-                        prompt = "Hello"  # Fallback if empty after strip
-
-                    prompts.append(prompt)
-
                 except StopIteration:
-                    # Reset iterator if we reach the end
                     dataset_iter = iter(dataset)
-                    sample = next(dataset_iter)
-
-                    # Same extraction logic
-                    prompt = sample.get('prompt') or sample.get('text', '')[:200] or sample.get('question', '') or "Hello"
-                    prompts.append(prompt.strip() if prompt.strip() else "Hello")
+                    try:
+                        sample = next(dataset_iter)
+                    except StopIteration:
+                        raise ValueError("The prompt dataset is empty.") from None
+                prompts.append(extract_prompt(sample))
 
             # Debug: print first prompt on first step
             if step == 1:

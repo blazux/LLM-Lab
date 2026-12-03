@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   ArrowLeft,
@@ -58,10 +58,11 @@ interface Props {
 }
 
 export default function ProjectView({ projectId, onBack }: Props) {
-  const { getProject, updateProject } = useProjects()
+  const { getProject, updateProject, loading, loaded } = useProjects()
   const project = getProject(projectId)
 
   const [currentStep, setCurrentStep] = useState(project?.currentStep ?? 0)
+  useEffect(() => { if (project) setCurrentStep(project.currentStep ?? 0) }, [projectId, project?.currentStep])
 
   const handleStepChange = useCallback(
     (step: number) => {
@@ -89,7 +90,7 @@ export default function ProjectView({ projectId, onBack }: Props) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center">
         <div className="text-center">
-          <p className="text-slate-500 mb-4">Project not found</p>
+          <p className="text-slate-500 mb-4">{!loaded ? loading ? 'Loading project…' : 'Project data is unavailable.' : 'Project not found'}</p>
           <button onClick={onBack} className="text-accent hover:underline text-sm">
             Back to dashboard
           </button>
@@ -140,7 +141,7 @@ export default function ProjectView({ projectId, onBack }: Props) {
   const isModelStep = currentStep === 0
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col">
+    <div className={`${isModelStep ? 'h-[calc(100dvh-53px)] min-h-[580px]' : 'min-h-screen'} bg-slate-950 flex flex-col`}>
       {project.type !== 'pretrain' && <p role="status" className="bg-amber-950/40 px-6 py-2 text-xs text-amber-200">Experimental training stage: checkpoint and metric guarantees currently cover dense pretraining.</p>}
       {/* Header */}
       <header className="border-b border-slate-800 bg-slate-900/50 backdrop-blur flex-none">
@@ -162,10 +163,15 @@ export default function ProjectView({ projectId, onBack }: Props) {
         </div>
       </header>
 
+      {isModelStep && <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/30 px-3 py-2">
+        <Stepper steps={steps} current={currentStep} onChange={handleStepChange} orientation="horizontal" />
+        <button className="shrink-0 rounded-lg border border-accent/20 bg-accent/10 px-3 py-2 text-xs font-medium text-accent" onClick={() => handleStepChange(1)}>Next →</button>
+      </div>}
+
       {/* Body */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* Sidebar stepper */}
-        <aside className="w-52 flex-none bg-slate-900/50 border-r border-slate-800 px-4 py-6">
+        {!isModelStep && <aside className="w-52 flex-none bg-slate-900/50 border-r border-slate-800 px-4 py-6">
           <Stepper
             steps={steps}
             current={currentStep}
@@ -196,12 +202,12 @@ export default function ProjectView({ projectId, onBack }: Props) {
           <div className="mt-6 text-xs text-slate-600">
             Step {currentStep + 1} of {steps.length}
           </div>
-        </aside>
+        </aside>}
 
         {/* Main content */}
         <main
           className={`flex-1 min-w-0 ${(isRunStep || isModelStep) ? 'overflow-hidden p-0' : 'overflow-auto p-8'}`}
-          style={(isRunStep || isModelStep) ? { height: 'calc(100vh - 52px)' } : undefined}
+          style={isRunStep ? { height: 'calc(100vh - 52px)' } : undefined}
         >
           {/* Step header — hidden for model and run steps */}
           {!isRunStep && !isModelStep && (

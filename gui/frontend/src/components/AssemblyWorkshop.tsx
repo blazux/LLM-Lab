@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ReactFlow, { Background, Controls, Handle, Position, ReactFlowProvider, useReactFlow, useNodesState, useEdgesState,
   BaseEdge, MarkerType, type EdgeProps, type Connection, type NodeProps } from 'reactflow'
 import 'reactflow/dist/style.css'
@@ -9,6 +9,13 @@ import ArchitectureTemplates from './ArchitectureTemplates'
 import AssemblySize from './AssemblySize'
 import modernCatalog from '../content/modern-bricks.json'
 import { conceptsForLayer } from '../content/concept-links'
+import BrickPalette from './BrickPalette'
+import BrickGlyph from './BrickGlyph'
+import BrickMechanismInspector from './BrickMechanismInspector'
+import { describeBrick, getBrickPreset, type BrickPreset } from '../content/workshop-bricks'
+import { buildLayerStackProjection, type ProjectedLayerNode } from '../utils/layer-stacks'
+import LayerStackNode from './LayerStackNode'
+import LayerStackInspector from './LayerStackInspector'
 
 const LEGACY_BRICKS: Partial<Record<BrickKind, { title: string; subtitle: string; color: string; help: string; equation: string }>> = {
   tokens: { title: 'Tokenizer / Input IDs', subtitle: 'Text → token IDs', color: '#fbbf24', help: 'The tokenizer splits text into tokens and assigns an integer ID to each token. These IDs are the input to the neural network; tokenization itself has no trainable weights here.', equation: 'text → input_ids [B, T]' },
@@ -51,19 +58,6 @@ function settingVisible(node: AssemblyNode, key: string): boolean {
   return true
 }
 
-function modernSubtitle(node: AssemblyNode): string | undefined {
-  const p = node.params ?? {}
-  if (!MODERN[node.kind]) return undefined
-  if (node.kind === 'modern_attention') return `${p.family ?? 'qwen35'} · ${p.heads ?? 4} Q / ${p.kv_heads ?? 1} KV × ${p.head_dim ?? 16} · ${p.window ? 'local' : 'global'}${p.kv_shared ? ' · shared KV' : ''}`
-  if (node.kind === 'gated_deltanet') return `${p.key_heads ?? 2} Q/K heads · ${p.value_heads ?? 4} V heads · causal conv ${p.conv_kernel ?? 4}`
-  if (node.kind === 'moe') return `${p.experts ?? 8} experts · top-${p.top_k ?? 2}${p.family === 'gemma4' ? ' · parallel dense branch' : ' + shared expert'}`
-  if (node.kind === 'ple_embedding') return `${p.layers ?? 5} layers × ${p.dim ?? 16} PLE values`
-  if (node.kind === 'ple_apply') return `Layer ${Number(p.index ?? 0)+1} · gated PLE injection`
-  if (node.kind === 'ngram') return `2–${p.ngram_size ?? 3}-gram · ${p.buckets ?? 257} base buckets · ${p.streams ?? 4} streams`
-  if (['residual_expand','gr_read','gr_write','gr_collapse'].includes(node.kind)) return `${p.streams ?? 4} residual streams`
-  return undefined
-}
-
 function promoteGraph(graph: AssemblyGraph): void {
   graph.version = 2
   graph.nodes.forEach(n => { if (n.body) promoteGraph(n.body) })
@@ -80,23 +74,77 @@ const clone = <T,>(value: T): T => structuredClone(value)
 const button = 'rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-200 hover:border-sky-400 disabled:opacity-40 disabled:cursor-not-allowed'
 const input = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-sm text-slate-100'
 
-function Brick({ data, selected }: NodeProps) {
-  const info = BRICKS[data.kind as BrickKind]
+function Brick({ data, selected, isConnectable }: NodeProps) {
+  const info = data.presentation ?? BRICKS[data.kind as BrickKind]
   const ports = data.ports as { inputs: string[]; outputs: string[] } ?? { inputs: [], outputs: [] }
-  return <div style={{ width: 218, borderColor: data.error ? '#fb7185' : selected ? info.color : '#334155', borderWidth: selected ? 2 : 1 }}
-    className="rounded-xl bg-slate-900 shadow-lg text-slate-100">
-    {ports.inputs.map((port,i) => <Handle key={port} id={port} title={`Input: ${port}`} type="target" position={data.kind === 'add' && port === 'b' ? Position.Left : Position.Bottom} style={{ left: data.kind === 'add' && port === 'b' ? undefined : `${(i+1)/(ports.inputs.length+1)*100}%`, background: info.color, width: 12, height: 12 }} />)}
-    <div className="px-4 py-3"><div className="flex justify-between gap-2"><span className="text-sm font-semibold" style={{ color: info.color }}>{data.label || info.title}</span>
-      {data.kind === 'repeat' && <span className="text-xs text-amber-300">× {data.count}</span>}</div>
-      <div className="mt-1 text-[10px] leading-4 text-slate-400">{data.variant || info.subtitle}</div>
-      <div className="mt-2 font-mono text-[10px] text-slate-500">{data.shape || 'not connected'}</div>
+  const borderColor = data.error ? '#fb7185' : selected ? info.color : '#334155'
+  return <div style={{ width: 236, borderLeftColor: borderColor, borderRightColor: borderColor, borderBottomColor: borderColor,
+    borderLeftWidth: selected ? 2 : 1, borderRightWidth: selected ? 2 : 1, borderBottomWidth: selected ? 2 : 1,
+    borderStyle: 'solid', borderTopWidth: 4, borderTopColor: info.color,
+    boxShadow: selected ? `0 0 0 3px ${info.color}20, 0 8px 30px #0005` : '0 6px 16px #0004', opacity: data.dimmed ? .35 : 1 }}
+    className="rounded-xl bg-slate-900 text-slate-100 transition-opacity">
+    {ports.inputs.map((port,i) => <Handle key={port} id={port} title={`Input: ${port}`} isConnectable={isConnectable} type="target" position={data.kind === 'add' && port === 'b' ? Position.Left : Position.Bottom} style={{ left: data.kind === 'add' && port === 'b' ? undefined : `${(i+1)/(ports.inputs.length+1)*100}%`, background: portColor(port, data.node, 'input'), border: '2px solid #0f172a', width: 13, height: 13 }} />)}
+    <div className="px-3 py-2"><div className="flex items-start justify-between gap-2"><span className="text-[12px] font-semibold leading-4" style={{ color: info.color }}>{data.label || info.title}</span>
+      {data.kind === 'repeat' && <span className="shrink-0 rounded bg-amber-400/10 px-1.5 text-xs text-amber-300">× {data.count}</span>}</div>
+      <div className="mt-1 text-[10px] leading-4 text-slate-400">{info.subtitle}</div>
+      <BrickGlyph glyph={info.glyph ?? 'io'} node={data.node} color={info.color} className="mt-1.5 h-7 w-full" />
+      <div className="mt-1 font-mono text-[10px] text-slate-400">{data.shape || 'Shape available after validation'}</div>
       {data.kind === 'repeat' && <div className="mt-1 text-[10px] text-amber-300">Double-click to expand ↗</div>}
     </div>
-    {ports.outputs.map((port,i) => <Handle key={port} id={port} title={`Output: ${port}`} type="source" position={Position.Top} style={{ left: `${(i+1)/(ports.outputs.length+1)*100}%`, background: info.color, width: 12, height: 12 }} />)}
-    {(ports.inputs.length > 1 || ports.outputs.length > 1) && <div className="px-4 pb-2 text-[9px] text-slate-500">in: {ports.inputs.join(', ')} · out: {ports.outputs.join(', ')}</div>}
+    {ports.outputs.map((port,i) => <Handle key={port} id={port} title={`Output: ${port}`} isConnectable={isConnectable} type="source" position={Position.Top} style={{ left: `${(i+1)/(ports.outputs.length+1)*100}%`, background: portColor(port, data.node, 'output'), border: '2px solid #0f172a', width: 13, height: 13 }} />)}
+    {(ports.inputs.length > 1 || ports.outputs.length > 1) && <div className="flex flex-wrap gap-x-2 gap-y-1 border-t border-slate-800 px-3 py-1.5 text-[9px] text-slate-400">
+      {ports.inputs.map(port => <span key={'in-' + port} style={{ color: portColor(port, data.node, 'input') }}>↓ {portLabel(port)}</span>)}
+      {ports.outputs.filter(port => port !== 'out').map(port => <span key={'out-' + port} style={{ color: portColor(port, data.node, 'output') }}>↑ {portLabel(port)}</span>)}
+    </div>}
   </div>
 }
-const nodeTypes = { brick: Brick }
+const CHANNELS = {
+  hidden: { label: 'Hidden states', color: '#94a3b8' },
+  tokens: { label: 'Token IDs', color: '#fbbf24' },
+  ple: { label: 'Per-layer inputs', color: '#c084fc' },
+  kv: { label: 'Shared K/V', color: '#38bdf8' },
+  residual: { label: 'Residual bypass', color: '#4ade80' },
+  addition: { label: 'Addition branch', color: '#4ade80' },
+  state: { label: 'Residual context', color: '#fb7185' },
+}
+function portColor(port: string, node: AssemblyNode, direction: 'input' | 'output'): string {
+  if (port === 'a' || port === 'b') return CHANNELS.addition.color
+  if (port === 'gate') return CHANNELS.state.color
+  if (port in CHANNELS) return CHANNELS[port as keyof typeof CHANNELS].color
+  if (['input_kv','output_kv'].includes(node.kind)) return CHANNELS.kv.color
+  if (direction === 'output' && ['ple_embedding','input_ple'].includes(node.kind)) return CHANNELS.ple.color
+  if (direction === 'output' && ['tokens','input_tokens'].includes(node.kind) || direction === 'input' && node.kind === 'embedding') return CHANNELS.tokens.color
+  return CHANNELS.hidden.color
+}
+function portLabel(port: string): string {
+  return ({ in: 'Hidden states', out: 'Output', a: 'Input A', b: 'Input B', tokens: 'Token IDs', ple: 'PLE', kv: 'K/V', state: 'Context', gate: 'Write gate' } as Record<string, string>)[port] ?? port
+}
+export function connectionChannel(edge: AssemblyGraph['edges'][number], graph: AssemblyGraph): keyof typeof CHANNELS {
+  const sourceKind = graph.nodes.find(node => node.id === edge.source)?.kind
+  const targetKind = graph.nodes.find(node => node.id === edge.target)?.kind
+  if (targetKind === 'add') {
+    const other = graph.edges.find(other => other.target === edge.target && other.targetHandle !== edge.targetHandle)
+    if (other && edge.source !== other.source) {
+      const pending = [edge.source], visited = new Set<string>()
+      while (pending.length) {
+        const current = pending.pop()!
+        if (current === other.source) return 'residual'
+        if (visited.has(current)) continue
+        visited.add(current)
+        pending.push(...graph.edges.filter(link => link.source === current && link.target !== edge.target).map(link => link.target))
+      }
+    }
+    return 'addition'
+  }
+  if (edge.targetHandle === 'ple') return 'ple'
+  if (['ple_embedding','input_ple'].includes(sourceKind ?? '')) return 'ple'
+  if (edge.targetHandle === 'kv' || edge.sourceHandle === 'kv' || sourceKind === 'input_kv' || targetKind === 'output_kv') return 'kv'
+  if (['state', 'gate'].includes(edge.targetHandle ?? '') || edge.sourceHandle === 'state') return 'state'
+  if (edge.targetHandle === 'tokens' || ['tokens', 'input_tokens'].includes(graph.nodes.find(node => node.id === edge.source)?.kind ?? '')) return 'tokens'
+  return 'hidden'
+}
+const nodeTypes = { brick: Brick, layer_stack: LayerStackNode }
+const EMPTY_STACK_IDS: string[] = []
 function ResidualEdge({ sourceX, sourceY, targetX, targetY, markerEnd, style, ...props }: EdgeProps) {
   const bypassX = Math.min(sourceX, targetX) - 140
   const path = `M ${sourceX} ${sourceY} L ${sourceX} ${sourceY - 24} L ${bypassX} ${sourceY - 24} L ${bypassX} ${targetY} L ${targetX} ${targetY}`
@@ -131,7 +179,7 @@ export function arrangeBottomUp(graph: AssemblyGraph): AssemblyGraph {
     const level = levels.get(node.id) ?? i
     const column = columns.get(level) ?? 0
     columns.set(level, column + 1)
-    node.position = { x: 160 + column * 300, y: (max - level) * 145 }
+    node.position = { x: 160 + column * 320, y: (max - level) * 190 }
     if (node.body) node.body = arrangeBottomUp(node.body)
   })
   return next
@@ -162,6 +210,14 @@ function numericSettings(node: AssemblyNode, width: number): [string, string, nu
 }
 
 function layerEquation(node: AssemblyNode): string {
+  if (node.kind === 'gated_deltanet') return 'project & convolve → gated delta memory → gated normalization → output'
+  if (node.kind === 'ple_embedding') return 'token lookup + projected embeddings → per-layer input slices'
+  if (node.kind === 'ple_apply') return 'x + RMSNorm(project(GELU(gate(x)) ⊙ PLE[layer]))'
+  if (node.kind === 'modern_attention') return node.params?.family === 'qwen4'
+    ? 'indexer → select causal key groups → attention on selected K/V'
+    : 'softmax(QKᵀ / √d_head + positional bias + visibility mask)V'
+  if (node.kind === 'moe') return 'router(x) → selected experts → weighted sum of expert outputs'
+  if (node.kind === 'ngram') return 'local token sequences → hashed embedding lookups → gated residual injection'
   if (node.kind === 'swiglu') {
     const activation = String(node.params?.activation ?? 'swiglu')
     const gated = ['swiglu', 'geglu', 'geglu_tanh', 'reglu'].includes(activation)
@@ -175,8 +231,21 @@ function layerEquation(node: AssemblyNode): string {
   return BRICKS[node.kind].equation
 }
 
+function layerHelp(node: AssemblyNode): string {
+  if (node.kind === 'modern_attention' && node.params?.family === 'qwen4') {
+    return 'The QSA indexer scores compressed groups of earlier keys and selects groups within its budget. Attention reads their keys and values, together with the incomplete tail. The causal mask excludes future positions.'
+  }
+  return BRICKS[node.kind].help
+}
+
 function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: ModelConfig) => void }) {
   const [showTemplates, setShowTemplates] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(() => window.innerWidth >= 1024)
+  const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1024)
+  const [modelSettingsOpen, setModelSettingsOpen] = useState(true)
+  const [traceConnections, setTraceConnections] = useState(true)
+  const [compactLayers, setCompactLayers] = useState(true)
+  const [expandedByPath, setExpandedByPath] = useState<Record<string, string[]>>({})
   const [template, setTemplate] = useState<Template | null>(null)
   const [path, setPath] = useState<string[]>([])
   const [selected, setSelected] = useState<string | null>(null)
@@ -195,6 +264,54 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
   const [edges, setEdges, onEdgesChange] = useEdgesState([])
   const graph = config.assembly ? currentGraph(config.assembly, path) : null
   const choose = graph?.nodes.find(n => n.id === selected)
+  const scope = JSON.stringify(path)
+  const expandedStackIds = expandedByPath[scope] ?? EMPTY_STACK_IDS
+  const layerProjection = useMemo(() => graph ? buildLayerStackProjection(graph, { expandedStackIds }) : null, [graph, expandedStackIds])
+  const visibleNodes = useMemo<ProjectedLayerNode[]>(() => compactLayers && layerProjection ? layerProjection.nodes
+    : (graph?.nodes ?? []).map((node, index) => ({ type: 'node', id: node.id, node,
+      position: node.position ?? { x: 160, y: ((graph?.nodes.length ?? 0) - 1 - index) * 190 } })), [compactLayers, layerProjection, graph])
+  const visibleEdges = useMemo(() => compactLayers && layerProjection ? layerProjection.edges
+    : (graph?.edges ?? []).map(edge => ({ ...edge, originalEdges: [edge], count: 1 })), [compactLayers, layerProjection, graph])
+  const hasCollapsedStacks = compactLayers && Boolean(layerProjection?.nodes.some(node => node.type === 'stack'))
+  const selectedViewId = compactLayers && selected ? layerProjection?.stackByMember[selected] ?? selected : selected
+  const selectedStack = compactLayers ? layerProjection?.stacks.find(stack => stack.id === selected) : undefined
+  const canZoomToSelection = Boolean(selectedViewId && visibleNodes.some(node => node.id === selectedViewId))
+
+  function expandStack(id: string) {
+    setSelected(id); setInspectorOpen(true)
+    setExpandedByPath(previous => ({ ...previous, [scope]: Array.from(new Set([...(previous[scope] ?? []), id])) }))
+    setTimeout(() => flow.fitView({ padding: .3 }), 100)
+  }
+
+  function setCompactView(value: boolean) {
+    setCompactLayers(value)
+    setExpandedByPath(previous => ({ ...previous, [scope]: [] }))
+    if (selectedStack) setSelected(null)
+    setTimeout(() => flow.fitView({ padding: .3 }), 100)
+  }
+
+  function openLayer(id: string) {
+    if (!graph?.nodes.some(node => node.id === id && node.kind === 'repeat' && node.body)) return
+    setPath([...path, id]); setSelected(null)
+    setTimeout(() => flow.fitView({ padding: .25 }), 100)
+  }
+
+  useEffect(() => {
+    if (selected) { setInspectorOpen(true); setModelSettingsOpen(false) }
+  }, [selected, path])
+
+  function focusNode(id: string, childPath: string[] = []) {
+    if (childPath.length) setPath([...path, ...childPath])
+    setSelected(id)
+    setInspectorOpen(true)
+    const visibleId = !childPath.length && compactLayers ? layerProjection?.stackByMember[id] ?? id : id
+    setTimeout(() => flow.fitView({ nodes: [{ id: visibleId }], padding: .7, maxZoom: 1.1 }), 100)
+  }
+
+  function navigateGraph(nextPath: string[]) {
+    setPath(nextPath); setSelected(null)
+    setTimeout(() => flow.fitView({ padding: .3 }), 100)
+  }
 
   // Migrate diagrams made before the bottom-to-top convention, without changing any edges.
   useEffect(() => {
@@ -207,9 +324,10 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
     }
   }, [])
 
-  useEffect(() => { fetch('/api/assembly/template').then(r => { if (!r.ok) throw Error(); return r.json() }).then(setTemplate).catch(() => setNetworkError('The compute server is unavailable. You can edit a draft and validate it when the server returns.')) }, [])
+  useEffect(() => { fetch('/api/assembly/template').then(r => { if (!r.ok) throw Error(); return r.json() }).then(setTemplate).catch(() => setNetworkError('The compute server is unavailable. A draft can be edited and validated when the server returns.')) }, [])
   const replace = useCallback((next: ModelConfig) => {
-    setHistory(h => [...h.slice(-39), clone(reference.current)]); setFuture([])
+    const previous = clone(reference.current)
+    setHistory(h => [...h.slice(-39), previous]); setFuture([])
     reference.current = next; onChange(next); setProbe(''); setReport(null)
   }, [onChange])
   const mutate = (fn: (g: AssemblyGraph) => void) => {
@@ -221,17 +339,43 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
   }
   useEffect(() => {
     if (!graph) return
-    setEdges(graph.edges.map(e => ({ ...e, type: e.targetHandle === 'b' ? 'residual' : 'smoothstep', label: e.sourceHandle && e.sourceHandle !== 'out' ? `${e.sourceHandle} → ${e.targetHandle ?? 'in'}` : e.targetHandle && !['in','a','b'].includes(e.targetHandle) ? e.targetHandle : undefined,
-      markerEnd: { type: MarkerType.ArrowClosed, color: '#94a3b8' },
-      style: { stroke: '#94a3b8', strokeWidth: 2 } })))
-    setNodes(graph.nodes.map((node, i) => {
+    const connected = new Set<string>(selectedViewId ? [selectedViewId] : [])
+    visibleEdges.forEach(edge => {
+      if (edge.source === selectedViewId || edge.target === selectedViewId) { connected.add(edge.source); connected.add(edge.target) }
+    })
+    setEdges(visibleEdges.map(e => {
+      const channel = connectionChannel(e.originalEdges[0], graph), { color, label } = CHANNELS[channel]
+      const focused = e.source === selectedViewId || e.target === selectedViewId
+      return { id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle ?? 'out', targetHandle: e.targetHandle ?? 'in',
+        deletable: !hasCollapsedStacks, type: channel === 'residual' ? 'residual' : 'smoothstep',
+        label: e.count > 1 ? `${label} × ${e.count}` : channel !== 'hidden' ? label : undefined,
+        markerEnd: { type: MarkerType.ArrowClosed, color }, labelStyle: { fill: color, fontSize: 10 },
+        labelBgStyle: { fill: '#080d18', fillOpacity: .95 },
+        style: { stroke: color, strokeWidth: focused ? 3 : 2, opacity: selectedViewId && traceConnections && !focused ? .18 : 1,
+          strokeDasharray: ['ple','kv','state'].includes(channel) ? '6 4' : undefined } }
+    }))
+    setNodes(visibleNodes.map(entry => {
+      if (entry.type === 'stack') {
+        const stack = entry.stack
+        return { id: entry.id, type: 'layer_stack', position: entry.position, selected: entry.id === selectedViewId,
+          draggable: false, connectable: false, deletable: false,
+          data: { stack, ports: {
+            inputs: Array.from(new Set(visibleEdges.filter(edge => edge.target === entry.id).map(edge => edge.targetHandle ?? 'in'))),
+            outputs: Array.from(new Set(visibleEdges.filter(edge => edge.source === entry.id).map(edge => edge.sourceHandle ?? 'out'))),
+          }, selectedMember: choose && stack.memberIds.includes(choose.id) ? choose.label ?? `Layer ${stack.memberIds.indexOf(choose.id) + 1}` : undefined,
+            dimmed: Boolean(selectedViewId && traceConnections && !connected.has(entry.id)),
+            error: Boolean(report?.errors?.some(error => JSON.stringify(error.path?.slice(0, path.length) ?? []) === JSON.stringify(path) &&
+              (((error.path?.length ?? 0) === path.length && stack.memberIds.includes(error.node_id ?? '')) || stack.memberIds.includes(error.path?.[path.length] ?? '')))),
+            onExpand: () => expandStack(stack.id) } }
+      }
+      const node = entry.node
       const shape = report?.views?.[path.join('/')]?.shapes[node.id] ?? (!path.length ? report?.shapes?.[node.id] : null)
-      return { id: node.id, type: 'brick', position: node.position ?? { x: 160, y: (graph.nodes.length - 1 - i) * 145 },
-        selected: node.id === selected, deletable: !['tokens', 'head', 'input_hidden', 'output_hidden'].includes(node.kind),
-        data: { ports: brickPorts(node), label: node.label, variant: modernSubtitle(node) ?? (node.kind === 'attention' ? `${String(node.params?.mechanism ?? 'gqa').toUpperCase()} · ${String(node.params?.position ?? 'rope').toUpperCase()}${node.params?.window ? ` · window ${node.params.window}` : ''}${node.params?.gate ? ' · gated' : ''}` : node.kind === 'swiglu' ? `FFN / MLP · ${node.params?.activation ?? 'swiglu'} · hidden ${node.params?.hidden ?? 4 * Number(node.params?.width ?? config.d_model)}` : node.kind === 'position' ? `${node.params?.encoding ?? 'sinusoidal'} · additive positions` : undefined), kind: node.kind, count: node.params?.count ?? 1, shape: shape ? shape[0] === 'tokens' ? '[B, T] · token IDs' : shape[0] === 'kv' ? `KV states · ${shape[1]} values/token` : shape[0] === 'ple' ? `PLE inputs · ${shape[1]} values/token` : `[B, T, ${shape[1]}]` : null,
+      return { id: node.id, type: 'brick', position: entry.position,
+        selected: node.id === selectedViewId, deletable: !hasCollapsedStacks && !['tokens', 'head', 'input_hidden', 'output_hidden'].includes(node.kind),
+        data: { ports: brickPorts(node), label: node.label, node, presentation: describeBrick(node, config), dimmed: Boolean(selectedViewId && traceConnections && !connected.has(node.id)), kind: node.kind, count: node.params?.count ?? 1, shape: shape ? shape[0] === 'tokens' ? '[B, T] · token IDs' : shape[0] === 'kv' ? `KV states · ${shape[1]} values/token` : shape[0] === 'ple' ? `PLE inputs · ${shape[1]} values/token` : `[B, T, ${shape[1]}]` : null,
           error: report?.errors?.some(e => e.node_id === node.id && JSON.stringify(e.path ?? []) === JSON.stringify(path)) } }
     }))
-  }, [graph, report, selected, path, setNodes])
+  }, [graph, report, selectedViewId, choose, path, traceConnections, config, visibleNodes, visibleEdges, hasCollapsedStacks, setNodes, setEdges])
 
   useEffect(() => {
     if (!config.assembly) return
@@ -259,15 +403,17 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
       n_layers: guided ? 2 : 0, max_seq_len: 256, dropout: 0, positional_encoding: 'rope', norm_type: 'rmsnorm', activation: 'swiglu',
       attention_type: 'gqa', use_moe: false, hybrid_pattern: '', use_sparse_attention: false, use_attention_gate: false, nope_every: '', tie_word_embeddings: true })
   }
-  const add = (kind: BrickKind, position?: { x: number; y: number }) => {
+  const add = (kind: BrickKind, position?: { x: number; y: number }, preset?: BrickPreset) => {
     if (!graph || (kind === 'repeat' && !template)) return
+    if (hasCollapsedStacks) setCompactView(false)
     const id = `b_${crypto.randomUUID()}`
     const brick: AssemblyNode = { id, kind, position: position ?? flow.screenToFlowPosition({ x: window.innerWidth / 2, y: 310 }), params: MODERN[kind] ? Object.fromEntries(Object.entries(MODERN[kind].params).map(([key,spec]) => [key, key === 'width' ? config.d_model : spec.default])) : {} }
+    if (preset?.params) brick.params = { ...brick.params, ...preset.params }
     if (kind === 'repeat') { brick.body = clone(template!.assembly.nodes.find(n => n.kind === 'repeat')!.body!); brick.params = { count: 2 } }
     mutate(g => { g.nodes.push(brick) }); setSelected(id)
   }
   const connect = (c: Connection) => {
-    if (!c.source || !c.target) return
+    if (hasCollapsedStacks || !c.source || !c.target) return
     mutate(g => { g.edges.push({ id: `e_${crypto.randomUUID()}`, source: c.source!, target: c.target!, targetHandle: c.targetHandle ?? 'in', ...(c.sourceHandle && c.sourceHandle !== 'out' ? { sourceHandle: c.sourceHandle } : {}) }) })
   }
   const remove = (ids: string[]) => mutate(g => {
@@ -286,8 +432,8 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
       clear.forEach(k => delete node.params![k])
     })
   }
-  const selectSetting = (key: string, label: string, fallback: string, options: string[][], clear: string[] = []) => <label className="mt-3 block text-xs text-slate-400">{label}<select className={input + ' mt-1'} value={String(choose?.params?.[key] ?? fallback)} onChange={e => updateSetting(key, e.target.value, clear)}>{options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
-  const checkSetting = (key: string, label: string, fallback: boolean) => <label className="mt-3 flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" checked={Boolean(choose?.params?.[key] ?? fallback)} onChange={e => updateSetting(key, e.target.checked)} />{label}</label>
+  const selectSetting = (key: string, label: string, fallback: string, options: string[][], clear: string[] = []) => <label key={key} className="mt-3 block text-xs text-slate-400">{label}<select className={input + ' mt-1'} value={String(choose?.params?.[key] ?? fallback)} onChange={e => updateSetting(key, e.target.value, clear)}>{options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
+  const checkSetting = (key: string, label: string, fallback: boolean) => <label key={key} className="mt-3 flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" checked={Boolean(choose?.params?.[key] ?? fallback)} onChange={e => updateSetting(key, e.target.checked)} />{label}</label>
   const undo = () => { if (!history.length) return; const next = history[history.length - 1]; setFuture(f => [clone(config), ...f]); setHistory(h => h.slice(0, -1)); reference.current = next; onChange(next); setPath([]); setSelected(null); setReport(null); setProbe('') }
   const redo = () => { if (!future.length) return; const next = future[0]; setHistory(h => [...h, clone(config)]); setFuture(f => f.slice(1)); reference.current = next; onChange(next); setPath([]); setSelected(null); setReport(null); setProbe('') }
   const test = async () => {
@@ -318,10 +464,10 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
 
   if (!graph) return <div className="h-full overflow-auto bg-slate-950 p-8 text-slate-100">
     <div className="mx-auto max-w-4xl"><span className="text-xs uppercase tracking-[.25em] text-sky-400">Model workshop · learn by building</span>
-      <h1 className="mt-4 text-3xl font-semibold">Build your own model.</h1>
-      <p className="mt-3 max-w-2xl leading-7 text-slate-400">Connect layers, expand blocks and try your ideas. The engine executes the graph you build. Undo a change, make mistakes and try again.</p>
+      <h1 className="mt-4 text-3xl font-semibold">Build a model.</h1>
+      <p className="mt-3 max-w-2xl leading-7 text-slate-400">Connect layers, expand blocks and test architectures. The engine executes the assembled graph. Undo a change, make mistakes and try again.</p>
       <div className="mt-8 grid gap-4 md:grid-cols-2"><button className="rounded-2xl border border-sky-800 bg-sky-950/40 p-6 text-left hover:border-sky-400" onClick={() => start(false)}>
-        <span className="text-xl font-semibold">Start from a blank canvas ↗</span><p className="mt-3 text-sm leading-6 text-slate-400">Input IDs at the bottom, LM Head at the top. Add a Token Embedding and connect your layers between them.</p></button>
+        <span className="text-xl font-semibold">Start from a blank canvas ↗</span><p className="mt-3 text-sm leading-6 text-slate-400">Input IDs at the bottom, LM Head at the top. Add a Token Embedding and connect the layers between them.</p></button>
         <button className="rounded-2xl border border-slate-700 bg-slate-900 p-6 text-left hover:border-amber-400 disabled:opacity-40" disabled={!template} onClick={() => start(true)}>
         <span className="text-xl font-semibold">Explore a small Transformer ↗</span><p className="mt-3 text-sm leading-6 text-slate-400">A pre-norm decoder with d_model = 64 and 2 blocks. Explore the residual paths, remove a layer and observe what changes.</p></button></div>
       <div className="mt-6"><ArchitectureTemplates onApply={applyTemplate} /></div>
@@ -333,47 +479,72 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
   return <div className="flex h-full min-h-0 flex-col bg-[#080d18] text-slate-100">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-3">
       <div><div className="text-xs uppercase tracking-widest text-sky-400">Model Assembly Workshop</div><div className="mt-1 text-xs text-slate-400">Data flows upward. Connections define the model; positions organize the diagram.</div></div>
-      <div className="flex flex-wrap gap-2"><button className={button} onClick={() => setShowTemplates(v => !v)}>Architecture templates</button><button className={button} onClick={() => { mutate(g => Object.assign(g, arrangeBottomUp(g))); setTimeout(() => flow.fitView({ padding: 0.3 }), 100) }}>↑ Arrange layers</button><button className={button} disabled={!history.length} onClick={undo}>↶ Undo</button><button className={button} disabled={!future.length} onClick={redo}>↷ Redo</button>
+      <div className="flex flex-wrap gap-2"><button className={button} aria-expanded={paletteOpen} aria-controls="workshop-palette" onClick={() => setPaletteOpen(v => !v)}>Layers & blocks</button><button className={button} aria-expanded={inspectorOpen} aria-controls="workshop-inspector" onClick={() => setInspectorOpen(v => !v)}>Inspector</button><button className={button} onClick={() => setShowTemplates(v => !v)}>Architecture templates</button><button className={button} disabled={hasCollapsedStacks} title={hasCollapsedStacks ? 'Show all layers to rearrange the full model.' : undefined} onClick={() => { mutate(g => Object.assign(g, arrangeBottomUp(g))); setTimeout(() => flow.fitView({ padding: 0.3 }), 100) }}>↑ Arrange layers</button><button className={button} disabled={!history.length} onClick={undo}>↶ Undo</button><button className={button} disabled={!future.length} onClick={redo}>↷ Redo</button>
         <button className={button + ' border-sky-700 text-sky-200'} disabled={!report?.valid || probing} onClick={test}>{probing ? 'Running…' : '▷ Test forward & backward'}</button></div>
     </header>
+    {Boolean(layerProjection?.stacks.length) && <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-800 bg-slate-900/60 px-5 py-2 text-xs text-slate-400">
+      <label className="flex items-center gap-2 text-amber-200"><input type="checkbox" checked={compactLayers} onChange={event => setCompactView(event.target.checked)} />Compact layers</label>
+      {hasCollapsedStacks ? <><span>{visibleNodes.filter(node => node.type === 'stack').length} compact {visibleNodes.filter(node => node.type === 'stack').length === 1 ? 'stack' : 'stacks'} · open a layer to edit its operations.</span>
+        <button className="text-sky-300 underline underline-offset-2" onClick={() => setCompactView(false)}>Show all layers</button></> : <span>All layers are shown for direct graph editing.</span>}
+      {expandedStackIds.length > 0 && <button className="text-amber-200 underline underline-offset-2" onClick={() => setCompactView(true)}>Collapse all stacks</button>}
+    </div>}
     {showTemplates && <div className="max-h-80 overflow-auto p-4"><ArchitectureTemplates onApply={applyTemplate} /></div>}
-    <div className="flex min-h-0 flex-1">
-      <aside className="w-52 flex-none space-y-2 overflow-auto border-r border-slate-800 p-4">
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Layers & blocks</h2>
-        <p className="mb-4 text-[11px] leading-5 text-slate-500">Drag a layer onto the canvas, or click to add it.</p>
-        {(['embedding', 'position', 'rmsnorm', 'layernorm', 'attention', 'swiglu', 'add', 'repeat', ...Object.keys(MODERN), ...(path.length ? Object.keys(BOUNDARIES) : [])] as BrickKind[]).filter(kind => !(path.length && kind === 'embedding')).map(kind => <button key={kind} draggable onDragStart={e => e.dataTransfer.setData('application/llmlab-brick', kind)}
-          className="block w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-3 text-left hover:border-slate-500 disabled:opacity-40" disabled={kind === 'repeat' && !template} onClick={() => add(kind)}>
-          <span style={{ color: BRICKS[kind].color }} className="text-sm font-semibold">＋ {BRICKS[kind].title}</span><span className="mt-1 block text-[10px] leading-4 text-slate-500">{BRICKS[kind].subtitle}</span></button>)}
-        <div className="pt-4 text-[11px] leading-5 text-slate-500">Connect the top output of one layer to the bottom input of the next. Residual Add has two inputs; b is the bypass.</div>
-      </aside>
-      <main className="relative min-w-0 flex-1" onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }} onDrop={e => { e.preventDefault(); const kind = e.dataTransfer.getData('application/llmlab-brick') as BrickKind; if (BRICKS[kind]) add(kind, flow.screenToFlowPosition({ x: e.clientX, y: e.clientY })) }}>
-        <div className="absolute left-4 top-3 z-10 flex gap-2"><button className={button} onClick={() => { setPath([]); setSelected(null) }}>Model</button>
-          {path.map((id, i) => <button key={i} className={button + ' text-amber-300'} onClick={() => { setPath(path.slice(0, i + 1)); setSelected(null) }}>{currentGraph(config.assembly!, path.slice(0,i)).nodes.find(n => n.id === id)?.label ?? `Block ${i+1}`}</button>)}</div>
+    <div className="relative flex min-h-0 flex-1">
+      {paletteOpen && <aside id="workshop-palette" aria-label="Brick library" className="absolute inset-y-0 left-0 z-20 w-60 shrink-0 overflow-auto border-r border-slate-800 bg-[#080d18] p-3 lg:relative lg:w-56">
+        <BrickPalette onAdd={preset => add(preset.kind, undefined, preset)} nested={Boolean(path.length)} canRepeat={Boolean(template)} />
+      </aside>}
+      <main aria-label="Model canvas" className="relative min-w-0 flex-1" onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }} onDrop={e => {
+        e.preventDefault()
+        const preset = getBrickPreset(e.dataTransfer.getData('application/llmlab-preset'))
+        const kind = preset?.kind ?? e.dataTransfer.getData('application/llmlab-brick') as BrickKind
+        if (BRICKS[kind]) add(kind, flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }), preset)
+      }}>
+        <button className={button + ' absolute right-3 top-3 z-10'} disabled={!canZoomToSelection}
+          onClick={() => { if (canZoomToSelection && selectedViewId) flow.fitView({ nodes: [{ id: selectedViewId }], padding: .7, maxZoom: 1.1 }) }}>Zoom to brick</button>
+        <div className="absolute left-4 top-3 z-10 flex gap-2"><button className={button} onClick={() => navigateGraph([])}>Model</button>
+          {path.map((id, i) => <button key={i} className={button + ' text-amber-300'} onClick={() => navigateGraph(path.slice(0, i + 1))}>{currentGraph(config.assembly!, path.slice(0,i)).nodes.find(n => n.id === id)?.label ?? `Block ${i+1}`}</button>)}</div>
         <ReactFlow nodes={nodes} edges={edges}
           nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={connect}
-          onNodesDelete={deleted => remove(deleted.map(n => n.id))} onEdgesDelete={deleted => mutate(g => { const ids = new Set(deleted.map(e => e.id)); g.edges = g.edges.filter(e => !ids.has(e.id)) })}
-          onNodeClick={(_, n) => setSelected(n.id)} onNodeDoubleClick={(_, n) => { if (graph.nodes.find(b => b.id === n.id)?.kind === 'repeat') { setPath([...path, n.id]); setSelected(null); setTimeout(() => flow.fitView({ padding: 0.25 }), 100) } }}
-          onNodeDragStop={(_, n) => mutate(g => { g.nodes.find(b => b.id === n.id)!.position = n.position })}
-          fitView fitViewOptions={{ padding: 0.3 }} minZoom={0.15} maxZoom={1.8} deleteKeyCode={['Backspace', 'Delete']}>
-          <Background color="#1e293b" gap={24} /><Controls />
+          nodesDraggable={!hasCollapsedStacks} nodesConnectable={!hasCollapsedStacks}
+          onNodesDelete={deleted => { if (!hasCollapsedStacks) remove(deleted.map(n => n.id)) }} onEdgesDelete={deleted => { if (!hasCollapsedStacks) mutate(g => { const ids = new Set(deleted.map(e => e.id)); g.edges = g.edges.filter(e => !ids.has(e.id)) }) }}
+          onNodeClick={(_, n) => setSelected(n.id)} onPaneClick={() => setSelected(null)} onNodeDoubleClick={(_, n) => {
+            if (n.type === 'layer_stack') { setSelected(n.id); setInspectorOpen(true) }
+            else if (graph.nodes.find(b => b.id === n.id)?.kind === 'repeat') openLayer(n.id)
+          }}
+          onNodeDragStop={(_, n) => {
+            if (hasCollapsedStacks || n.type === 'layer_stack') return
+            const previous = graph.nodes.find(node => node.id === n.id)?.position
+            if (previous && Math.abs(previous.x - n.position.x) < .5 && Math.abs(previous.y - n.position.y) < .5) return
+            mutate(g => { g.nodes.find(b => b.id === n.id)!.position = n.position })
+          }} nodeDragThreshold={4}
+          fitView fitViewOptions={{ padding: 0.3 }} minZoom={0.15} maxZoom={1.8} deleteKeyCode={hasCollapsedStacks ? null : ['Backspace', 'Delete']}>
+          <Background color="#24334a" gap={24} /><Controls />
         </ReactFlow>
+        <div className="pointer-events-none absolute bottom-3 left-14 right-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-lg bg-slate-950/90 px-3 py-2 text-[10px] text-slate-400" aria-label="Connection legend">
+          {Array.from(new Set(visibleEdges.map(edge => connectionChannel(edge.originalEdges[0], graph)))).map(channel => <span key={channel} className="flex items-center gap-1.5"><span style={{ background: CHANNELS[channel].color }} className="h-0.5 w-4" />{CHANNELS[channel].label}</span>)}
+          <label className="pointer-events-auto flex items-center gap-1.5"><input type="checkbox" checked={traceConnections} onChange={event => setTraceConnections(event.target.checked)} />Highlight selected connections</label>
+        </div>
       </main>
-      <aside className="w-72 flex-none space-y-5 overflow-auto border-l border-slate-800 bg-slate-950/60 p-4">
-        <section><h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Your model</h2>
+      {inspectorOpen && <aside id="workshop-inspector" aria-label="Model inspector" className="absolute inset-y-0 right-0 z-20 w-[min(92vw,384px)] shrink-0 space-y-5 overflow-auto border-l border-slate-800 bg-slate-950 p-4 lg:relative">
+        <details open={modelSettingsOpen} onToggle={event => setModelSettingsOpen(event.currentTarget.open)}><summary className="cursor-pointer text-xs font-semibold uppercase tracking-wider text-slate-400">Model</summary>
           {config.assembly_template && <p className="mt-2 text-xs text-slate-400">Starting point: {({ llama3: 'Llama 3', gemma1: 'Gemma 1', qwen25: 'Qwen 2.5', qwen35_dense:'Qwen 3.5 dense', qwen35_moe:'Qwen 3.5 MoE', llama4_scout:'Llama 4 Scout', llama4_maverick:'Llama 4 Maverick', gemma4_e2b:'Gemma 4 E2B', gemma4_e4b:'Gemma 4 E4B', gemma4_31b:'Gemma 4 31B', gemma4_moe:'Gemma 4 26B-A4B', qwen4_preview:'Qwen4 preview / Qwen3.8-Flash-Next' } as Record<string, string>)[config.assembly_template] ?? config.assembly_template} · editable</p>}
-          {config.assembly?.version === 2 && <p className="mt-2 text-[11px] leading-5 text-amber-300">Experimental graph · training validation pending.</p>}
+          {config.assembly?.version === 2 && <p className="mt-2 text-[11px] leading-5 text-amber-300">Experimental architecture · reference implementation.</p>}
           <AssemblySize key={`${config.d_model}-${config.n_layers}-${config.max_seq_len}-${config.assembly_template}`} config={config} onApply={next => { replace(next); setPath([]); setSelected(null) }} />
           <label className="mt-3 block text-xs text-slate-400">Model dimension (d_model)<input className={input + ' mt-1'} aria-label="Model dimension" type="number" min={1} value={config.d_model} onChange={e => replace({ ...config, d_model: Number(e.target.value) })} /></label>
           <label className="mt-3 block text-xs text-slate-400">Context length (tokens)<input className={input + ' mt-1'} type="number" min={2} value={config.max_seq_len} onChange={e => replace({ ...config, max_seq_len: Number(e.target.value) })} /></label>
           <label className="mt-3 flex items-start gap-2 text-xs text-slate-400"><input type="checkbox" checked={config.tie_word_embeddings} onChange={e => replace({ ...config, tie_word_embeddings: e.target.checked })} />Tie Token Embedding and LM Head weights</label>
           {report?.valid && <div className="mt-3 rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 text-xs leading-5 text-emerald-200"><strong>{report.parameters?.toLocaleString()} parameters</strong><br />Graph validated · {report.expanded_bricks} expanded operations<br /><span className="font-mono text-[10px] text-emerald-500">graph {report.fingerprint}</span><p className="mt-1 text-[10px] text-slate-400">Current vocab_size: {config.vocab_size.toLocaleString()}. Read the tokenizer in Input IDs to update this count.</p></div>}
-        </section>
+        </details>
         <section aria-live="polite"><h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Understand & experiment</h2>
           {networkError ? <p className="mt-3 text-xs leading-5 text-amber-300">{networkError}</p> : report?.valid === false ? report.errors?.map((error, i) => <div key={i} className="mt-3 rounded-lg border border-rose-900 bg-rose-950/30 p-3 text-xs leading-5">
             <p className="text-rose-200">{error.message}</p><p className="mt-2 text-slate-400">{error.hint}</p>{error.node_id && <button className={button + ' mt-2'} onClick={() => { setPath(error.path ?? []); setSelected(error.node_id!); setTimeout(() => flow.fitView({ padding: 0.25 }), 100) }}>Show affected layer</button>}</div>) : <p className="mt-3 text-xs leading-5 text-slate-400">{report ? 'The graph is valid. Test it, then change one thing to observe its effect.' : 'Validating graph…'}</p>}
           {probe && <p role="status" className="mt-3 rounded-lg border border-slate-700 p-3 text-xs leading-5 text-sky-200">{probe}</p>}
         </section>
-        {choose ? <section className="border-t border-slate-800 pt-4"><h2 style={{ color: BRICKS[choose.kind].color }} className="font-semibold">{BRICKS[choose.kind].title}</h2><p className="mt-2 text-xs leading-6 text-slate-400">{BRICKS[choose.kind].help}</p><p className="mt-3 rounded-lg bg-slate-900 p-2 font-mono text-[10px] leading-5 text-slate-400">{layerEquation(choose)}</p>
+        {selectedStack ? <LayerStackInspector key={selectedStack.id} members={selectedStack.memberIds.map(id => graph.nodes.find(node => node.id === id)!)} graph={graph} config={config}
+          onOpenLayer={openLayer} onSelectLayer={id => { setSelected(id); setInspectorOpen(true) }} onExpand={() => expandStack(selectedStack.id)} />
+          : choose ? <section className="border-t border-slate-800 pt-4"><h2 style={{ color: describeBrick(choose, config).color }} className="font-semibold">{choose.label ?? describeBrick(choose, config).title}</h2><p className="mt-2 text-xs leading-6 text-slate-400">{layerHelp(choose)}</p>
+          <BrickMechanismInspector key={`${path.join('/')}/${choose.id}`} node={choose} graph={graph} config={config} onSelectNode={focusNode} />
+          <details className="mt-3"><summary className="cursor-pointer text-xs text-slate-400">Operation details</summary><p className="mt-2 rounded-lg bg-slate-900 p-2 font-mono text-[10px] leading-5 text-slate-400">{layerEquation(choose)}</p></details>
           {conceptsForLayer(choose).length > 0 && <nav aria-label="Understand this layer" className="mt-3 flex flex-col gap-2 text-xs">
             {conceptsForLayer(choose).map(concept => <a key={concept.id} href={concept.url} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline decoration-sky-800 underline-offset-4 hover:text-sky-100">{concept.title} ↗</a>)}
           </nav>}
@@ -404,10 +575,10 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
           {['input_kv','input_ple'].includes(choose.kind) && <label className="mt-3 block text-xs text-slate-400">Boundary dimension<input className={input + ' mt-1'} type="number" min={1} value={Number(choose.params?.width ?? config.d_model)} onChange={e => updateSetting('width',Number(e.target.value))} /></label>}
           {choose.kind === 'head' && config.assembly?.version === 2 && <label className="mt-3 block text-xs text-slate-400">Logit softcap (0 = disabled)<input className={input + ' mt-1'} type="number" min={0} value={Number(choose.params?.softcap ?? 0)} onChange={e => updateSetting('softcap',Number(e.target.value))} /></label>}
           {numericSettings(choose, config.d_model).map(([key, label, fallback]) => <label key={key} className="mt-3 block text-xs text-slate-400">{label}<input className={input + ' mt-1'} type="number" step={key === 'rope_fraction' ? 0.05 : key === 'eps' ? 'any' : 1} value={Number(choose.params?.[key] ?? fallback)} onChange={e => updateSetting(key, Number(e.target.value))} /></label>)}
-          {choose.kind === 'repeat' && <button className={button + ' mt-3 w-full'} onClick={() => { setPath([...path, choose.id]); setSelected(null); setTimeout(() => flow.fitView({ padding: 0.25 }), 100) }}>Expand & edit block ↗</button>}
+          {choose.kind === 'repeat' && <button className={button + ' mt-3 w-full'} onClick={() => openLayer(choose.id)}>Expand & edit block ↗</button>}
           {!['tokens', 'head', 'input_hidden', 'output_hidden'].includes(choose.kind) && <div className="mt-3 flex gap-2"><button className={button} onClick={() => { const copied = clone(choose); copied.id = `b_${crypto.randomUUID()}`; copied.position = { x: (choose.position?.x ?? 160) + 260, y: choose.position?.y ?? 100 }; mutate(g => g.nodes.push(copied)); setSelected(copied.id) }}>Duplicate</button><button className={button + ' text-rose-300'} onClick={() => { remove([choose.id]); setSelected(null) }}>Remove</button></div>}
         </section> : <p className="text-xs leading-6 text-slate-500">Select a layer to learn its role and adjust its parameters. B = batch, T = tokens, D = model dimension.</p>}
-      </aside>
+      </aside>}
     </div>
   </div>
 }

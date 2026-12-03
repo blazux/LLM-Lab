@@ -95,7 +95,15 @@ by a new API run.
   the saved events. Multiple viewers can monitor the same run independently.
 - After a backend restart, an unfinished run is marked **interrupted**. It does
   not resume automatically. Choose **Resume saved checkpoint into a new run
-  folder** to continue from the latest available saved checkpoint.
+  folder** to continue from the latest available saved checkpoint. The control
+  appears when a supported checkpoint file is found. Its contents are checked
+  when you request a resume; a missing or unreadable file cannot resume the run.
+- A failed or interrupted run keeps its error message. **View last completed
+  run** returns to the most recent completed run in the same project. Its
+  checkpoints and metrics remain separate from the failed attempt.
+- If a run or its history cannot be read, the Run step displays the read error
+  and a retry action. A temporary connection failure does not delete the saved
+  history.
 - Additional optimizer steps set a new target relative to the checkpoint step.
   With zero additional steps, resume continues its original saved budget. A
   completed budget requires a positive extension. Unsaved updates after the last

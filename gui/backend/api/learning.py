@@ -251,6 +251,7 @@ async def get_experiment(experiment_id: str):
 
 
 @router.post('/experiments/{experiment_id}/runs')
+@training.reserve_training_slot
 async def start_run(experiment_id: str, request: StartRequest):
     global _active_run, _stop_requested
     from experiments.recipe import dumps_recipe

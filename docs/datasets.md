@@ -1,141 +1,163 @@
-# Choose data for a first pretraining run
+# Choose training data
 
-Dataset cards and GUI presets checked on **2026-10-16**. These are useful
-starting points, not a universal ranking of data quality. The goal, language,
-model capacity, tokenizer and available compute determine what works well.
+Choose the training stage before choosing a dataset:
 
-## Which corpus?
+| Stage | Input | What the model learns from it |
+| --- | --- | --- |
+| Pretraining | Plain text documents | Next-token prediction in the corpus's languages, styles and topics. |
+| SFT | Conversation or instruction demonstrations | How an existing model should respond to instructions. |
+| DPO | A prompt with a chosen and a rejected response | A preference between two responses, relative to a reference model. |
+| PPO / GRPO | Prompts | Responses are generated during training and scored by the configured reward model. |
 
-| Goal | Corpus | Why choose it? | Main limitation |
+SFT and reinforcement learning need a trained policy checkpoint. They do not
+replace learning language from scratch. Select examples in your target language;
+a reward model used for French prompts must also evaluate French appropriately.
+
+## Curriculum: MNIST and Fashion-MNIST
+
+The first chapter uses grayscale images of 28×28 pixels. MNIST labels identify
+digits; Fashion-MNIST labels identify ten clothing categories. Both use a
+784-value network input and ten output scores. Raw pixel values are 0–255;
+**Unit scale (0 to 1)** divides them by 255.
+
+The first explicit data preparation retrieves the official archives and caches
+them locally. A 0.9 training / 0.1 validation ratio divides the 60,000 official
+training images into 54,000 and 6,000 examples. The 10,000 official test images
+remain separate. Preview filters and paging retrieve only the images being
+inspected; training and full-data preparation run in the backend.
+
+For the Fashion-MNIST extension, retain the network construction and start a new
+experiment. Read the clothing names in the image gallery and compare predictions
+with the supplied labels. More details are in the [chapter guide](chapters.md).
+
+Sources: [MNIST dataset reference](https://keras.io/api/datasets/mnist/)
+and [Fashion-MNIST repository](https://github.com/zalandoresearch/fashion-mnist).
+Illustration attribution is in the [image notice](../gui/frontend/public/images/education/NOTICE.md).
+
+## Pretraining: choose a language and a goal
+
+Open **Projects → your project → Dataset**. The pretraining guide filters by
+**Corpus language**, then offers a **Learning goal**. Changing either selector
+only changes the description; it does not replace configured sources.
+
+| Goal | Corpus and configuration | Language | Main limitation |
 | --- | --- | --- | --- |
-| First small-model experiment | [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories) | Short synthetic English stories with simple vocabulary; useful for observing language learning at small scale. | Narrow language and topics; it does not teach a general assistant. |
-| Broader English pretraining | [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) | Educational-quality selection of web pages. The GUI selects `sample-10BT`, rather than the full roughly 1.3T-token corpus. | Classifier scores are imperfect; broader capabilities take substantially more training. |
-| French pretraining | [FineWeb2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2) | Filtered, deduplicated multilingual web data; `fra_Latn` selects French. | General web quality varies. Check tokenizer efficiency on French. |
-| Synthetic educational material | [SmolLM-Corpus / Cosmopedia v2](https://huggingface.co/datasets/HuggingFaceTB/smollm-corpus) | About 39M synthetic textbooks, stories and articles; useful for studying an educational mixture. | Synthetic factual errors and repeated styles remain. |
-| Mathematical specialization | [OpenWebMath](https://huggingface.co/datasets/open-web-math/open-web-math) | About 14.7B tokens of filtered mathematical web text, retaining mathematical notation. | Not verified solutions and not a general language curriculum. |
+| First small-model experiment | [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories), `train`, column `text` | English | Short synthetic stories have narrow vocabulary and topics; they do not teach a general assistant. |
+| Broader educational web text | [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu), `sample-10BT`, `train`, `text` | English | Educational classifier scores are a proxy. Web noise and content errors remain. |
+| French text | [FineWeb2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2), `fra_Latn`, `train`, `text` | French | General filtered web pages, with varied styles and content quality. |
+| Synthetic educational material | [SmolLM-Corpus / Cosmopedia v2](https://huggingface.co/datasets/HuggingFaceTB/smollm-corpus), `cosmopedia-v2`, `train`, `text` | English | Generated articles and textbooks can repeat patterns and factual errors. |
+| Mathematical text | [OpenWebMath](https://huggingface.co/datasets/open-web-math/open-web-math), `train`, `text` | Mainly English | Mathematical web documents are not verified worked solutions. |
 
-Other established open pretraining references include
-[FineWeb](https://huggingface.co/datasets/HuggingFaceFW/fineweb),
-[DCLM-Baseline](https://huggingface.co/datasets/mlfoundations/dclm-baseline-1.0),
-and [Dolma](https://huggingface.co/datasets/allenai/dolma).
-FineWeb provides broad filtered English web text; DCLM studies data filtering
-at scale; Dolma is a diverse corpus associated with the OLMo research program.
-They are useful comparison points when designing a larger recipe. Corpus size
-alone does not establish superiority; filtering, deduplication, domain coverage
-and evaluations matter. See the [FineWeb research paper](https://arxiv.org/abs/2406.17557)
-for educational filtering experiments.
+The guide shows each dataset's source card, published size and license.
+TinyStories declares CDLA-Sharing 1.0; the other pretraining entries declare
+ODC-By 1.0 at the dataset level. Individual web documents can have their own
+content terms. Check attribution and redistribution requirements on the linked
+cards before sharing data or a trained model.
 
-## Use the interface
+### Apply a bounded sample
 
-1. Create a **Pretraining** project and choose a small model. A dense model is
-   easier to debug first; the new modern architecture integrations remain
-   experimental (see [their guide](modern-architectures.md)).
-2. Open **Training Datasets**. Select a learning goal, read the corpus description
-   and limitations, then click **Use … — replace data sources**. This replaces
-   the training and validation source lists; selecting a goal alone changes
-   only the explanation. Source options remain editable.
-3. Keep **Start with 40,000 training documents** checked for an initial test.
-   The preset also configures 512 validation documents. This limit counts source
-   rows, including empty rows that tokenization later skips.
-4. Click **Apply short test training settings** if desired: 1,000 optimizer
-   updates, 100 warmup updates, batch size 1, accumulation 4, evaluation every
-   100 updates using up to 20 batches. These settings do not resize the model
-   or alter your tokenizer, optimizer or output directory.
-5. Select a tokenizer appropriate to the corpus. For the first English experiment,
-   a small vocabulary (for example 8,192 tokens) avoids an oversized embedding
-   and output layer. There is already a local tokenizer from the
-   [reference experiment](reference-pretraining.md) if that run has been prepared.
-   Use a new output directory for each experiment.
-6. Check the token budget and memory estimate in **Training**, then launch from
-   **Run**. Generate continuations before and after training using the same
-   prompts. Keep the held-out source fixed when comparing architectures.
+1. Choose **2,000 · pipeline check**, **40,000 · initial experiment**, or
+   **200,000 · larger sample**. These limits count source rows before text
+   extraction, including empty rows that tokenization later skips.
+2. Select **Use … — replace data sources** to replace the training and validation
+   lists with the selected corpus and ranges. The preset pins an immutable Hub
+   commit. All source options remain editable.
+3. For a mixture, apply the first corpus, select the next one, and choose
+   **Add … to mixture**. Its training and validation sources are added to the
+   existing lists. This can combine FineWeb-Edu English with FineWeb2 French.
+4. Set **Document sampling weight** in each source's options. Equal weights
+   mean equal document sampling probabilities, not equal token counts. A long
+   web page contributes more tokens than a short document. A finite mixture
+   stops when one source is exhausted, then the trainer starts another pass.
+5. Use **Add custom dataset** for another Hub corpus or a local file. Clearing
+   **Take documents (optional)** explicitly removes the row cap.
 
-The short preset is a machinery/learning experiment, not a promise of fluent
-text after 1,000 updates. For a context length of 512, its nominal token budget
-is `1000 × 1 × 4 × (512 − 1) = 2,044,000` predicted tokens. A larger context
-increases both the budget and resource use. A document limit and an optimizer
-update limit are separate: the trainer repeats a finite stream until it reaches
-Max steps. Repeated passes can encourage memorization.
+A document cap and an update budget are separate. The trainer repeats finite
+streams until **Max steps** is reached. Repeated passes may encourage
+memorization. Streaming still transfers and caches data: reading a bounded
+number of rows can fetch a larger underlying shard.
 
-Streaming still transfers data and can cache files. Reading 40,000 rows need
-not transfer exactly those rows: storage formats and shards determine the
-actual network traffic. Published token counts also use the publisher's
-particular tokenizer; your tokenizer may produce a different count.
+**Apply short test training settings** configures 1,000 optimizer updates,
+batch size 1, accumulation 4, 100 warmup updates, and evaluation every 100 updates
+on up to 20 batches. It does not change the model, tokenizer or source selection.
+With sequence length 512, the nominal budget is
+`1000 × 1 × 4 × (512 − 1) = 2,044,000` predicted tokens. This tests the training
+pipeline; it does not guarantee fluent text. Check the model's memory estimate
+and token budget in **Training**, then launch explicitly from **Run**.
 
-## What validation means
+For small models, vocabulary size matters: the embedding and output layers can
+consume a large part of the parameter budget. A French–English run needs a
+tokenizer that covers both languages efficiently. Keep the same tokenizer when
+comparing prediction errors across runs.
 
-- TinyStories uses its native `validation` split, capped at 512 documents.
-- Other guided presets reserve the first 512 rows of the selected training
-  source for validation and start training at row 512. The published test split,
-  where available, stays untouched. This is a reproducible initial diagnostic,
-  not a random or representative benchmark sample.
-- Presets pin immutable Hub commits. Changing a dataset revision, source files,
-  ranges or order changes the experiment and invalidates assumptions of an
-  exact checkpoint resume.
-- The loader rejects overlapping training/validation row ranges of the same
-  explicitly named source and split. This does **not** detect duplicate text
-  across rows, splits, file aliases or corpora. The local reference preparation
-  additionally removes normalized duplicates; use it when you want that stronger
-  first-run baseline.
-- Custom configurations without a separate validation source retain the legacy
-  90/10 partition of packed sequences. A long document can contribute to both
-  sets. The UI identifies this weaker fallback.
+### Understand the validation sources
 
-If training loss falls while validation loss stalls or rises, investigate
-memorization, too little unique data, and train/validation distribution mismatch.
-Compare loss/perplexity only with the same tokenizer, corpus and evaluation
-procedure; a lower number on TinyStories does not prove a better general model.
+- TinyStories uses 512 documents from its native `validation` split.
+- FineWeb2 French uses 512 documents from its native `test` split as validation.
+  Those selected rows are therefore not an independent final benchmark.
+- Other presets reserve the first 512 rows of the selected training source for
+  validation and start training at row 512. This is a deterministic diagnostic,
+  not a random or necessarily representative sample.
+- The loader rejects overlapping row ranges of the same named source and split.
+  This does not detect duplicate text across rows, splits, aliases or corpora.
+- Without separate validation sources, the legacy fallback reserves 10% of
+  packed sequences. A long document can contribute to both training and
+  validation. Separate documents provide a stronger check.
 
-## Custom data and mixtures
+If training loss falls while validation loss stalls or rises, inspect
+memorization, the amount of unique data, and differences between the two source
+distributions. Compare loss and perplexity only with the same tokenizer, corpus
+and evaluation procedure.
+
+## SFT and preference or reward training
+
+These stages have separate suggestions and formats. The current suggestions
+are English; custom sources can supply another language using the same schema.
+
+| Stage | Suggested source | Split / schema | License |
+| --- | --- | --- | --- |
+| SFT | [Smol-SmolTalk](https://huggingface.co/datasets/HuggingFaceTB/smol-smoltalk) | `default`, `train`; `messages` with `role` and `content` | Apache 2.0 |
+| SFT | [UltraChat 200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k) | `default`, `train_sft`; `messages` | MIT |
+| DPO | [Anthropic HH-RLHF](https://huggingface.co/datasets/Anthropic/hh-rlhf) | `train`; full conversation strings in `chosen` and `rejected` | MIT |
+| PPO / GRPO | [UltraChat prompts](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k) | `default`, `train_gen`; nonempty `prompt` strings | MIT |
+
+Choose a suggestion, read its format and limits, then select
+**Use … — replace data sources** or **Add … to sources**. The editor keeps the
+Hub dataset name, subset, split and sampling weights available. Set **Max steps**
+in **Training** to bound the run. These stage loaders do not apply the
+pretraining document caps, local-file controls or pinned revisions.
+
+For custom SFT data, supported formats include `messages`, ShareGPT
+`conversations`, Alpaca `instruction`/`input`/`output`, and string
+`prompt`/`completion` pairs. The chat template formats the messages and the loss
+uses assistant tokens.
+
+For custom DPO data, use string `prompt`, `chosen` and `rejected` fields, or the
+full HH conversation-string format. Lists of role/content messages in
+`chosen`/`rejected` need conversion first. Plain conversation demonstrations do
+not provide preference judgments.
+
+For PPO and GRPO, use nonempty prompt strings matching the behavior you want to
+score. The generated responses are evaluated by your reward model; a high reward
+is not an independent guarantee that the response is correct or useful.
+
+## Custom pretraining files
 
 Each pretraining source supports `name`, `subset`, `split`, `revision`,
 `text_field`, `data_files`, `skip`, `take`, and `weight`. Ranges apply before
-text extraction/tokenization. Documents are encoded and EOS-terminated, then
-packed into sequences. Nonempty text must be a string. A missing source or text
-column fails explicitly rather than silently changing the mixture.
+text extraction and tokenization. Nonempty text must be a string. Missing sources
+or columns fail explicitly. Documents are EOS-terminated and packed into
+sequences.
 
-```json
-{
-  "datasets": [{
-    "name": "HuggingFaceFW/fineweb-edu",
-    "subset": "sample-10BT",
-    "split": "train",
-    "revision": "87f09149ef4734204d70ed1d046ddc9ca3f2b8f9",
-    "skip": 512,
-    "take": 40000,
-    "text_field": "text"
-  }],
-  "validation_datasets": [{
-    "name": "HuggingFaceFW/fineweb-edu",
-    "subset": "sample-10BT",
-    "split": "train",
-    "revision": "87f09149ef4734204d70ed1d046ddc9ca3f2b8f9",
-    "take": 512,
-    "text_field": "text"
-  }]
-}
-```
+For JSONL use `name: "json"`, `data_files: "/absolute/path/corpus.jsonl"`,
+and `text_field: "text"`. Builders `text` and `parquet` are also supported.
+Plain text uses one document per line. Files must be accessible to the training
+process. Keep the held-out files or ranges distinct from training data.
 
-For local JSONL use `name: "json"`, `data_files: "/absolute/path/corpus.jsonl"`
-and a text field per row. Builders `text` and `parquet` are also supported.
-Plain text has one document per line. These new range/column controls apply to
-**pretraining**; SFT and preference loaders have their own schemas.
-
-With multiple sources, positive finite weights specify document sampling
-probabilities, not token percentages. The current mixture stops when one source
-is exhausted, and the trainer starts another pass. Sources with different
-lengths or cardinalities can therefore contribute different token proportions
-than the weights suggest. Start with one source before tuning mixtures.
-
-Pretraining corpora are not conversation datasets. SFT uses demonstrations
-(such as messages); preference training uses preference judgments or prompts,
-depending on the algorithm. Those stages cannot replace learning language
-from scratch.
-
-Before sharing a result, keep dataset IDs, commits, configurations, ranges,
-licenses, tokenizer and training settings with the model card. The UI links
-the source cards and shows the published dataset license; underlying content
-terms can still apply. The training configuration is saved with the run.
+Keep dataset IDs, revisions, configurations, ranges, licenses, tokenizer and
+training settings with a shared model. The run saves its training configuration;
+changing source identity, order or ranges can change the stream and checkpoint
+resume behavior.
 
 ## Extend a capped pretraining run
 

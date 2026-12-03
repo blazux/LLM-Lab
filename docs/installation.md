@@ -107,6 +107,36 @@ Keep the mounted data directory when replacing the container. Follow the
 [first-run guide](first-run.md) after opening the interface, or choose the
 [supplied-data learning experiment](learning-path.md).
 
+## Projects and browser access
+
+Project definitions belong to the Lab installation. Open its URL from another
+browser to find the same saved projects, model graphs and training settings.
+Run files and tokenizers must remain accessible to that server.
+
+When upgrading from browser-only projects, open the Lab once in each browser
+that held projects. Its old projects are imported without replacing an existing
+server version. A browser backup is kept after migration. A deleted project is
+not restored automatically by an old browser copy; its recorded runs and
+checkpoint files remain on disk.
+
+Keep `LLMLAB_DATA_DIR` or the mounted `/app/data` directory across upgrades and
+include it in backups. If saving fails, the interface reports it; retry after
+restoring the connection. A conflict means another browser has saved a newer
+version: review the current server copy before saving over it.
+
+## Tokenizer files
+
+Use a Hugging Face tokenizer ID or a path on the Lab server to a folder saved
+with `tokenizer.save_pretrained(...)`. In a container, use the mounted path
+inside the container. Transformers reads the tokenizer's vocabulary and
+configuration files; Hub downloads use its standard file cache, configurable
+with `HF_HOME`. For offline use, provide local files or a previously cached
+tokenizer.
+
+Keep the original tokenizer files with each checkpoint. Its token IDs must
+match those used to train the model; another tokenizer with the same vocabulary
+size is not interchangeable.
+
 ## Browser and frontend tooling
 
 The frontend uses Node 20+ and Tailwind 4. The custom theme is loaded explicitly

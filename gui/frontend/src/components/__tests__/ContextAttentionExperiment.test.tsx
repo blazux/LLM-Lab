@@ -1,0 +1,221 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import App from '../../App'
+import ContextAttentionExperiment from '../ContextAttentionExperiment'
+import * as api from '../../services/contextAttention'
+import * as sampling from '../../services/sampling'
+import { contextMetadata, contextObservation } from './context-attention-fixtures'
+import { samplingCheckpoint } from './sampling-fixtures'
+import type { ContextAttentionObservation } from '../../services/contextAttention'
+
+vi.mock('../../services/contextAttention', async original => ({ ...await original<typeof api>(), getContextAttentionDescriptor: vi.fn(), getContextAttentionMetadata: vi.fn(), listContextAttentionObservations: vi.fn(), getContextAttentionObservation: vi.fn(), createContextAttentionObservation: vi.fn(), deleteContextAttentionObservation: vi.fn() }))
+vi.mock('../../services/sampling', async original => ({ ...await original<typeof sampling>(), getSamplingCheckpoints: vi.fn() }))
+beforeEach(() => {
+  vi.clearAllMocks(); window.history.replaceState(null, '', '/'); localStorage.clear()
+  localStorage.setItem('llmlab-education-locale', 'en')
+  vi.mocked(api.getContextAttentionDescriptor).mockResolvedValue({ id: 'context-attention', default_prompt_a: 'Ada finds a', default_prompt_b: 'Ada finds a red', max_observation_tokens: 128 })
+  vi.mocked(sampling.getSamplingCheckpoints).mockResolvedValue({ checkpoints: [samplingCheckpoint], available_devices: ['cpu', 'cuda'], default_device: 'cuda' })
+  vi.mocked(api.getContextAttentionMetadata).mockResolvedValue(contextMetadata)
+  vi.mocked(api.listContextAttentionObservations).mockResolvedValue([{ observation_id: 'observation-a', checkpoint: contextObservation.checkpoint, layer: 0, head: 0, created_at: contextObservation.created_at, prompt_a: contextObservation.contexts.a.prompt, prompt_b: contextObservation.contexts.b.prompt }])
+  vi.mocked(api.getContextAttentionObservation).mockResolvedValue(contextObservation)
+  vi.mocked(api.createContextAttentionObservation).mockResolvedValue(contextObservation)
+  vi.mocked(api.deleteContextAttentionObservation).mockResolvedValue(undefined)
+})
+async function ready() {
+  render(<ContextAttentionExperiment onBack={vi.fn()} />)
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Compare contexts' }) as HTMLButtonElement).disabled).toBe(false))
+}
+async function openRecorded() {
+  window.history.replaceState(null, '', '/#experiment=context-attention&observation=observation-a')
+  render(<ContextAttentionExperiment onBack={vi.fn()} />)
+  await screen.findByRole('heading', { name: 'Next-token probabilities · A · query 2' })
+}
+function recipe(overrides = {}) { return JSON.stringify({ format: 'llm-lab-learning', version: 1, experiment_id: 'context-attention', prompt_a: 'Ada finds', prompt_b: 'Ben carries a', layer: 1, head: 1, ...overrides }) }
+
+describe('Context and attention experiment', () => {
+  it('places discovery in prediction → learning → context order and opens without inference', async () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Learn' }))
+    const discovery = screen.getByRole('heading', { name: 'Understand a language model' }).closest('section')!
+    expect(within(discovery).getAllByRole('button').map(button => button.textContent)).toEqual(['Explore sampling', 'Open guided experiment', 'Explore context and attention'])
+    expect(within(discovery).queryByRole('button', { name: 'Explore residual connections' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Explore context and attention' }))
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Compare contexts' }) as HTMLButtonElement).disabled).toBe(false))
+    expect((screen.getByLabelText('Compute device') as HTMLSelectElement).value).toBe('cuda')
+    expect(api.createContextAttentionObservation).not.toHaveBeenCalled()
+    expect(window.location.hash).toBe('#experiment=context-attention')
+  })
+  it('records only on Compare contexts and keeps a changed setup distinct from saved results', async () => {
+    await ready()
+    fireEvent.click(screen.getByRole('button', { name: 'Compare contexts' }))
+    await screen.findByRole('heading', { name: 'Next-token probabilities · B · query 3' })
+    expect(api.createContextAttentionObservation).toHaveBeenCalledWith({ checkpoint_id: 'checkpoint-1', prompt_a: 'Ada finds a', prompt_b: 'Ada finds a red', layer: 0, head: 0, device: 'cuda' })
+    fireEvent.change(screen.getByLabelText('Prompt B'), { target: { value: 'Ada finds' } })
+    await screen.findByText(/The setup has changed/)
+    expect(api.createContextAttentionObservation).toHaveBeenCalledTimes(1)
+    expect(screen.getAllByText('Ada finds a red').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy A into B, then edit' }))
+    expect((screen.getByLabelText('Prompt B') as HTMLTextAreaElement).value).toBe('Ada finds a')
+  })
+  it('links each independent query to its actual prefix and next-position probabilities without another forward', async () => {
+    await openRecorded()
+    fireEvent.change(screen.getByLabelText('Query position · A'), { target: { value: '0' } })
+    expect(screen.getByRole('heading', { name: 'Next-token probabilities · A · query 0' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Next-token probabilities · B · query 3' })).toBeTruthy()
+    expect(screen.getByText('" candidate-0"')).toBeTruthy()
+    expect(screen.getByText('" candidate-3"')).toBeTruthy()
+    expect(window.location.hash).toBe('#experiment=context-attention&observation=observation-a&query_a=0&query_b=3')
+    expect(api.createContextAttentionObservation).not.toHaveBeenCalled()
+    expect(screen.getByText(/The next token is already present later/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'A query 0, key 1: future key masked' }))
+    expect(screen.getByText(/Query 0 → key 1: future position, masked/)).toBeTruthy()
+  })
+  it('distinguishes allowed zero weights from a real mask and supports recorded masks on earlier keys', async () => {
+    const changed = structuredClone(contextObservation)
+    changed.contexts.a.attention.allowed[2][0] = false
+    vi.mocked(api.getContextAttentionObservation).mockResolvedValue(changed)
+    await openRecorded()
+    expect(screen.getByRole('button', { name: 'A query 1, key 0: weight 0%' }).textContent).toBe('0.00')
+    expect(screen.getByRole('button', { name: 'A query 2, key 0: key masked' }).textContent).toBe('×')
+    fireEvent.click(screen.getByRole('button', { name: 'A query 2, key 0: key masked' }))
+    expect(screen.getByText(/Query 2 → key 0: position masked by this head/)).toBeTruthy()
+    expect(screen.getAllByText(/do not establish which token caused the prediction/)).toHaveLength(2)
+  })
+  it('changes layer and head only on a new explicit comparison', async () => {
+    await ready()
+    fireEvent.change(screen.getByLabelText('Layer'), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText('Head'), { target: { value: '1' } })
+    expect(api.createContextAttentionObservation).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Compare contexts' }))
+    await waitFor(() => expect(api.createContextAttentionObservation).toHaveBeenCalledWith(expect.objectContaining({ layer: 1, head: 1 })))
+  })
+  it('imports only portable settings, preserves them until explicit comparison and rejects executable or local fields', async () => {
+    await ready()
+    fireEvent.change(screen.getByLabelText('Import context and attention recipe'), { target: { files: [new File([recipe()], 'context.json', { type: 'application/json' })] } })
+    await screen.findByText(/Recipe loaded/)
+    expect((screen.getByLabelText('Prompt A') as HTMLTextAreaElement).value).toBe('Ada finds')
+    expect((screen.getByLabelText('Layer') as HTMLSelectElement).value).toBe('1')
+    expect(api.createContextAttentionObservation).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Compare contexts' }))
+    await waitFor(() => expect(api.createContextAttentionObservation).toHaveBeenCalledWith(expect.objectContaining({ prompt_a: 'Ada finds', prompt_b: 'Ben carries a', layer: 1, head: 1 })))
+    expect(() => api.parseContextAttentionRecipe(recipe({ checkpoint_id: '/tmp/private.pt' }))).toThrow()
+    expect(() => api.parseContextAttentionRecipe(recipe({ url: 'https://example.com/script' }))).toThrow()
+    expect(() => api.parseContextAttentionRecipe(recipe({ head: -1 }))).toThrow()
+  })
+  it('preserves a recipe imported before metadata arrives while still preferring the available GPU', async () => {
+    let descriptor!: (value: api.ContextAttentionDescriptor) => void
+    let checkpoints!: (value: Awaited<ReturnType<typeof sampling.getSamplingCheckpoints>>) => void
+    vi.mocked(api.getContextAttentionDescriptor).mockImplementation(() => new Promise(resolve => { descriptor = resolve }))
+    vi.mocked(sampling.getSamplingCheckpoints).mockImplementation(() => new Promise(resolve => { checkpoints = resolve }))
+    render(<ContextAttentionExperiment onBack={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Import context and attention recipe'), { target: { files: [new File([recipe()], 'context.json')] } })
+    await screen.findByText(/Recipe loaded/)
+    await act(async () => {
+      descriptor({ id: 'context-attention', default_prompt_a: 'Default A', default_prompt_b: 'Default B', max_observation_tokens: 128 })
+      checkpoints({ checkpoints: [samplingCheckpoint], available_devices: ['cpu', 'cuda'], default_device: 'cuda' })
+    })
+    expect((screen.getByLabelText('Prompt A') as HTMLTextAreaElement).value).toBe('Ada finds')
+    expect((screen.getByLabelText('Compute device') as HTMLSelectElement).value).toBe('cuda')
+    expect(api.createContextAttentionObservation).not.toHaveBeenCalled()
+  })
+  it('restores observations and independent query selections from a URL without calculating again', async () => {
+    window.history.replaceState(null, '', '/#experiment=context-attention&observation=observation-a&query_a=0&query_b=1')
+    const view = render(<App />)
+    await screen.findByRole('heading', { name: 'Next-token probabilities · A · query 0' })
+    expect(screen.getByRole('heading', { name: 'Next-token probabilities · B · query 1' })).toBeTruthy()
+    view.unmount(); render(<App />)
+    await screen.findByRole('heading', { name: 'Next-token probabilities · B · query 1' })
+    expect(api.getContextAttentionObservation).toHaveBeenCalledTimes(2)
+    expect(api.createContextAttentionObservation).not.toHaveBeenCalled()
+  })
+  it('normalizes out-of-range queries after a hash change on the same observation across maps, prefixes and predictions', async () => {
+    await openRecorded()
+    await act(async () => {
+      window.history.replaceState(null, '', '/#experiment=context-attention&observation=observation-a&query_a=999&query_b=1')
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(screen.getByRole('heading', { name: 'Next-token probabilities · A · query 2' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Next-token probabilities · B · query 1' })).toBeTruthy()
+    expect((screen.getByLabelText('Prediction query position · A') as HTMLSelectElement).value).toBe('2')
+    expect((screen.getByLabelText('Query position · A') as HTMLSelectElement).value).toBe('2')
+    expect(screen.getByRole('img', { name: 'A: strongest recorded attention links for query position 2' })).toBeTruthy()
+    expect(screen.getByText('" candidate-2"')).toBeTruthy()
+    expect(screen.queryByText('Prediction for this position was not recorded.')).toBeNull()
+    expect(window.location.hash).toBe('#experiment=context-attention&observation=observation-a&query_a=2&query_b=1')
+    expect(api.getContextAttentionObservation).toHaveBeenCalledTimes(1)
+    expect(api.createContextAttentionObservation).not.toHaveBeenCalled()
+  })
+  it('shows a pending checkpoint catalogue as loading and only offers the empty-state link after a truly empty response', async () => {
+    let finish!: (value: Awaited<ReturnType<typeof sampling.getSamplingCheckpoints>>) => void
+    vi.mocked(sampling.getSamplingCheckpoints).mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    render(<ContextAttentionExperiment onBack={vi.fn()} />)
+    expect(screen.getByText('Loading recorded checkpoints…')).toBeTruthy()
+    expect(screen.queryByText(/No trained checkpoint is available/)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Prepare the small model' })).toBeNull()
+    await act(async () => finish({ checkpoints: [], available_devices: ['cpu'], default_device: 'cpu' }))
+    expect(screen.queryByText('Loading recorded checkpoints…')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Prepare the small model' })).toBeTruthy()
+    expect(screen.getByText(/No trained checkpoint is available/)).toBeTruthy()
+  })
+  it('does not describe a failed checkpoint catalogue as an empty catalogue', async () => {
+    vi.mocked(sampling.getSamplingCheckpoints).mockRejectedValue(new Error('Checkpoint catalogue could not be reached.'))
+    render(<ContextAttentionExperiment onBack={vi.fn()} />)
+    await screen.findByText('Checkpoint catalogue could not be reached.')
+    expect(screen.queryByText('Loading recorded checkpoints…')).toBeNull()
+    expect(screen.queryByText(/No trained checkpoint is available/)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Prepare the small model' })).toBeNull()
+    expect((screen.getByRole('button', { name: 'Compare contexts' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+  it('offers real training navigation with no checkpoint and never fabricates results for unsupported graphs', async () => {
+    vi.mocked(sampling.getSamplingCheckpoints).mockResolvedValue({ checkpoints: [], available_devices: ['cpu'], default_device: 'cpu' })
+    const view = render(<ContextAttentionExperiment onBack={vi.fn()} />)
+    const link = await screen.findByRole('link', { name: 'Prepare the small model' })
+    expect(link.getAttribute('href')).toBe('#experiment=small-model-learning')
+    expect((screen.getByRole('button', { name: 'Compare contexts' }) as HTMLButtonElement).disabled).toBe(true)
+    view.unmount()
+    vi.mocked(sampling.getSamplingCheckpoints).mockResolvedValue({ checkpoints: [samplingCheckpoint], available_devices: ['cpu'], default_device: 'cpu' })
+    vi.mocked(api.getContextAttentionMetadata).mockResolvedValue({ ...contextMetadata, supported: false, unsupported_reason: 'No supported causal attention block.', layers: [] })
+    render(<ContextAttentionExperiment onBack={vi.fn()} />)
+    await screen.findByText('No supported causal attention block.')
+    expect(api.createContextAttentionObservation).not.toHaveBeenCalled()
+    expect(screen.queryByText(/Next-token probabilities/)).toBeNull()
+  })
+  it('keeps a newly selected observation empty until its own saved measurements arrive', async () => {
+    let finish!: (observation: ContextAttentionObservation) => void
+    vi.mocked(api.listContextAttentionObservations).mockResolvedValue([contextObservation, { ...contextObservation, observation_id: 'observation-b' }])
+    vi.mocked(api.getContextAttentionObservation).mockImplementation(id => id === 'observation-b' ? new Promise(resolve => { finish = resolve }) : Promise.resolve(contextObservation))
+    await openRecorded()
+    fireEvent.change(screen.getByLabelText('Saved observation'), { target: { value: 'observation-b' } })
+    expect(screen.queryByRole('heading', { name: 'Next-token probabilities · A · query 2' })).toBeNull()
+    await act(async () => finish({ ...contextObservation, observation_id: 'observation-b' }))
+    await screen.findByRole('heading', { name: 'Next-token probabilities · A · query 2' })
+    expect(api.createContextAttentionObservation).not.toHaveBeenCalled()
+  })
+  it('restores a recorded CUDA device to a valid selection and leaves missing predictions unmeasured', async () => {
+    const changed = structuredClone(contextObservation)
+    changed.checkpoint.device = 'cuda:0'
+    changed.contexts.a.predictions_by_position = []
+    vi.mocked(api.getContextAttentionObservation).mockResolvedValue(changed)
+    await openRecorded()
+    expect(screen.getByText('Prediction for this position was not recorded.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Use this observation’s setup' }))
+    expect((screen.getByLabelText('Compute device') as HTMLSelectElement).value).toBe('cuda')
+    expect(screen.queryByRole('table', { name: 'A real next-token predictions' })).toBeNull()
+    expect(api.createContextAttentionObservation).not.toHaveBeenCalled()
+  })
+  it('reports calculation errors, reloads saved data and deletes an observation only after confirmation', async () => {
+    await openRecorded()
+    vi.mocked(api.createContextAttentionObservation).mockRejectedValueOnce(new Error('Prompt exceeds the observation token limit.'))
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Compare contexts' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Compare contexts' }))
+    await screen.findByText('Prompt exceeds the observation token limit.')
+    fireEvent.click(screen.getByRole('button', { name: 'Reload saved data' }))
+    await waitFor(() => expect(api.getContextAttentionObservation).toHaveBeenCalledTimes(2))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete saved observation' }))
+    expect(api.deleteContextAttentionObservation).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete observation' }))
+    await waitFor(() => expect(api.deleteContextAttentionObservation).toHaveBeenCalledWith('observation-a'))
+    await screen.findByText(/Saved observation deleted/)
+    expect(window.location.hash).toBe('#experiment=context-attention')
+  })
+})

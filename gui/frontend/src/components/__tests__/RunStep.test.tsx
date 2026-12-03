@@ -8,7 +8,7 @@ const mock = vi.hoisted(() => ({ updateProject: vi.fn(), listeners: new Map<stri
 vi.mock('../../context/ProjectContext', () => ({ useProjects: () => ({ updateProject: mock.updateProject }) }))
 vi.mock('../MetricsPanel', () => ({ default: ({ metrics }: { metrics: unknown[] }) => <pre data-testid="metrics">{JSON.stringify(metrics)}</pre> }))
 vi.mock('../../services/api', async (original) => ({
-  ...await original<typeof api>(), getTrainingStatus: vi.fn(), listRuns: vi.fn(), getRun: vi.fn(), resumeRun: vi.fn(),
+  ...await original<typeof api>(), getTrainingStatus: vi.fn(), listRuns: vi.fn(), getRun: vi.fn(), resumeRun: vi.fn(), listCheckpoints: vi.fn(),
   createMetricsStream: vi.fn((listener, _error, runId) => { mock.listeners.set(runId, listener); return { close: mock.close } }),
 }))
 const training = defaultTrainingConfig()
@@ -25,6 +25,7 @@ beforeEach(() => {
   vi.mocked(api.getTrainingStatus).mockResolvedValue({ ...saved, run_id: 'other-active', is_training: true })
   vi.mocked(api.listRuns).mockResolvedValue([saved, { ...saved, run_id: 'saved-b', output_dir: '/saved/b' }])
   vi.mocked(api.getRun).mockImplementation(async id => ({ ...saved, run_id: id }))
+  vi.mocked(api.listCheckpoints).mockResolvedValue([{name:'final_model.pt',path:'/saved/checkpoints/final_model.pt',size_mb:1,modified:1}])
 })
 describe('Recorded run monitoring', () => {
   it('uses saved configuration and replays only selected-run events, without duplicates', async () => {
@@ -51,15 +52,33 @@ describe('Recorded run monitoring', () => {
     vi.mocked(api.resumeRun).mockResolvedValue({ run_id: 'resumed' })
     render(<RunStep project={project} />)
     await screen.findByText('ADAMW')
-    act(() => mock.listeners.get('saved-a')!({ type: 'metrics', run_id: 'saved-a', step: 1, loss: 2 }))
+    const oldListener = mock.listeners.get('saved-a')!
+    act(() => oldListener({ type: 'metrics', run_id: 'saved-a', step: 1, loss: 2 }))
     fireEvent.change(screen.getByLabelText('Recorded run'), { target: { value: 'saved-b' } })
     await waitFor(() => expect(api.getRun).toHaveBeenCalledWith('saved-b'))
     expect(screen.getByTestId('metrics').textContent).toBe('[]')
+    act(() => {
+      oldListener({ type: 'metrics', run_id: 'saved-a', event_id: 99, step: 99, loss: 99 })
+      oldListener({ ...saved, type: 'status', run_id: 'saved-a', current_step: 99 })
+    })
+    expect(screen.getByTestId('metrics').textContent).toBe('[]')
+    expect(screen.queryByText('Step 99')).toBeNull()
     expect(mock.updateProject).toHaveBeenCalledWith('p', { lastRunId: 'saved-b' })
     await screen.findByRole('button', { name: /Resume saved checkpoint/ })
     fireEvent.change(screen.getByLabelText('Additional optimizer steps'), { target: { value: '20' } })
     fireEvent.click(screen.getByRole('button', { name: /Resume saved checkpoint/ }))
     await waitFor(() => expect(api.resumeRun).toHaveBeenCalledWith('saved-b', 20))
     expect(mock.updateProject).toHaveBeenCalledWith('p', { lastRunId: 'resumed' })
+  })
+  it('does not load or repeatedly inspect checkpoints when identical status events are replayed', async () => {
+    render(<RunStep project={project} />)
+    await screen.findByText('Latest checkpoint file: /saved/checkpoints/final_model.pt')
+    expect(api.listCheckpoints).toHaveBeenCalledTimes(1)
+    act(() => {
+      mock.listeners.get('saved-a')!({ ...saved, type: 'status' })
+      mock.listeners.get('saved-a')!({ ...saved, type: 'status' })
+    })
+    expect(api.listCheckpoints).toHaveBeenCalledTimes(1)
+    expect(api.listCheckpoints).toHaveBeenCalledWith('saved-a', false)
   })
 })

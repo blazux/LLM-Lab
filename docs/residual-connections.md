@@ -22,8 +22,9 @@ connections and read the diagram's legend before starting.
 
 ## Run the two variants
 
-1. Install [LLM-Lab](installation.md) and open the residual-connections guided
-   experiment from its dashboard, or append
+1. Install [LLM-Lab](installation.md), open **Learn**, then choose
+   **Explore residual connections** under **Explore architecture**. You can also
+   append
    `#experiment=residual-connections` to your own Lab address.
 2. Keep the default update budget and seed for your first pair. Choose an
    available NVIDIA GPU or CPU. The selected device is recorded with the run.

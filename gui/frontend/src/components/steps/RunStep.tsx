@@ -10,6 +10,7 @@ import {
   getTrainingStatus,
   listRuns,
   getRun,
+  listCheckpoints,
   importRun,
   resumeRun,
   createMetricsStream,
@@ -18,11 +19,13 @@ import {
   buildRLHFPayload,
   errMessage,
   sanitizeModelConfig,
+  type CheckpointInfo,
 } from '../../services/api'
 import MetricsPanel from '../MetricsPanel'
 import { finiteMetric, mergeMetricEvent } from '../../utils/metrics'
 import { estimateParams } from '../../utils/estimate'
 import { useProjects } from '../../context/ProjectContext'
+import { projectSettingsFromImportedRun } from '../../utils/importedRun'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -74,6 +77,7 @@ export default function RunStep({ project }: Props) {
   const [activeStatus, setActiveStatus] = useState<TrainingStatus | null>(null)
   const [showAllRuns, setShowAllRuns] = useState(false)
   const [importFolder, setImportFolder] = useState('')
+  const [isImporting, setIsImporting] = useState(false)
   const [additionalSteps, setAdditionalSteps] = useState(0)
   const autoSelect = useRef(true)
   const seenEvents = useRef(new Set<number>())
@@ -82,6 +86,14 @@ export default function RunStep({ project }: Props) {
   const [isStarting, setIsStarting] = useState(false)
   const [isStopping, setIsStopping] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [pollError, setPollError] = useState<string | null>(null)
+  const [selectedRunError, setSelectedRunError] = useState<string | null>(null)
+  const [pollRevision, setPollRevision] = useState(0)
+  const [trainingStatusAvailable, setTrainingStatusAvailable] = useState(false)
+  const [checkpointFiles, setCheckpointFiles] = useState<CheckpointInfo[]>([])
+  const [checkpointRunId, setCheckpointRunId] = useState('')
+  const [checkingCheckpoints, setCheckingCheckpoints] = useState(false)
+  const [checkpointError, setCheckpointError] = useState<string | null>(null)
   const esRef = useRef<EventSource | null>(null)
   const logIdRef = useRef(0)
   const logsEndRef = useRef<HTMLDivElement>(null)
@@ -94,45 +106,79 @@ export default function RunStep({ project }: Props) {
 
   // Selection is persistent on the project; the server owns actual run configuration.
   useEffect(() => {
+    setStatus(null)
+    setSelectedRunError(null)
+    setError(null)
     setSelectedRunId(project.lastRunId ?? '')
     autoSelect.current = true
   }, [project.id])
 
   useEffect(() => {
     let cancelled = false
+    let timer: ReturnType<typeof setTimeout>
     async function poll() {
-      while (!cancelled) {
-        try {
-          const [active, records] = await Promise.all([getTrainingStatus(), listRuns()])
-          const selected = selectedRunId ? await getRun(selectedRunId) : null
-          if (cancelled) return
-          setActiveStatus(active)
-          setRuns(records)
-          setStatus(selected)
-          if (!selectedRunId && autoSelect.current) {
-            autoSelect.current = false
-            const latest = records.find(r => r.project_id === project.id)
-            if (latest?.run_id) setSelectedRunId(latest.run_id)
-          }
-        } catch {
-          // Preserve existing history while the backend is temporarily unavailable.
+      const [active, records, selected] = await Promise.allSettled([
+        getTrainingStatus(), listRuns(), selectedRunId ? getRun(selectedRunId) : Promise.resolve(null),
+      ])
+      if (cancelled) return
+      const failures: string[] = []
+      setTrainingStatusAvailable(active.status === 'fulfilled')
+      if (active.status === 'fulfilled') setActiveStatus(active.value)
+      else failures.push('Could not refresh training status: ' + errMessage(active.reason))
+      if (records.status === 'fulfilled') {
+        setRuns(records.value)
+        if (!selectedRunId && autoSelect.current) {
+          autoSelect.current = false
+          const latest = records.value.find(r => r.project_id === project.id)
+          if (latest?.run_id) setSelectedRunId(latest.run_id)
         }
-        await new Promise(r => setTimeout(r, 2000))
+      } else failures.push('Could not refresh recorded runs: ' + errMessage(records.reason))
+      if (selected.status === 'fulfilled') {
+        setStatus(selected.value)
+        setSelectedRunError(null)
+      } else {
+        setSelectedRunError('Could not load the selected run: ' + errMessage(selected.reason))
+        if (selected.reason?.response?.status === 404) setStatus(null)
       }
+      setPollError(failures.length ? failures.join(' · ') : null)
+      timer = setTimeout(poll, 2000)
     }
     poll()
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [selectedRunId, project.id, pollRevision])
+
+  // File availability is a lightweight read, separate from model loading and
+  // from the two-second status poll. Resume validates the chosen file itself.
+  useEffect(() => {
+    let cancelled = false
+    setCheckpointFiles([]); setCheckpointRunId(''); setCheckpointError(null)
+    if (!selectedRunId || status?.run_id !== selectedRunId || status.is_training || status.training_type !== 'pretraining') {
+      setCheckingCheckpoints(false)
+      return
+    }
+    setCheckingCheckpoints(true)
+    listCheckpoints(selectedRunId, false).then(files => {
+      if (cancelled) return
+      setCheckpointFiles(files.filter(file => !file.error &&
+        ['final_model.pt', 'latest_checkpoint.pt', 'best_model.pt'].includes(file.path.split(/[\\/]/).pop() || ''))
+        .sort((a, b) => b.modified - a.modified))
+      setCheckpointRunId(selectedRunId)
+    }).catch(error => {
+      if (!cancelled) setCheckpointError('Could not check saved checkpoints: ' + errMessage(error))
+    }).finally(() => { if (!cancelled) setCheckingCheckpoints(false) })
     return () => { cancelled = true }
-  }, [selectedRunId, project.id])
+  }, [selectedRunId, status?.run_id, status?.status, status?.current_step, status?.is_training, status?.training_type, pollRevision])
 
   // SSE stream
   useEffect(() => {
+    let closed = false
     setMetrics([])
     setLogs([])
     seenEvents.current.clear()
     if (!selectedRunId) return
     const es = createMetricsStream(
       (data) => {
-        if (data.run_id !== selectedRunId) return
+        if (closed || data.run_id !== selectedRunId) return
         if (data.type === 'snapshot' || data.type === 'status') {
           setStatus(data as unknown as TrainingStatus)
           return
@@ -172,6 +218,7 @@ export default function RunStep({ project }: Props) {
     )
     esRef.current = es
     return () => {
+      closed = true
       es.close()
       esRef.current = null
     }
@@ -255,14 +302,28 @@ export default function RunStep({ project }: Props) {
   function selectRun(runId: string) {
     autoSelect.current = false
     setStatus(null)
+    setSelectedRunError(null)
     setSelectedRunId(runId)
     updateProject(project.id, { lastRunId: runId })
   }
 
   async function handleImport() {
+    if (isImporting || !importFolder.trim()) return
+    if (project.type !== 'pretrain') { setError('Import a pretraining run into a pretraining project.'); return }
+    setIsImporting(true)
     setError(null)
-    try { selectRun((await importRun(importFolder, project.id)).run_id) }
+    try {
+      const imported = await importRun(importFolder.trim(), project.id)
+      const saved = await getRun(imported.run_id)
+      const settings = projectSettingsFromImportedRun(saved)
+      updateProject(project.id, settings)
+      autoSelect.current = false
+      setStatus(saved)
+      setSelectedRunId(imported.run_id)
+      setRuns(previous => [saved, ...previous.filter(run => run.run_id !== imported.run_id)])
+    }
     catch (error) { setError(errMessage(error)) }
+    finally { setIsImporting(false) }
   }
 
   async function handleResume() {
@@ -277,6 +338,10 @@ export default function RunStep({ project }: Props) {
     architecture: status.model_config.model_architecture ?? status.model_config.architecture ?? 'transformer' } as unknown as ModelConfig : project.modelConfig
   const selectedType = status?.training_type === 'pretraining' ? 'pretrain' : status?.training_type ?? project.type
   const visibleRuns = runs.filter(r => showAllRuns || r.project_id === project.id || !r.project_id || r.run_id === selectedRunId)
+  const lastCompletedRun = runs.filter(r => r.project_id === project.id && r.status === 'completed' && r.run_id && r.run_id !== selectedRunId)
+    .sort((a, b) => (Date.parse(b.created_at || '') || 0) - (Date.parse(a.created_at || '') || 0))[0]
+  const canRecoverPrevious = selectedRunId && lastCompletedRun?.run_id &&
+    (selectedRunError || (status && ['error', 'failed', 'interrupted'].includes(status.status)))
   const isTraining = status?.is_training ?? false
   const currentStep = status?.current_step ?? 0
   const totalSteps = (status?.max_steps || displayedTraining.max_steps) ?? 0
@@ -289,27 +354,43 @@ export default function RunStep({ project }: Props) {
       <div className="flex flex-col gap-4 overflow-y-auto">
         <section className="space-y-3 rounded-xl border border-slate-700 bg-slate-900 p-4">
           <label className="block text-xs text-slate-400">Recorded run
-            <select aria-label="Recorded run" value={selectedRunId} onChange={e => selectRun(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-sm text-slate-200">
+            <select aria-label="Recorded run" value={selectedRunId} disabled={isImporting} onChange={e => selectRun(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-sm text-slate-200">
               <option value="">New run / project settings</option>
+              {selectedRunId && !visibleRuns.some(r => r.run_id === selectedRunId) && <option value={selectedRunId}>Selected run · {selectedRunId}</option>}
               {visibleRuns.map(r => <option key={r.run_id} value={r.run_id ?? ''}>{r.created_at ? new Date(r.created_at).toLocaleString() : r.run_id} · {r.training_type} · {r.status} · step {r.current_step}</option>)}
             </select>
           </label>
+          {(pollError || selectedRunError) && <div role="alert" className="space-y-2 rounded-lg border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-300">
+            {pollError && <p>{pollError}</p>}{selectedRunError && <p>{selectedRunError}</p>}
+            <button type="button" onClick={() => setPollRevision(value => value + 1)} className="underline">Retry status</button>
+          </div>}
+          {canRecoverPrevious && lastCompletedRun && <div className="space-y-2 rounded-lg border border-slate-700 bg-slate-800/50 p-2.5 text-xs text-slate-300">
+            <p>A previous run completed at step {lastCompletedRun.current_step.toLocaleString()}. Its saved history is still available.</p>
+            <button type="button" onClick={() => selectRun(lastCompletedRun.run_id!)} className="text-accent hover:underline">View last completed run</button>
+          </div>}
           <label className="flex gap-2 text-xs text-slate-400"><input type="checkbox" checked={showAllRuns} onChange={e => setShowAllRuns(e.target.checked)} />Show runs from all projects</label>
           {status?.output_dir && <p className="break-all text-xs text-slate-400">Saved output: {status.output_dir}</p>}
           {status?.run_id && <p className="break-all text-xs text-slate-500">Run ID: {status.run_id} · {status.status}</p>}
           <details><summary className="cursor-pointer text-xs text-accent">Import an existing pretraining run</summary>
-            <input aria-label="Existing run folder" className="mt-2 w-full rounded bg-slate-800 p-2 text-sm text-slate-200" placeholder="/path/to/run" value={importFolder} onChange={e => setImportFolder(e.target.value)} />
-            <button className="mt-2 text-xs text-accent" disabled={!importFolder} onClick={handleImport}>Import checkpoint folder</button>
-            <p className="mt-1 text-xs text-slate-500">Imports the saved configuration and final evaluation. Earlier curves cannot be reconstructed if metric events were never saved.</p>
+            <input aria-label="Existing run folder" className="mt-2 w-full rounded bg-slate-800 p-2 text-sm text-slate-200" placeholder="/path/to/run" value={importFolder} disabled={isImporting || project.type !== 'pretrain'} onChange={e => setImportFolder(e.target.value)} />
+            <button className="mt-2 text-xs text-accent disabled:opacity-40" disabled={!importFolder.trim() || isImporting || project.type !== 'pretrain'} onClick={handleImport}>{isImporting ? 'Importing…' : 'Import checkpoint folder'}</button>
+            <p className="mt-1 text-xs text-slate-500">{project.type !== 'pretrain' ? 'Import a pretraining run into a pretraining project.' : 'Replaces this project’s model and training settings with the saved pretraining configuration and opens its recorded evaluation. Earlier curves require saved metric events.'}</p>
           </details>
           {status?.run_id && !status.is_training && status.training_type === 'pretraining' && <div className="space-y-2 border-t border-slate-700 pt-2">
-            <label className="block text-xs text-slate-400">Additional optimizer steps (0 continues the saved budget)<input aria-label="Additional optimizer steps" type="number" min={0} step={1} value={additionalSteps} onChange={e => setAdditionalSteps(Number(e.target.value))} className="mt-1 w-full rounded bg-slate-800 p-2 text-sm text-slate-200" /></label>
-            <button onClick={handleResume} disabled={isStarting || !!activeStatus?.is_training} className="text-xs text-accent disabled:opacity-40">Resume saved checkpoint into a new run folder</button>
+            {checkingCheckpoints ? <p role="status" className="text-xs text-slate-400">Checking saved checkpoint files…</p>
+              : checkpointError ? <div role="alert" className="text-xs text-red-300"><p>{checkpointError}</p><button type="button" className="mt-1 underline" onClick={() => setPollRevision(value => value + 1)}>Retry checkpoint check</button></div>
+                : checkpointRunId === status.run_id && !checkpointFiles.length ? <p className="text-xs text-slate-400">No saved checkpoint is available for this run.</p> : null}
+            {checkpointRunId === status.run_id && checkpointFiles.length > 0 && <>
+              <p className="break-all text-xs text-slate-300">Latest checkpoint file: {checkpointFiles[0].path}</p>
+              <p className="text-xs text-slate-500">The file is available. Its contents are checked before resuming.</p>
+              <label className="block text-xs text-slate-400">Additional optimizer steps (0 continues the saved budget)<input aria-label="Additional optimizer steps" type="number" min={0} step={1} value={additionalSteps} onChange={e => setAdditionalSteps(Number(e.target.value))} className="mt-1 w-full rounded bg-slate-800 p-2 text-sm text-slate-200" /></label>
+              <button onClick={handleResume} disabled={isStarting || isImporting || !trainingStatusAvailable || !!activeStatus?.is_training} className="text-xs text-accent disabled:opacity-40">Resume saved checkpoint into a new run folder</button>
+            </>}
           </div>}
           {activeStatus?.is_training && activeStatus.run_id !== selectedRunId && <p className="text-xs text-amber-200">Another run is active. Select it to monitor or stop it.</p>}
         </section>
         {/* Project summary */}
-        <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4">
+        {(!selectedRunId || status) && <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4">
           <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">{status?.run_id ? 'Saved run configuration' : 'Project settings for a new run'}</h4>
           <div className="divide-y divide-slate-800">
             <SummaryRow icon={<Cpu size={14} />} label="Architecture" value={status?.run_id && !status.model_config ? 'From policy checkpoint' : displayedModel.assembly ? 'Visual assembly' : displayedModel.architecture} />
@@ -327,7 +408,7 @@ export default function RunStep({ project }: Props) {
               <SummaryRow icon={<Activity size={14} />} label="Loss fn" value={displayedTraining.loss_fn} />
             )}
           </div>
-        </div>
+        </div>}
 
         {/* Status panel */}
         {status && (
@@ -378,7 +459,7 @@ export default function RunStep({ project }: Props) {
             </div>
 
             {/* Backend-reported failure */}
-            {status.status === 'error' && status.error && (
+            {status.error && (
               <div className="mt-3 flex items-start gap-2 bg-red-500/10 border border-red-500/30 rounded-lg p-2.5">
                 <AlertCircle size={13} className="text-red-400 flex-none mt-0.5" />
                 <p className="text-xs text-red-400 break-all">{status.error}</p>
@@ -407,7 +488,7 @@ export default function RunStep({ project }: Props) {
           {!isTraining ? (
             <button
               onClick={handleStart}
-              disabled={isStarting || !!activeStatus?.is_training}
+              disabled={isStarting || isImporting || !trainingStatusAvailable || !!activeStatus?.is_training}
               className="flex-1 flex items-center justify-center gap-2 py-3 bg-accent hover:bg-accent-dim text-slate-950 font-semibold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Play size={16} />

@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- Added compact layer stacks for long decoder chains, with hybrid composition,
+  preserved PLE/KV links and direct access to individual layers. Expanding or
+  collapsing the view keeps the saved model and layer settings intact.
+- Added a searchable brick library with explicit attention and FFN variants,
+  mechanism silhouettes, typed connection colours and selection highlighting.
+- Added interactive attention, per-layer embedding and Gated DeltaNet
+  explanations. PLE navigation follows the graph's real nested connections;
+  illustrative controls do not execute or modify the model.
+- Expanded the Model canvas with a horizontal project workflow and collapsible
+  library and inspector panels.
+- Saved projects on the Lab server, with migration of existing browser projects,
+  shared project links, visible save failures and protection against stale edits.
+- Added a reproducible small Qwen4-preview preparation example, a bounded
+  English/French corpus helper and a 204.6M-parameter training recipe.
+- Revised dataset suggestions by language and training stage, with explicit
+  document budgets, mixing, compatible formats and corrected post-training defaults.
+- Fixed explicit checkpoint import to restore the browser project's model and
+  training configuration, including optional optimizer and checkpointing flags.
+- Fixed preference and prompt extraction without fabricated training examples,
+  and aligned initial recipe evaluation with document-boundary masks.
+- Added a dedicated Learn hub with discovery and architecture paths, objectives
+  and prerequisites. The project home focuses on creating and managing models;
+  experiment links and checkpoint shortcuts remain available.
+- Added a context-and-attention experiment with prompt comparisons, position-wise
+  predictions, recorded attention maps and input-vector inspection. Discovery
+  navigation now connects prediction, learning and context; residual connections
+  remain available under architecture exploration.
+- Added checkpoint-based sampling exploration with next-token probabilities,
+  temperature/top-k/top-p controls, recorded steps and continuation comparison.
 - Added two guided experiments: small-model learning and residual connections,
   with explicit CPU/CUDA selection, bounded training budgets and supplied data.
 - Added before/after validation measurements and fixed-prompt generations, durable
