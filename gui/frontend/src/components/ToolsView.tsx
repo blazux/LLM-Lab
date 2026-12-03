@@ -29,6 +29,8 @@ import {
 } from '../services/api'
 
 import type { TrainingStatus } from '../types'
+import { useLocale } from '../context/LocaleContext'
+import CurriculumModelTools from './CurriculumModelTools'
 
 // ─── Shared primitives (same look as TrainingStep) ────────────────────────────
 
@@ -60,12 +62,13 @@ function CheckpointSelect({
   value: string
   onChange: (path: string) => void
 }) {
+  const { t } = useLocale()
   return (
     <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={inputCls + ' appearance-none'}>
-      <option value="">Select a checkpoint…</option>
+      <option value="">{t("Choisir un checkpoint…", "Select a checkpoint…")}</option>
       {checkpoints.map((c) => (
         <option key={c.path} value={c.path}>
-          {c.name} {c.type ? `· ${c.type}` : ''} {c.step !== undefined ? `· step ${c.step}` : ''} · {c.size_mb} MB
+          {c.name} {c.type ? `· ${c.type}` : ''} {c.step !== undefined ? `· ${t('mise à jour', 'step')} ${c.step}` : ''} · {c.size_mb} MB
         </option>
       ))}
     </select>
@@ -93,6 +96,7 @@ function ResultBanner({ result }: { result: { success: boolean; message: string 
 // ─── Export tab ───────────────────────────────────────────────────────────────
 
 function ExportTab({ runId }: { runId: string }) {
+  const { t } = useLocale()
   const [checkpoints, setCheckpoints] = useState<CheckpointInfo[]>([])
   const [checkpoint, setCheckpoint] = useState('')
   const [detection, setDetection] = useState<FormatDetection | null>(null)
@@ -157,18 +161,18 @@ function ExportTab({ runId }: { runId: string }) {
   return (
     <div className="max-w-2xl space-y-6">
       <p className="text-sm text-slate-500">
-        Package a trained checkpoint in HuggingFace format — loadable with{' '}
+        {t('Exporter un checkpoint au format Hugging Face, utilisable avec', 'Export a checkpoint in Hugging Face format, loadable with')}{' '}
         <code className="text-slate-400">AutoModelForCausalLM.from_pretrained(…, trust_remote_code=True)</code>.
-        The export bundles custom model code so the published model uses the saved graph and weights; see the capability matrix for validated numerical tolerances.
+        {t('Le dossier contient le code du modèle, le graphe et les poids sauvegardés.', 'The folder includes model code, the saved graph and weights.')}
       </p>
 
-      <Field label="Checkpoint" help="Checkpoints from the selected registered run, including custom folders">
+      <Field label="Checkpoint" help={t("Checkpoints de la tentative sélectionnée, y compris les dossiers personnalisés", "Checkpoints from the selected registered run, including custom folders")}>
         <CheckpointSelect checkpoints={checkpoints} value={checkpoint} onChange={setCheckpoint} />
       </Field>
 
       {detecting && (
         <div className="flex items-center gap-2 text-sm text-slate-500">
-          <Loader2 size={14} className="animate-spin" /> Analyzing checkpoint…
+          <Loader2 size={14} className="animate-spin" /> {t("Analyse du checkpoint…", "Analyzing checkpoint…")}
         </div>
       )}
       {detection && (
@@ -178,25 +182,25 @@ function ExportTab({ runId }: { runId: string }) {
             <span className="text-slate-200 font-medium">{detection.format}</span>
           </div>
           <div className="flex gap-2">
-            <span className="text-slate-500 w-20 flex-none">Why</span>
+            <span className="text-slate-500 w-20 flex-none">{t("Détection", "Why")}</span>
             <span className="text-slate-400">{detection.reason}</span>
           </div>
         </div>
       )}
 
       <div className="space-y-3">
-        <Field label="Model name" help="Display name used in the model card (optional)">
+        <Field label={t("Nom du modèle", "Model name")} help={t("Nom affiché dans la fiche du modèle (facultatif)", "Display name used in the model card (optional)")}>
           <input className={inputCls} value={modelName} onChange={(e) => setModelName(e.target.value)} placeholder="Tiny LLM" />
         </Field>
-        <Field label="Description" help="One or two sentences for the README (optional)">
+        <Field label="Description" help={t("Une ou deux phrases pour le README (facultatif)", "One or two sentences for the README (optional)")}>
           <textarea
             className={inputCls + ' resize-y min-h-[60px]'}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="A 50M-parameter model trained on FineWeb-Edu…"
+            placeholder={t("Un modèle de 50 M de paramètres entraîné sur FineWeb-Edu…", "A 50M-parameter model trained on FineWeb-Edu…")}
           />
         </Field>
-        <Field label="License">
+        <Field label={t("Licence", "License")}>
           <select className={inputCls + ' appearance-none'} value={license} onChange={(e) => setLicense(e.target.value)}>
             {['apache-2.0', 'mit', 'cc-by-4.0', 'cc-by-nc-4.0', 'openrail', 'other'].map((l) => (
               <option key={l} value={l}>{l}</option>
@@ -208,9 +212,9 @@ function ExportTab({ runId }: { runId: string }) {
       {/* Local export */}
       <div className="border border-slate-800 rounded-xl p-4 space-y-3">
         <h3 className="text-sm font-semibold text-slate-300 flex items-center gap-2">
-          <Upload size={15} className="text-accent" /> Export to folder
+          <Upload size={15} className="text-accent" /> {t("Exporter dans un dossier", "Export to folder")}
         </h3>
-        <Field label="Output directory" help="A ready-to-share folder is written here">
+        <Field label={t("Dossier de sortie", "Output directory")} help={t("Le dossier du modèle et son code seront enregistrés ici", "A ready-to-share folder is written here")}>
           <input className={inputCls + ' font-mono'} value={outputDir} onChange={(e) => setOutputDir(e.target.value)} />
         </Field>
         <button
@@ -219,25 +223,26 @@ function ExportTab({ runId }: { runId: string }) {
           className="px-4 py-2 text-sm rounded-lg font-medium bg-accent/10 text-accent border border-accent/20 hover:bg-accent/20 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
         >
           {busy === 'local' ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-          Export locally
+          {t("Exporter localement", "Export locally")}
         </button>
       </div>
 
       {/* Hub push */}
       <div className="border border-slate-800 rounded-xl p-4 space-y-3">
         <h3 className="text-sm font-semibold text-slate-300 flex items-center gap-2">
-          <Rocket size={15} className="text-amber-400" /> Push to Hugging Face Hub
+          <Rocket size={15} className="text-amber-400" /> {t("Publier sur Hugging Face Hub", "Push to Hugging Face Hub")}
         </h3>
-        <Field label="Repository" help="username/model-name — created if it doesn't exist">
+        <Field label={t("Dépôt", "Repository")} help={t("compte/nom-du-modèle — créé s’il n’existe pas", "username/model-name — created if it doesn't exist")}>
           <input className={inputCls + ' font-mono'} value={repoId} onChange={(e) => setRepoId(e.target.value)} placeholder="username/tiny-llm" />
         </Field>
-        <Field label="Access token" help="Optional with backend hf login; otherwise use a write token — never stored">
+        <a href="#view=profile" className="inline-block text-xs text-cyan-300 underline">{t('Configurer la connexion dans Profil', 'Configure the connection in Profile')}</a>
+        <Field label={t("Jeton d’accès", "Access token")} help={t("Facultatif si une connexion est configurée dans Profil ; sinon, jeton avec accès en écriture pour cette publication", "Optional with a Profile connection; otherwise use a write token for this publication")}>
           <input type="password" className={inputCls + ' font-mono'} value={hfToken} onChange={(e) => setHfToken(e.target.value)} placeholder="hf_…" />
         </Field>
-        <Field label="Private repo">
+        <Field label={t("Dépôt privé", "Private repo")}>
           <button
             type="button"
-            role="switch" aria-checked={isPrivate} aria-label="Private repository"
+            role="switch" aria-checked={isPrivate} aria-label={t("Dépôt privé", "Private repository")}
             onClick={() => setIsPrivate(!isPrivate)}
             className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${isPrivate ? 'bg-accent' : 'bg-slate-700'}`}
           >
@@ -250,7 +255,7 @@ function ExportTab({ runId }: { runId: string }) {
           className="px-4 py-2 text-sm rounded-lg font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
         >
           {busy === 'hub' ? <Loader2 size={14} className="animate-spin" /> : <Rocket size={14} />}
-          Push to Hub
+          {t("Publier sur le Hub", "Push to Hub")}
         </button>
       </div>
 
@@ -267,7 +272,7 @@ function ExportTab({ runId }: { runId: string }) {
       )}
       {result?.success && result.files && (
         <div className="text-xs text-slate-500">
-          Files: {result.files.join(', ')}
+          {t('Fichiers :', 'Files:')} {result.files.join(', ')}
         </div>
       )}
     </div>
@@ -277,6 +282,7 @@ function ExportTab({ runId }: { runId: string }) {
 // ─── Playground tab ───────────────────────────────────────────────────────────
 
 function PlaygroundTab({ runId }: { runId: string }) {
+  const { t } = useLocale()
   const [checkpoints, setCheckpoints] = useState<CheckpointInfo[]>([])
   const [checkpoint, setCheckpoint] = useState('')
   const [prompt, setPrompt] = useState('')
@@ -314,30 +320,30 @@ function PlaygroundTab({ runId }: { runId: string }) {
   return (
     <div className="max-w-2xl space-y-6">
       <p className="text-sm text-slate-500">
-        Chat with a checkpoint straight from the lab. Base (pretrain-only) models continue text; SFT/RLHF models follow instructions.
+        {t('Tester un checkpoint sauvegardé. Un modèle préentraîné continue un texte ; un modèle adapté peut répondre à des instructions.', 'Test a saved checkpoint. A pretrained model continues text; an adapted model can respond to instructions.')}
       </p>
 
       <Field label="Checkpoint">
         <CheckpointSelect checkpoints={checkpoints} value={checkpoint} onChange={setCheckpoint} />
       </Field>
 
-      <Field label="Prompt">
+      <Field label={t("Début du texte", "Prompt")}>
         <textarea
           className={inputCls + ' resize-y min-h-[100px]'}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
-          placeholder="Once upon a time…"
+          placeholder={t("Il était une fois…", "Once upon a time…")}
         />
       </Field>
 
       <div className="grid grid-cols-3 gap-4">
-        <Field label="" help={`max tokens: ${maxTokens}`}>
+        <Field label={t('Nouveaux tokens', 'New tokens')} help={`${maxTokens}`}>
           <input type="range" min={16} max={1024} step={16} value={maxTokens} onChange={(e) => setMaxTokens(+e.target.value)} className="w-full accent-emerald-500" />
         </Field>
-        <Field label="" help={`temperature: ${temperature.toFixed(2)}`}>
+        <Field label={t('Température', 'Temperature')} help={`${temperature.toFixed(2)}`}>
           <input type="range" min={0} max={2} step={0.05} value={temperature} onChange={(e) => setTemperature(+e.target.value)} className="w-full accent-emerald-500" />
         </Field>
-        <Field label="" help={`top_p: ${topP.toFixed(2)}`}>
+        <Field label="Top-p" help={`${topP.toFixed(2)}`}>
           <input type="range" min={0.1} max={1} step={0.05} value={topP} onChange={(e) => setTopP(+e.target.value)} className="w-full accent-emerald-500" />
         </Field>
       </div>
@@ -370,6 +376,7 @@ function PlaygroundTab({ runId }: { runId: string }) {
 // ─── Merge tab ────────────────────────────────────────────────────────────────
 
 function MergeTab() {
+  const { t } = useLocale()
   const [checkpoints, setCheckpoints] = useState<CheckpointInfo[]>([])
   const [adapters, setAdapters] = useState<AdapterInfo[]>([])
   const [mode, setMode] = useState<'adapter_folder' | 'full_checkpoint'>('adapter_folder')
@@ -411,24 +418,24 @@ function MergeTab() {
   return (
     <div className="max-w-2xl space-y-6">
       <p className="text-sm text-slate-500">
-        Fold LoRA adapters back into the base model to get a single standalone checkpoint (required before export).
+        {t('Fusionner les corrections LoRA avec les poids du modèle de base pour obtenir un checkpoint complet exportable.', 'Merge LoRA corrections into base-model weights to obtain an exportable full checkpoint.')}
       </p>
 
-      <Field label="Source" help="Adapter folder = LoRA saved separately · Full checkpoint = LoRA weights inside the checkpoint">
+      <Field label={t("Source", "Source")} help={t("Dossier d’adaptateurs : LoRA enregistré séparément · Checkpoint complet : poids LoRA inclus dans le checkpoint", "Adapter folder = LoRA saved separately · Full checkpoint = LoRA weights inside the checkpoint")}>
         <select className={inputCls + ' appearance-none'} value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
-          <option value="adapter_folder">Base checkpoint + adapter folder</option>
-          <option value="full_checkpoint">Checkpoint containing LoRA weights</option>
+          <option value="adapter_folder">{t("Checkpoint de base + dossier d’adaptateurs", "Base checkpoint + adapter folder")}</option>
+          <option value="full_checkpoint">{t("Checkpoint contenant les poids LoRA", "Checkpoint containing LoRA weights")}</option>
         </select>
       </Field>
 
-      <Field label={mode === 'adapter_folder' ? 'Base checkpoint' : 'Checkpoint'}>
+      <Field label={mode === 'adapter_folder' ? t('Checkpoint de base', 'Base checkpoint') : 'Checkpoint'}>
         <CheckpointSelect checkpoints={checkpoints} value={base} onChange={setBase} />
       </Field>
 
       {mode === 'adapter_folder' && (
-        <Field label="LoRA adapters">
+        <Field label={t("Adaptateurs LoRA", "LoRA adapters")}>
           <select className={inputCls + ' appearance-none'} value={adapter} onChange={(e) => setAdapter(e.target.value)}>
-            <option value="">Select adapters…</option>
+            <option value="">{t("Choisir des adaptateurs…", "Select adapters…")}</option>
             {adapters.map((a) => (
               <option key={a.path} value={a.path}>
                 {a.name} · r={a.rank} α={a.alpha}
@@ -438,7 +445,7 @@ function MergeTab() {
         </Field>
       )}
 
-      <Field label="Output path">
+      <Field label={t("Fichier de sortie", "Output path")}>
         <input className={inputCls + ' font-mono'} value={outputPath} onChange={(e) => setOutputPath(e.target.value)} />
       </Field>
 
@@ -460,11 +467,7 @@ function MergeTab() {
 
 type Tab = 'export' | 'playground' | 'merge'
 
-const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-  { id: 'export', label: 'Export & Push', icon: <Rocket size={14} /> },
-  { id: 'playground', label: 'Playground', icon: <MessageSquare size={14} /> },
-  { id: 'merge', label: 'Merge LoRA', icon: <GitMerge size={14} /> },
-]
+
 
 interface Props {
   onBack: () => void
@@ -472,7 +475,14 @@ interface Props {
 }
 
 export default function ToolsView({ onBack, initialTab = 'export' }: Props) {
+  const { t } = useLocale()
   const [tab, setTab] = useState<Tab>(initialTab)
+  const [source, setSource] = useState<'curriculum' | 'projects'>('curriculum')
+  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
+    { id: 'export', label: t('Exporter et publier', 'Export & Push'), icon: <Rocket size={14} /> },
+    { id: 'playground', label: t('Générer et inspecter', 'Playground'), icon: <MessageSquare size={14} /> },
+    { id: 'merge', label: t('Fusionner LoRA', 'Merge LoRA'), icon: <GitMerge size={14} /> },
+  ]
   const [runId, setRunId] = useState('')
   const [runs, setRuns] = useState<TrainingStatus[]>([])
   useEffect(() => { listRuns().then(setRuns).catch(() => setRuns([])) }, [])
@@ -483,40 +493,43 @@ export default function ToolsView({ onBack, initialTab = 'export' }: Props) {
         <div className="px-6 py-3 flex items-center gap-4">
           <button onClick={onBack} className="flex items-center gap-1.5 text-slate-500 hover:text-slate-300 transition-colors text-sm">
             <ArrowLeft size={16} />
-            Projects
+            {t("Projets LLM", "Projects")}
           </button>
           <div className="w-px h-4 bg-slate-700" />
           <FlaskConical size={16} className="text-accent" />
-          <span className="font-semibold text-slate-100">Model Tools</span>
+          <span className="font-semibold text-slate-100">{t("Outils LLM", "Model Tools")}</span>
         </div>
       </header>
 
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        <aside className="w-52 flex-none bg-slate-900/50 border-r border-slate-800 px-4 py-6 space-y-1">
-          {TABS.map((t) => (
+      <div className="flex flex-1 min-h-0 flex-col overflow-hidden md:flex-row">
+        <aside className="md:w-52 flex-none bg-slate-900/50 border-b md:border-b-0 md:border-r border-slate-800 px-4 py-6 space-y-1">
+          {tabs.map((item) => (
             <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
+              key={item.id}
+              onClick={() => setTab(item.id)}
               className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors ${
-                tab === t.id ? 'bg-accent/10 text-accent' : 'text-slate-500 hover:text-slate-300'
+                tab === item.id ? 'bg-accent/10 text-accent' : 'text-slate-500 hover:text-slate-300'
               }`}
             >
-              {t.icon}
-              {t.label}
+              {item.icon}
+              {item.label}
             </button>
           ))}
         </aside>
 
-        <main className="flex-1 min-w-0 overflow-auto p-8">
-          {tab !== 'merge' && <label className="mb-6 block max-w-2xl text-sm text-slate-400">Recorded run
-            <select aria-label="Tools recorded run" className={inputCls + ' mt-2'} value={runId} onChange={e => setRunId(e.target.value)}>
-              <option value="">All registered and legacy checkpoints</option>
-              {runs.map(r => <option key={r.run_id} value={r.run_id ?? ''}>{r.run_id} · {r.training_type} · {r.status} · step {r.current_step}</option>)}
+        <main className="flex-1 min-w-0 overflow-auto p-4 sm:p-8">
+          <div className="mb-6 max-w-4xl space-y-3"><h1 className="text-2xl font-semibold text-slate-100">{t('Utiliser un modèle', 'Use a model')}</h1><p className="text-sm leading-6 text-slate-400">{t('Générer du texte avec les poids sauvegardés, inspecter les prédictions ou préparer un export.', 'Generate text from saved weights, inspect predictions or prepare an export.')}</p><label className="block text-sm text-slate-400">{t('Origine du modèle', 'Model source')}<select aria-label={t('Origine du modèle', 'Model source')} value={source} onChange={event => setSource(event.target.value as typeof source)} className={inputCls + ' mt-1'}><option value="curriculum">{t('Cursus', 'Curriculum')}</option><option value="projects">{t('Projets LLM', 'LLM projects')}</option></select></label><p className="text-xs text-slate-500">{t('Repères : génération aux chapitres 5/7, attention aux chapitres 8/9, adaptation LoRA au chapitre 39 et export au chapitre 43.', 'References: generation in chapters 5/7, attention in chapters 8/9, LoRA adaptation in chapter 39 and export in chapter 43.')}</p></div>
+          {source === 'curriculum' && <CurriculumModelTools tab={tab}/>}
+          {source === 'projects' && <p className="mb-5 max-w-2xl text-sm text-slate-400">{t('Ces outils utilisent les checkpoints entraînés dans Projets LLM. Sélectionner la tentative, puis son checkpoint.', 'These tools use checkpoints trained in LLM projects. Select the run and its checkpoint.')}</p>}
+          {source === 'projects' && tab !== 'merge' && <label className="mb-6 block max-w-2xl text-sm text-slate-400">{t('Tentative enregistrée', 'Recorded run')}
+            <select aria-label={t("Tentative des outils", "Tools recorded run")} className={inputCls + ' mt-2'} value={runId} onChange={e => setRunId(e.target.value)}>
+              <option value="">{t("Tous les checkpoints enregistrés et anciens", "All registered and legacy checkpoints")}</option>
+              {runs.map(r => <option key={r.run_id} value={r.run_id ?? ''}>{r.run_id} · {r.training_type} · {r.status} · {t('mise à jour', 'step')} {r.current_step}</option>)}
             </select>
           </label>}
-          {tab === 'export' && <ExportTab key={runId} runId={runId} />}
-          {tab === 'playground' && <PlaygroundTab key={runId} runId={runId} />}
-          {tab === 'merge' && <MergeTab />}
+          {source === 'projects' && tab === 'export' && <ExportTab key={runId} runId={runId} />}
+          {source === 'projects' && tab === 'playground' && <PlaygroundTab key={runId} runId={runId} />}
+          {source === 'projects' && tab === 'merge' && <MergeTab />}
         </main>
       </div>
     </div>

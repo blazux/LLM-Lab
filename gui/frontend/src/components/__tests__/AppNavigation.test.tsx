@@ -7,6 +7,8 @@ vi.mock('../ProjectView', () => ({ default: ({ projectId }: { projectId: string 
   const [initialProject] = useState(projectId)
   return <h1>Project {projectId} · initial {initialProject}</h1>
 } }))
+vi.mock('../../services/education', async importOriginal => ({ ...await importOriginal<typeof import('../../services/education')>(), listEducationProjects: vi.fn(async () => []) }))
+vi.mock('../ProfileView', () => ({ default: () => <h1>Local profile</h1> }))
 vi.mock('../ToolsView', () => ({ default: () => <h1>Model Tools workspace</h1> }))
 vi.mock('../CurriculumLab', () => ({ default: ({ chapterId, onChapter }: { chapterId?: string; onChapter: (id: string) => void }) => <><h1>Curriculum {chapterId || 'overview'}</h1><button onClick={() => onChapter('01')}>Open chapter one</button></> }))
 
@@ -15,15 +17,15 @@ beforeEach(() => {
   localStorage.clear()
   localStorage.setItem('llmlab-education-locale', 'en')
 })
-const navigation = () => within(screen.getByRole('navigation', { name: 'Main navigation' }))
+const navigation = () => within(screen.getByRole('navigation'))
 
 describe('Curriculum, Projects and Model Tools navigation', () => {
-  it('offers three sections and sends the project introduction to the curriculum', async () => {
+  it('offers three work sections and a profile and sends the project introduction to the curriculum', async () => {
     render(<App />)
     expect(screen.getByRole('heading', { name: 'Projects' })).toBeTruthy()
     expect(await screen.findByRole('heading', { name: 'No projects yet' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Open curriculum' }).getAttribute('href')).toBe('#view=curriculum')
-    expect(navigation().getAllByRole('button').map(button => button.textContent)).toEqual(['Curriculum', 'Projects', 'Model Tools'])
+    expect(navigation().getAllByRole('button').map(button => button.textContent)).toEqual(['Curriculum', 'Projects', 'Model Tools', 'Profile'])
     expect(navigation().getByRole('button', { name: 'Projects' }).getAttribute('aria-current')).toBe('page')
     expect(screen.queryByRole('button', { name: 'Learn' })).toBeNull()
     fireEvent.click(navigation().getByRole('button', { name: 'Curriculum' }))
@@ -31,10 +33,10 @@ describe('Curriculum, Projects and Model Tools navigation', () => {
     expect(screen.getByRole('heading', { name: 'Curriculum overview' })).toBeTruthy()
     expect(localStorage.getItem('llmlab_v2_projects')).toBeNull()
   })
-  it('shows only three sections in French too', () => {
+  it('shows the work sections and profile in French too', () => {
     localStorage.setItem('llmlab-education-locale', 'fr')
     render(<App />)
-    expect(navigation().getAllByRole('button').map(button => button.textContent)).toEqual(['Cursus', 'Projets LLM', 'Outils LLM'])
+    expect(navigation().getAllByRole('button').map(button => button.textContent)).toEqual(['Cursus', 'Projets LLM', 'Outils LLM', 'Profil'])
     expect(screen.queryByRole('button', { name: 'Explorations LLM' })).toBeNull()
   })
   it('opens the curriculum by default and restores chapter links without changing projects', async () => {

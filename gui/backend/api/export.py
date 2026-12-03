@@ -16,6 +16,7 @@ sys.path.insert(0, project_root)
 sys.path.insert(0, str(Path(project_root) / 'src'))
 
 from run_store import get_run_store
+from profile_store import resolve_hf_token
 
 router = APIRouter()
 
@@ -187,10 +188,10 @@ async def export_to_hub(request: ExportRequest) -> ExportResponse:
     if not request.repo_id:
         raise HTTPException(status_code=400, detail="repo_id is required for Hub export")
 
-    # Get token from request or environment
-    token = request.hf_token or os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
-
+    token = None
     try:
+        # An explicit request credential takes precedence over the optional profile.
+        token = resolve_hf_token(request.hf_token)
         # Get format info first
         checkpoint = torch.load(request.checkpoint_path, map_location='cpu', weights_only=False)
         model_config = checkpoint.get('model_config')
@@ -227,7 +228,7 @@ async def export_to_hub(request: ExportRequest) -> ExportResponse:
     except Exception as e:
         return ExportResponse(
             success=False,
-            message=str(e),
+            message=str(e).replace(token, '[redacted]') if token else str(e),
         )
 
 

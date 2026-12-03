@@ -1,3 +1,4 @@
+import { useProjectLocale } from '../content/project-copy'
 import { useState, useCallback, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
@@ -58,6 +59,7 @@ interface Props {
 }
 
 export default function ProjectView({ projectId, onBack }: Props) {
+  const { tr } = useProjectLocale()
   const { getProject, updateProject, loading, loaded } = useProjects()
   const project = getProject(projectId)
 
@@ -90,16 +92,14 @@ export default function ProjectView({ projectId, onBack }: Props) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center">
         <div className="text-center">
-          <p className="text-slate-500 mb-4">{!loaded ? loading ? 'Loading project…' : 'Project data is unavailable.' : 'Project not found'}</p>
-          <button onClick={onBack} className="text-accent hover:underline text-sm">
-            Back to dashboard
-          </button>
+          <p className="text-slate-500 mb-4">{!loaded ? loading ? tr('Loading project…') : tr('Project data is unavailable.') : tr('Project not found')}</p>
+          <button onClick={onBack} className="text-accent hover:underline text-sm">{tr(" Back to dashboard ")}</button>
         </div>
       </div>
     )
   }
 
-  const steps = getSteps(project.type)
+  const steps = getSteps(project.type).map(step => ({ ...step, label: tr(step.label) }))
   const isModelReadOnly = project.type === 'sft' || project.type === 'rlhf'
 
   function renderStepContent() {
@@ -142,7 +142,7 @@ export default function ProjectView({ projectId, onBack }: Props) {
 
   return (
     <div className={`${isModelStep ? 'h-[calc(100dvh-53px)] min-h-[580px]' : 'min-h-screen'} bg-slate-950 flex flex-col`}>
-      {project.type !== 'pretrain' && <p role="status" className="bg-amber-950/40 px-6 py-2 text-xs text-amber-200">Experimental training stage: checkpoint and metric guarantees currently cover dense pretraining.</p>}
+      {project.type !== 'pretrain' && <p role="status" className="bg-amber-950/40 px-6 py-2 text-xs text-amber-200">{tr("Experimental training stage: checkpoint and metric guarantees currently cover dense pretraining.")}</p>}
       {/* Header */}
       <header className="border-b border-slate-800 bg-slate-900/50 backdrop-blur flex-none">
         <div className="px-6 py-3 flex items-center gap-4">
@@ -150,22 +150,20 @@ export default function ProjectView({ projectId, onBack }: Props) {
             onClick={onBack}
             className="flex items-center gap-1.5 text-slate-500 hover:text-slate-300 transition-colors text-sm"
           >
-            <ArrowLeft size={16} />
-            Projects
-          </button>
+            <ArrowLeft size={16} />{tr(" Projects ")}</button>
           <div className="w-px h-4 bg-slate-700" />
           <FlaskConical size={16} className="text-accent" />
           <span className="font-semibold text-slate-100">{project.name}</span>
           <span className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-slate-800 ${TYPE_COLOR[project.type]}`}>
             {TYPE_ICON[project.type]}
-            {project.type.toUpperCase()}
+            {tr(project.type === 'pretrain' ? 'Pretrain' : project.type.toUpperCase())}
           </span>
         </div>
       </header>
 
       {isModelStep && <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/30 px-3 py-2">
         <Stepper steps={steps} current={currentStep} onChange={handleStepChange} orientation="horizontal" />
-        <button className="shrink-0 rounded-lg border border-accent/20 bg-accent/10 px-3 py-2 text-xs font-medium text-accent" onClick={() => handleStepChange(1)}>Next →</button>
+        <button className="shrink-0 rounded-lg border border-accent/20 bg-accent/10 px-3 py-2 text-xs font-medium text-accent" onClick={() => handleStepChange(1)}>{tr("Next →")}</button>
       </div>}
 
       {/* Body */}
@@ -184,23 +182,18 @@ export default function ProjectView({ projectId, onBack }: Props) {
               <button
                 onClick={() => handleStepChange(currentStep - 1)}
                 className="w-full py-2 text-xs text-slate-500 hover:text-slate-300 border border-slate-800 rounded-lg transition-colors"
-              >
-                ← Back
-              </button>
+              >{tr(" ← Back ")}</button>
             )}
             {currentStep < steps.length - 1 && (
               <button
                 onClick={() => handleStepChange(currentStep + 1)}
                 className="w-full py-2 text-xs bg-accent/10 text-accent hover:bg-accent/20 border border-accent/20 rounded-lg font-medium transition-colors"
-              >
-                Next →
-              </button>
+              >{tr(" Next → ")}</button>
             )}
           </div>
 
           {/* Step info */}
-          <div className="mt-6 text-xs text-slate-600">
-            Step {currentStep + 1} of {steps.length}
+          <div className="mt-6 text-xs text-slate-600">{tr(" Step ")}{currentStep + 1}{tr(" of ")}{steps.length}
           </div>
         </aside>}
 
@@ -214,8 +207,8 @@ export default function ProjectView({ projectId, onBack }: Props) {
             <div className="mb-6 flex-none">
               <h2 className="text-xl font-bold text-slate-100">{steps[currentStep]?.label}</h2>
               <p className="text-sm text-slate-500 mt-0.5">
-                {currentStep === 1 && 'Select training datasets'}
-                {currentStep === 2 && 'Configure training hyperparameters'}
+                {currentStep === 1 && tr('Select training datasets')}
+                {currentStep === 2 && tr('Configure training hyperparameters')}
               </p>
             </div>
           )}

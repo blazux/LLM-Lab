@@ -25,6 +25,7 @@ const failed: TrainingStatus = { ...completed, run_id: 'latest-failed', status: 
   output_dir: '/saved/failed', created_at: '2026-11-21T12:00:00Z', error: 'Could not read the configured training source.' }
 
 beforeEach(() => {
+  localStorage.setItem('llmlab-education-locale', 'en')
   vi.clearAllMocks()
   HTMLElement.prototype.scrollIntoView = vi.fn()
   vi.mocked(api.getTrainingStatus).mockResolvedValue({ ...failed, run_id: null, status: 'idle', error: null })

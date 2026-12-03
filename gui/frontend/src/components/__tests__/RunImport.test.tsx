@@ -41,7 +41,7 @@ async function requestImport() {
   fireEvent.click(screen.getByRole('button', { name: 'Import checkpoint folder' }))
 }
 beforeEach(() => {
-  vi.clearAllMocks(); localStorage.clear()
+  vi.clearAllMocks(); localStorage.clear(); localStorage.setItem('llmlab-education-locale', 'en')
   localStorage.setItem('llmlab_v2_projects', JSON.stringify([initialProject]))
   HTMLElement.prototype.scrollIntoView = vi.fn()
   vi.mocked(api.getTrainingStatus).mockResolvedValue({ ...importedRun, run_id: null, project_id: null, status: 'idle' })

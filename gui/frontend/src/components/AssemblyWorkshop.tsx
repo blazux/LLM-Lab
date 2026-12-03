@@ -1,5 +1,9 @@
+import { useLocale } from '../context/LocaleContext'
+import { BRICK_HELP_FR } from '../content/workshop-help'
+import FlowControls from './FlowControls'
+import { useWorkshopText } from "../content/workshop-locale"
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import ReactFlow, { Background, Controls, Handle, Position, ReactFlowProvider, useReactFlow, useNodesState, useEdgesState,
+import ReactFlow, { Background, Handle, Position, ReactFlowProvider, useReactFlow, useNodesState, useEdgesState,
   BaseEdge, MarkerType, type EdgeProps, type Connection, type NodeProps } from 'reactflow'
 import 'reactflow/dist/style.css'
 import type { AssemblyGraph, AssemblyNode, BrickKind, ModelConfig } from '../types'
@@ -75,6 +79,7 @@ const button = 'rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-x
 const input = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-sm text-slate-100'
 
 function Brick({ data, selected, isConnectable }: NodeProps) {
+  const wt = useWorkshopText()
   const info = data.presentation ?? BRICKS[data.kind as BrickKind]
   const ports = data.ports as { inputs: string[]; outputs: string[] } ?? { inputs: [], outputs: [] }
   const borderColor = data.error ? '#fb7185' : selected ? info.color : '#334155'
@@ -83,18 +88,18 @@ function Brick({ data, selected, isConnectable }: NodeProps) {
     borderStyle: 'solid', borderTopWidth: 4, borderTopColor: info.color,
     boxShadow: selected ? `0 0 0 3px ${info.color}20, 0 8px 30px #0005` : '0 6px 16px #0004', opacity: data.dimmed ? .35 : 1 }}
     className="rounded-xl bg-slate-900 text-slate-100 transition-opacity">
-    {ports.inputs.map((port,i) => <Handle key={port} id={port} title={`Input: ${port}`} isConnectable={isConnectable} type="target" position={data.kind === 'add' && port === 'b' ? Position.Left : Position.Bottom} style={{ left: data.kind === 'add' && port === 'b' ? undefined : `${(i+1)/(ports.inputs.length+1)*100}%`, background: portColor(port, data.node, 'input'), border: '2px solid #0f172a', width: 13, height: 13 }} />)}
-    <div className="px-3 py-2"><div className="flex items-start justify-between gap-2"><span className="text-[12px] font-semibold leading-4" style={{ color: info.color }}>{data.label || info.title}</span>
+    {ports.inputs.map((port,i) => <Handle key={port} id={port} title={`${wt('Input:')} ${port}`} isConnectable={isConnectable} type="target" position={data.kind === 'add' && port === 'b' ? Position.Left : Position.Bottom} style={{ left: data.kind === 'add' && port === 'b' ? undefined : `${(i+1)/(ports.inputs.length+1)*100}%`, background: portColor(port, data.node, 'input'), border: '2px solid #0f172a', width: 13, height: 13 }} />)}
+    <div className="px-3 py-2"><div className="flex items-start justify-between gap-2"><span className="text-[12px] font-semibold leading-4" style={{ color: info.color }}>{data.label || wt(info.title)}</span>
       {data.kind === 'repeat' && <span className="shrink-0 rounded bg-amber-400/10 px-1.5 text-xs text-amber-300">× {data.count}</span>}</div>
-      <div className="mt-1 text-[10px] leading-4 text-slate-400">{info.subtitle}</div>
+      <div className="mt-1 text-[10px] leading-4 text-slate-400">{wt(info.subtitle)}</div>
       <BrickGlyph glyph={info.glyph ?? 'io'} node={data.node} color={info.color} className="mt-1.5 h-7 w-full" />
-      <div className="mt-1 font-mono text-[10px] text-slate-400">{data.shape || 'Shape available after validation'}</div>
-      {data.kind === 'repeat' && <div className="mt-1 text-[10px] text-amber-300">Double-click to expand ↗</div>}
+      <div className="mt-1 font-mono text-[10px] text-slate-400">{data.shape ? wt(data.shape) : wt('Shape available after validation')}</div>
+      {data.kind === 'repeat' && <div className="mt-1 text-[10px] text-amber-300">{wt("Double-click to expand ↗")}</div>}
     </div>
-    {ports.outputs.map((port,i) => <Handle key={port} id={port} title={`Output: ${port}`} isConnectable={isConnectable} type="source" position={Position.Top} style={{ left: `${(i+1)/(ports.outputs.length+1)*100}%`, background: portColor(port, data.node, 'output'), border: '2px solid #0f172a', width: 13, height: 13 }} />)}
+    {ports.outputs.map((port,i) => <Handle key={port} id={port} title={`${wt('Output:')} ${port}`} isConnectable={isConnectable} type="source" position={Position.Top} style={{ left: `${(i+1)/(ports.outputs.length+1)*100}%`, background: portColor(port, data.node, 'output'), border: '2px solid #0f172a', width: 13, height: 13 }} />)}
     {(ports.inputs.length > 1 || ports.outputs.length > 1) && <div className="flex flex-wrap gap-x-2 gap-y-1 border-t border-slate-800 px-3 py-1.5 text-[9px] text-slate-400">
-      {ports.inputs.map(port => <span key={'in-' + port} style={{ color: portColor(port, data.node, 'input') }}>↓ {portLabel(port)}</span>)}
-      {ports.outputs.filter(port => port !== 'out').map(port => <span key={'out-' + port} style={{ color: portColor(port, data.node, 'output') }}>↑ {portLabel(port)}</span>)}
+      {ports.inputs.map(port => <span key={'in-' + port} style={{ color: portColor(port, data.node, 'input') }}>↓ {wt(portLabel(port))}</span>)}
+      {ports.outputs.filter(port => port !== 'out').map(port => <span key={'out-' + port} style={{ color: portColor(port, data.node, 'output') }}>↑ {wt(portLabel(port))}</span>)}
     </div>}
   </div>
 }
@@ -239,6 +244,8 @@ function layerHelp(node: AssemblyNode): string {
 }
 
 function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: ModelConfig) => void }) {
+  const wt = useWorkshopText()
+  const { locale } = useLocale()
   const [showTemplates, setShowTemplates] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(() => window.innerWidth >= 1024)
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1024)
@@ -348,7 +355,7 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
       const focused = e.source === selectedViewId || e.target === selectedViewId
       return { id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle ?? 'out', targetHandle: e.targetHandle ?? 'in',
         deletable: !hasCollapsedStacks, type: channel === 'residual' ? 'residual' : 'smoothstep',
-        label: e.count > 1 ? `${label} × ${e.count}` : channel !== 'hidden' ? label : undefined,
+        label: e.count > 1 ? `${wt(label)} × ${e.count}` : channel !== 'hidden' ? wt(label) : undefined,
         markerEnd: { type: MarkerType.ArrowClosed, color }, labelStyle: { fill: color, fontSize: 10 },
         labelBgStyle: { fill: '#080d18', fillOpacity: .95 },
         style: { stroke: color, strokeWidth: focused ? 3 : 2, opacity: selectedViewId && traceConnections && !focused ? .18 : 1,
@@ -375,7 +382,7 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
         data: { ports: brickPorts(node), label: node.label, node, presentation: describeBrick(node, config), dimmed: Boolean(selectedViewId && traceConnections && !connected.has(node.id)), kind: node.kind, count: node.params?.count ?? 1, shape: shape ? shape[0] === 'tokens' ? '[B, T] · token IDs' : shape[0] === 'kv' ? `KV states · ${shape[1]} values/token` : shape[0] === 'ple' ? `PLE inputs · ${shape[1]} values/token` : `[B, T, ${shape[1]}]` : null,
           error: report?.errors?.some(e => e.node_id === node.id && JSON.stringify(e.path ?? []) === JSON.stringify(path)) } }
     }))
-  }, [graph, report, selectedViewId, choose, path, traceConnections, config, visibleNodes, visibleEdges, hasCollapsedStacks, setNodes, setEdges])
+  }, [graph, report, selectedViewId, choose, path, traceConnections, config, visibleNodes, visibleEdges, hasCollapsedStacks, setNodes, setEdges, wt])
 
   useEffect(() => {
     if (!config.assembly) return
@@ -432,8 +439,8 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
       clear.forEach(k => delete node.params![k])
     })
   }
-  const selectSetting = (key: string, label: string, fallback: string, options: string[][], clear: string[] = []) => <label key={key} className="mt-3 block text-xs text-slate-400">{label}<select className={input + ' mt-1'} value={String(choose?.params?.[key] ?? fallback)} onChange={e => updateSetting(key, e.target.value, clear)}>{options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
-  const checkSetting = (key: string, label: string, fallback: boolean) => <label key={key} className="mt-3 flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" checked={Boolean(choose?.params?.[key] ?? fallback)} onChange={e => updateSetting(key, e.target.checked)} />{label}</label>
+  const selectSetting = (key: string, label: string, fallback: string, options: string[][], clear: string[] = []) => <label key={key} className="mt-3 block text-xs text-slate-400">{wt(label)}<select className={input + ' mt-1'} value={String(choose?.params?.[key] ?? fallback)} onChange={e => updateSetting(key, e.target.value, clear)}>{options.map(([value, text]) => <option key={value} value={value}>{wt(text)}</option>)}</select></label>
+  const checkSetting = (key: string, label: string, fallback: boolean) => <label key={key} className="mt-3 flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" checked={Boolean(choose?.params?.[key] ?? fallback)} onChange={e => updateSetting(key, e.target.checked)} />{wt(label)}</label>
   const undo = () => { if (!history.length) return; const next = history[history.length - 1]; setFuture(f => [clone(config), ...f]); setHistory(h => h.slice(0, -1)); reference.current = next; onChange(next); setPath([]); setSelected(null); setReport(null); setProbe('') }
   const redo = () => { if (!future.length) return; const next = future[0]; setHistory(h => [...h, clone(config)]); setFuture(f => f.slice(1)); reference.current = next; onChange(next); setPath([]); setSelected(null); setReport(null); setProbe('') }
   const test = async () => {
@@ -444,7 +451,7 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
       const data = await response.json()
       if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : data.detail?.message ?? 'The computation failed.')
       if (JSON.stringify(reference.current) !== tested) setProbe('The model changed during the test. Run it again to check this version.')
-      else setProbe(`${data.message} Test ran on ${data.device}.`)
+      else setProbe(`${wt(data.message)} ${wt('Test ran on')} ${data.device}.`)
     } catch (e) { setProbe(e instanceof Error ? e.message : 'Test failed') }
     finally { setProbing(false) }
   }
@@ -457,51 +464,51 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
       if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : 'Could not read tokenizer')
       if (reference.current.tokenizer_name !== name) return
       replace({ ...reference.current, vocab_size: data.vocab_size })
-      setTokenizerStatus(`${data.vocab_size.toLocaleString()} tokens read from tokenizer.`)
+      setTokenizerStatus(`${data.vocab_size.toLocaleString()} ${wt('tokens read from tokenizer.')}`)
     } catch (error) { setTokenizerStatus(error instanceof Error ? error.message : 'Could not read tokenizer') }
     finally { setReadingTokenizer(false) }
   }
 
   if (!graph) return <div className="h-full overflow-auto bg-slate-950 p-8 text-slate-100">
-    <div className="mx-auto max-w-4xl"><span className="text-xs uppercase tracking-[.25em] text-sky-400">Model workshop · learn by building</span>
-      <h1 className="mt-4 text-3xl font-semibold">Build a model.</h1>
-      <p className="mt-3 max-w-2xl leading-7 text-slate-400">Connect layers, expand blocks and test architectures. The engine executes the assembled graph. Undo a change, make mistakes and try again.</p>
+    <div className="mx-auto max-w-4xl"><span className="text-xs uppercase tracking-[.25em] text-sky-400">{wt("Model workshop · learn by building")}</span>
+      <h1 className="mt-4 text-3xl font-semibold">{wt("Build a model.")}</h1>
+      <p className="mt-3 max-w-2xl leading-7 text-slate-400">{wt("Connect layers, expand blocks and test architectures. The engine executes the assembled graph. Undo a change, make mistakes and try again.")}</p>
       <div className="mt-8 grid gap-4 md:grid-cols-2"><button className="rounded-2xl border border-sky-800 bg-sky-950/40 p-6 text-left hover:border-sky-400" onClick={() => start(false)}>
-        <span className="text-xl font-semibold">Start from a blank canvas ↗</span><p className="mt-3 text-sm leading-6 text-slate-400">Input IDs at the bottom, LM Head at the top. Add a Token Embedding and connect the layers between them.</p></button>
+        <span className="text-xl font-semibold">{wt("Start from a blank canvas ↗")}</span><p className="mt-3 text-sm leading-6 text-slate-400">{wt("Input IDs at the bottom, LM Head at the top. Add a Token Embedding and connect the layers between them.")}</p></button>
         <button className="rounded-2xl border border-slate-700 bg-slate-900 p-6 text-left hover:border-amber-400 disabled:opacity-40" disabled={!template} onClick={() => start(true)}>
-        <span className="text-xl font-semibold">Explore a small Transformer ↗</span><p className="mt-3 text-sm leading-6 text-slate-400">A pre-norm decoder with d_model = 64 and 2 blocks. Explore the residual paths, remove a layer and observe what changes.</p></button></div>
+        <span className="text-xl font-semibold">{wt("Explore a small Transformer ↗")}</span><p className="mt-3 text-sm leading-6 text-slate-400">{wt("A pre-norm decoder with d_model = 64 and 2 blocks. Explore the residual paths, remove a layer and observe what changes.")}</p></button></div>
       <div className="mt-6"><ArchitectureTemplates onApply={applyTemplate} /></div>
-      {networkError && <p role="status" className="mt-4 text-sm text-amber-300">{networkError}</p>}
-      {!!history.length && <button className={button + ' mt-4'} onClick={undo}>Undo · restore the previous model</button>}
-      <details className="mt-8 rounded-xl border border-slate-800 p-4"><summary className="cursor-pointer text-sm text-slate-400">Existing model · read-only until replaced</summary><div className="mt-3 h-[480px]"><ModelDiagram config={config} /></div></details>
+      {networkError && <p role="status" className="mt-4 text-sm text-amber-300">{wt(networkError)}</p>}
+      {!!history.length && <button className={button + ' mt-4'} onClick={undo}>{wt("Undo · restore the previous model")}</button>}
+      <details className="mt-8 rounded-xl border border-slate-800 p-4"><summary className="cursor-pointer text-sm text-slate-400">{wt("Existing model · read-only until replaced")}</summary><div className="mt-3 h-[480px]"><ModelDiagram config={config} /></div></details>
     </div></div>
 
   return <div className="flex h-full min-h-0 flex-col bg-[#080d18] text-slate-100">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-3">
-      <div><div className="text-xs uppercase tracking-widest text-sky-400">Model Assembly Workshop</div><div className="mt-1 text-xs text-slate-400">Data flows upward. Connections define the model; positions organize the diagram.</div></div>
-      <div className="flex flex-wrap gap-2"><button className={button} aria-expanded={paletteOpen} aria-controls="workshop-palette" onClick={() => setPaletteOpen(v => !v)}>Layers & blocks</button><button className={button} aria-expanded={inspectorOpen} aria-controls="workshop-inspector" onClick={() => setInspectorOpen(v => !v)}>Inspector</button><button className={button} onClick={() => setShowTemplates(v => !v)}>Architecture templates</button><button className={button} disabled={hasCollapsedStacks} title={hasCollapsedStacks ? 'Show all layers to rearrange the full model.' : undefined} onClick={() => { mutate(g => Object.assign(g, arrangeBottomUp(g))); setTimeout(() => flow.fitView({ padding: 0.3 }), 100) }}>↑ Arrange layers</button><button className={button} disabled={!history.length} onClick={undo}>↶ Undo</button><button className={button} disabled={!future.length} onClick={redo}>↷ Redo</button>
-        <button className={button + ' border-sky-700 text-sky-200'} disabled={!report?.valid || probing} onClick={test}>{probing ? 'Running…' : '▷ Test forward & backward'}</button></div>
+      <div><div className="text-xs uppercase tracking-widest text-sky-400">{wt("Model Assembly Workshop")}</div><div className="mt-1 text-xs text-slate-400">{wt("Data flows upward. Connections define the model; positions organize the diagram.")}</div></div>
+      <div className="flex flex-wrap gap-2"><button className={button} aria-expanded={paletteOpen} aria-controls="workshop-palette" onClick={() => setPaletteOpen(v => !v)}>{wt("Layers & blocks")}</button><button className={button} aria-expanded={inspectorOpen} aria-controls="workshop-inspector" onClick={() => setInspectorOpen(v => !v)}>{wt("Inspector")}</button><button className={button} onClick={() => setShowTemplates(v => !v)}>{wt("Architecture templates")}</button><button className={button} disabled={hasCollapsedStacks} title={hasCollapsedStacks ? wt('Show all layers to rearrange the full model.') : undefined} onClick={() => { mutate(g => Object.assign(g, arrangeBottomUp(g))); setTimeout(() => flow.fitView({ padding: 0.3 }), 100) }}>{wt("↑ Arrange layers")}</button><button className={button} disabled={!history.length} onClick={undo}>{wt("↶ Undo")}</button><button className={button} disabled={!future.length} onClick={redo}>{wt("↷ Redo")}</button>
+        <button className={button + ' border-sky-700 text-sky-200'} disabled={!report?.valid || probing} onClick={test}>{probing ? wt('Running…') : wt('▷ Test forward & backward')}</button></div>
     </header>
     {Boolean(layerProjection?.stacks.length) && <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-800 bg-slate-900/60 px-5 py-2 text-xs text-slate-400">
-      <label className="flex items-center gap-2 text-amber-200"><input type="checkbox" checked={compactLayers} onChange={event => setCompactView(event.target.checked)} />Compact layers</label>
-      {hasCollapsedStacks ? <><span>{visibleNodes.filter(node => node.type === 'stack').length} compact {visibleNodes.filter(node => node.type === 'stack').length === 1 ? 'stack' : 'stacks'} · open a layer to edit its operations.</span>
-        <button className="text-sky-300 underline underline-offset-2" onClick={() => setCompactView(false)}>Show all layers</button></> : <span>All layers are shown for direct graph editing.</span>}
-      {expandedStackIds.length > 0 && <button className="text-amber-200 underline underline-offset-2" onClick={() => setCompactView(true)}>Collapse all stacks</button>}
+      <label className="flex items-center gap-2 text-amber-200"><input type="checkbox" checked={compactLayers} onChange={event => setCompactView(event.target.checked)} />{wt("Compact layers")}</label>
+      {hasCollapsedStacks ? <><span>{visibleNodes.filter(node => node.type === 'stack').length}{wt(" compact ")}{wt(visibleNodes.filter(node => node.type === 'stack').length === 1 ? 'stack' : 'stacks')}{wt(" · open a layer to edit its operations.")}</span>
+        <button className="text-sky-300 underline underline-offset-2" onClick={() => setCompactView(false)}>{wt("Show all layers")}</button></> : <span>{wt("All layers are shown for direct graph editing.")}</span>}
+      {expandedStackIds.length > 0 && <button className="text-amber-200 underline underline-offset-2" onClick={() => setCompactView(true)}>{wt("Collapse all stacks")}</button>}
     </div>}
     {showTemplates && <div className="max-h-80 overflow-auto p-4"><ArchitectureTemplates onApply={applyTemplate} /></div>}
     <div className="relative flex min-h-0 flex-1">
-      {paletteOpen && <aside id="workshop-palette" aria-label="Brick library" className="absolute inset-y-0 left-0 z-20 w-60 shrink-0 overflow-auto border-r border-slate-800 bg-[#080d18] p-3 lg:relative lg:w-56">
+      {paletteOpen && <aside id="workshop-palette" aria-label={wt("Brick library")} className="absolute inset-y-0 left-0 z-20 w-60 shrink-0 overflow-auto border-r border-slate-800 bg-[#080d18] p-3 lg:relative lg:w-56">
         <BrickPalette onAdd={preset => add(preset.kind, undefined, preset)} nested={Boolean(path.length)} canRepeat={Boolean(template)} />
       </aside>}
-      <main aria-label="Model canvas" className="relative min-w-0 flex-1" onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }} onDrop={e => {
+      <main aria-label={wt("Model canvas")} className="relative min-w-0 flex-1" onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }} onDrop={e => {
         e.preventDefault()
         const preset = getBrickPreset(e.dataTransfer.getData('application/llmlab-preset'))
         const kind = preset?.kind ?? e.dataTransfer.getData('application/llmlab-brick') as BrickKind
         if (BRICKS[kind]) add(kind, flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }), preset)
       }}>
         <button className={button + ' absolute right-3 top-3 z-10'} disabled={!canZoomToSelection}
-          onClick={() => { if (canZoomToSelection && selectedViewId) flow.fitView({ nodes: [{ id: selectedViewId }], padding: .7, maxZoom: 1.1 }) }}>Zoom to brick</button>
-        <div className="absolute left-4 top-3 z-10 flex gap-2"><button className={button} onClick={() => navigateGraph([])}>Model</button>
+          onClick={() => { if (canZoomToSelection && selectedViewId) flow.fitView({ nodes: [{ id: selectedViewId }], padding: .7, maxZoom: 1.1 }) }}>{wt("Zoom to brick")}</button>
+        <div className="absolute left-4 top-3 z-10 flex gap-2"><button className={button} onClick={() => navigateGraph([])}>{wt("Model")}</button>
           {path.map((id, i) => <button key={i} className={button + ' text-amber-300'} onClick={() => navigateGraph(path.slice(0, i + 1))}>{currentGraph(config.assembly!, path.slice(0,i)).nodes.find(n => n.id === id)?.label ?? `Block ${i+1}`}</button>)}</div>
         <ReactFlow nodes={nodes} edges={edges}
           nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={connect}
@@ -518,48 +525,48 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
             mutate(g => { g.nodes.find(b => b.id === n.id)!.position = n.position })
           }} nodeDragThreshold={4}
           fitView fitViewOptions={{ padding: 0.3 }} minZoom={0.15} maxZoom={1.8} deleteKeyCode={hasCollapsedStacks ? null : ['Backspace', 'Delete']}>
-          <Background color="#24334a" gap={24} /><Controls />
+          <Background color="#24334a" gap={24} /><FlowControls />
         </ReactFlow>
-        <div className="pointer-events-none absolute bottom-3 left-14 right-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-lg bg-slate-950/90 px-3 py-2 text-[10px] text-slate-400" aria-label="Connection legend">
-          {Array.from(new Set(visibleEdges.map(edge => connectionChannel(edge.originalEdges[0], graph)))).map(channel => <span key={channel} className="flex items-center gap-1.5"><span style={{ background: CHANNELS[channel].color }} className="h-0.5 w-4" />{CHANNELS[channel].label}</span>)}
-          <label className="pointer-events-auto flex items-center gap-1.5"><input type="checkbox" checked={traceConnections} onChange={event => setTraceConnections(event.target.checked)} />Highlight selected connections</label>
+        <div className="pointer-events-none absolute bottom-3 left-14 right-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-lg bg-slate-950/90 px-3 py-2 text-[10px] text-slate-400" aria-label={wt("Connection legend")}>
+          {Array.from(new Set(visibleEdges.map(edge => connectionChannel(edge.originalEdges[0], graph)))).map(channel => <span key={channel} className="flex items-center gap-1.5"><span style={{ background: CHANNELS[channel].color }} className="h-0.5 w-4" />{wt(CHANNELS[channel].label)}</span>)}
+          <label className="pointer-events-auto flex items-center gap-1.5"><input type="checkbox" checked={traceConnections} onChange={event => setTraceConnections(event.target.checked)} />{wt("Highlight selected connections")}</label>
         </div>
       </main>
-      {inspectorOpen && <aside id="workshop-inspector" aria-label="Model inspector" className="absolute inset-y-0 right-0 z-20 w-[min(92vw,384px)] shrink-0 space-y-5 overflow-auto border-l border-slate-800 bg-slate-950 p-4 lg:relative">
-        <details open={modelSettingsOpen} onToggle={event => setModelSettingsOpen(event.currentTarget.open)}><summary className="cursor-pointer text-xs font-semibold uppercase tracking-wider text-slate-400">Model</summary>
-          {config.assembly_template && <p className="mt-2 text-xs text-slate-400">Starting point: {({ llama3: 'Llama 3', gemma1: 'Gemma 1', qwen25: 'Qwen 2.5', qwen35_dense:'Qwen 3.5 dense', qwen35_moe:'Qwen 3.5 MoE', llama4_scout:'Llama 4 Scout', llama4_maverick:'Llama 4 Maverick', gemma4_e2b:'Gemma 4 E2B', gemma4_e4b:'Gemma 4 E4B', gemma4_31b:'Gemma 4 31B', gemma4_moe:'Gemma 4 26B-A4B', qwen4_preview:'Qwen4 preview / Qwen3.8-Flash-Next' } as Record<string, string>)[config.assembly_template] ?? config.assembly_template} · editable</p>}
-          {config.assembly?.version === 2 && <p className="mt-2 text-[11px] leading-5 text-amber-300">Experimental architecture · reference implementation.</p>}
+      {inspectorOpen && <aside id="workshop-inspector" aria-label={wt("Model inspector")} className="absolute inset-y-0 right-0 z-20 w-[min(92vw,384px)] shrink-0 space-y-5 overflow-auto border-l border-slate-800 bg-slate-950 p-4 lg:relative">
+        <details open={modelSettingsOpen} onToggle={event => setModelSettingsOpen(event.currentTarget.open)}><summary className="cursor-pointer text-xs font-semibold uppercase tracking-wider text-slate-400">{wt("Model")}</summary>
+          {config.assembly_template && <p className="mt-2 text-xs text-slate-400">{wt("Starting point: ")}{({ llama3: 'Llama 3', gemma1: 'Gemma 1', qwen25: 'Qwen 2.5', qwen35_dense:'Qwen 3.5 dense', qwen35_moe:'Qwen 3.5 MoE', llama4_scout:'Llama 4 Scout', llama4_maverick:'Llama 4 Maverick', gemma4_e2b:'Gemma 4 E2B', gemma4_e4b:'Gemma 4 E4B', gemma4_31b:'Gemma 4 31B', gemma4_moe:'Gemma 4 26B-A4B', qwen4_preview:'Qwen4 preview / Qwen3.8-Flash-Next' } as Record<string, string>)[config.assembly_template] ?? config.assembly_template}{wt(" · editable")}</p>}
+          {config.assembly?.version === 2 && <p className="mt-2 text-[11px] leading-5 text-amber-300">{wt("Experimental architecture · reference implementation.")}</p>}
           <AssemblySize key={`${config.d_model}-${config.n_layers}-${config.max_seq_len}-${config.assembly_template}`} config={config} onApply={next => { replace(next); setPath([]); setSelected(null) }} />
-          <label className="mt-3 block text-xs text-slate-400">Model dimension (d_model)<input className={input + ' mt-1'} aria-label="Model dimension" type="number" min={1} value={config.d_model} onChange={e => replace({ ...config, d_model: Number(e.target.value) })} /></label>
-          <label className="mt-3 block text-xs text-slate-400">Context length (tokens)<input className={input + ' mt-1'} type="number" min={2} value={config.max_seq_len} onChange={e => replace({ ...config, max_seq_len: Number(e.target.value) })} /></label>
-          <label className="mt-3 flex items-start gap-2 text-xs text-slate-400"><input type="checkbox" checked={config.tie_word_embeddings} onChange={e => replace({ ...config, tie_word_embeddings: e.target.checked })} />Tie Token Embedding and LM Head weights</label>
-          {report?.valid && <div className="mt-3 rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 text-xs leading-5 text-emerald-200"><strong>{report.parameters?.toLocaleString()} parameters</strong><br />Graph validated · {report.expanded_bricks} expanded operations<br /><span className="font-mono text-[10px] text-emerald-500">graph {report.fingerprint}</span><p className="mt-1 text-[10px] text-slate-400">Current vocab_size: {config.vocab_size.toLocaleString()}. Read the tokenizer in Input IDs to update this count.</p></div>}
+          <label className="mt-3 block text-xs text-slate-400">{wt("Model dimension (d_model)")}<input className={input + ' mt-1'} aria-label={wt("Model dimension")} type="number" min={1} value={config.d_model} onChange={e => replace({ ...config, d_model: Number(e.target.value) })} /></label>
+          <label className="mt-3 block text-xs text-slate-400">{wt("Context length (tokens)")}<input className={input + ' mt-1'} type="number" min={2} value={config.max_seq_len} onChange={e => replace({ ...config, max_seq_len: Number(e.target.value) })} /></label>
+          <label className="mt-3 flex items-start gap-2 text-xs text-slate-400"><input type="checkbox" checked={config.tie_word_embeddings} onChange={e => replace({ ...config, tie_word_embeddings: e.target.checked })} />{wt("Tie Token Embedding and LM Head weights")}</label>
+          {report?.valid && <div className="mt-3 rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 text-xs leading-5 text-emerald-200"><strong>{report.parameters?.toLocaleString()}{wt(" parameters")}</strong><br />{wt("Graph validated · ")}{report.expanded_bricks}{wt(" expanded operations")}<br /><span className="font-mono text-[10px] text-emerald-500">{wt("graph ")}{report.fingerprint}</span><p className="mt-1 text-[10px] text-slate-400">{wt("Current vocab_size: ")}{config.vocab_size.toLocaleString()}{wt(". Read the tokenizer in Input IDs to update this count.")}</p></div>}
         </details>
-        <section aria-live="polite"><h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Understand & experiment</h2>
-          {networkError ? <p className="mt-3 text-xs leading-5 text-amber-300">{networkError}</p> : report?.valid === false ? report.errors?.map((error, i) => <div key={i} className="mt-3 rounded-lg border border-rose-900 bg-rose-950/30 p-3 text-xs leading-5">
-            <p className="text-rose-200">{error.message}</p><p className="mt-2 text-slate-400">{error.hint}</p>{error.node_id && <button className={button + ' mt-2'} onClick={() => { setPath(error.path ?? []); setSelected(error.node_id!); setTimeout(() => flow.fitView({ padding: 0.25 }), 100) }}>Show affected layer</button>}</div>) : <p className="mt-3 text-xs leading-5 text-slate-400">{report ? 'The graph is valid. Test it, then change one thing to observe its effect.' : 'Validating graph…'}</p>}
-          {probe && <p role="status" className="mt-3 rounded-lg border border-slate-700 p-3 text-xs leading-5 text-sky-200">{probe}</p>}
+        <section aria-live="polite"><h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">{wt("Understand & experiment")}</h2>
+          {networkError ? <p className="mt-3 text-xs leading-5 text-amber-300">{wt(networkError)}</p> : report?.valid === false ? report.errors?.map((error, i) => <div key={i} className="mt-3 rounded-lg border border-rose-900 bg-rose-950/30 p-3 text-xs leading-5">
+            <p className="text-rose-200">{wt(error.message)}</p><p className="mt-2 text-slate-400">{error.hint && wt(error.hint)}</p>{error.node_id && <button className={button + ' mt-2'} onClick={() => { setPath(error.path ?? []); setSelected(error.node_id!); setTimeout(() => flow.fitView({ padding: 0.25 }), 100) }}>{wt("Show affected layer")}</button>}</div>) : <p className="mt-3 text-xs leading-5 text-slate-400">{report ? wt('The graph is valid. Test it, then change one thing to observe its effect.') : wt('Validating graph…')}</p>}
+          {probe && <p role="status" className="mt-3 rounded-lg border border-slate-700 p-3 text-xs leading-5 text-sky-200">{wt(probe)}</p>}
         </section>
         {selectedStack ? <LayerStackInspector key={selectedStack.id} members={selectedStack.memberIds.map(id => graph.nodes.find(node => node.id === id)!)} graph={graph} config={config}
           onOpenLayer={openLayer} onSelectLayer={id => { setSelected(id); setInspectorOpen(true) }} onExpand={() => expandStack(selectedStack.id)} />
-          : choose ? <section className="border-t border-slate-800 pt-4"><h2 style={{ color: describeBrick(choose, config).color }} className="font-semibold">{choose.label ?? describeBrick(choose, config).title}</h2><p className="mt-2 text-xs leading-6 text-slate-400">{layerHelp(choose)}</p>
+          : choose ? <section className="border-t border-slate-800 pt-4"><h2 style={{ color: describeBrick(choose, config).color }} className="font-semibold">{choose.label ?? wt(describeBrick(choose, config).title)}</h2><p className="mt-2 text-xs leading-6 text-slate-400">{locale === 'fr' ? BRICK_HELP_FR[choose.kind === 'modern_attention' && choose.params?.family === 'qwen4' ? 'qsa' : choose.kind] || wt(layerHelp(choose)) : layerHelp(choose)}</p>
           <BrickMechanismInspector key={`${path.join('/')}/${choose.id}`} node={choose} graph={graph} config={config} onSelectNode={focusNode} />
-          <details className="mt-3"><summary className="cursor-pointer text-xs text-slate-400">Operation details</summary><p className="mt-2 rounded-lg bg-slate-900 p-2 font-mono text-[10px] leading-5 text-slate-400">{layerEquation(choose)}</p></details>
-          {conceptsForLayer(choose).length > 0 && <nav aria-label="Understand this layer" className="mt-3 flex flex-col gap-2 text-xs">
-            {conceptsForLayer(choose).map(concept => <a key={concept.id} href={concept.url} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline decoration-sky-800 underline-offset-4 hover:text-sky-100">{concept.title} ↗</a>)}
+          <details className="mt-3"><summary className="cursor-pointer text-xs text-slate-400">{wt("Operation details")}</summary><p className="mt-2 rounded-lg bg-slate-900 p-2 font-mono text-[10px] leading-5 text-slate-400">{wt(layerEquation(choose))}</p></details>
+          {conceptsForLayer(choose).length > 0 && <nav aria-label={wt("Understand this layer")} className="mt-3 flex flex-col gap-2 text-xs">
+            {conceptsForLayer(choose).map(concept => <a key={concept.id} href={concept.url} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline decoration-sky-800 underline-offset-4 hover:text-sky-100">{wt(concept.title)} ↗</a>)}
           </nav>}
-          {choose.kind === 'tokens' && <div className="mt-3 space-y-2"><label className="block text-xs text-slate-400">Local tokenizer or Hugging Face ID<input className={input + ' mt-1'} value={config.tokenizer_name} onChange={e => { replace({ ...config, tokenizer_name: e.target.value }); setTokenizerStatus('') }} /></label><button className={button} disabled={readingTokenizer} onClick={readTokenizer}>{readingTokenizer ? 'Reading…' : 'Read tokenizer'}</button><p role="status" className="text-xs leading-5 text-slate-400">{tokenizerStatus || 'This uses an existing tokenizer. Its vocabulary determines the size of the Token Embedding and LM Head.'}</p></div>}
-          {['embedding', 'position', 'rmsnorm', 'layernorm', 'attention', 'swiglu', 'head'].includes(choose.kind) && <label className="mt-3 block text-xs text-slate-400">Dimension (empty = d_model)<input className={input + ' mt-1'} type="number" min={1} value={choose.params?.width === undefined ? '' : Number(choose.params.width)} placeholder={String(config.d_model)} onChange={e => mutate(g => { const node = g.nodes.find(n => n.id === choose.id)!; node.params ??= {}; if (e.target.value === '') delete node.params.width; else node.params.width = Number(e.target.value) })} /></label>}
+          {choose.kind === 'tokens' && <div className="mt-3 space-y-2"><label className="block text-xs text-slate-400">{wt("Local tokenizer or Hugging Face ID")}<input className={input + ' mt-1'} value={config.tokenizer_name} onChange={e => { replace({ ...config, tokenizer_name: e.target.value }); setTokenizerStatus('') }} /></label><button className={button} disabled={readingTokenizer} onClick={readTokenizer}>{readingTokenizer ? wt('Reading…') : wt('Read tokenizer')}</button><p role="status" className="text-xs leading-5 text-slate-400">{tokenizerStatus || wt('This uses an existing tokenizer. Its vocabulary determines the size of the Token Embedding and LM Head.')}</p></div>}
+          {['embedding', 'position', 'rmsnorm', 'layernorm', 'attention', 'swiglu', 'head'].includes(choose.kind) && <label className="mt-3 block text-xs text-slate-400">{wt("Dimension (empty = d_model)")}<input className={input + ' mt-1'} type="number" min={1} value={choose.params?.width === undefined ? '' : Number(choose.params.width)} placeholder={String(config.d_model)} onChange={e => mutate(g => { const node = g.nodes.find(n => n.id === choose.id)!; node.params ??= {}; if (e.target.value === '') delete node.params.width; else node.params.width = Number(e.target.value) })} /></label>}
           {choose.kind === 'embedding' && selectSetting('scale', 'Embedding scaling', 'sqrt_dim', [['sqrt_dim', 'Multiply by √d_model'], ['none', 'No scaling']])}
           {choose.kind === 'rmsnorm' && checkSetting('unit_offset', 'Unit-offset weights (Gemma: 1 + weight)', false)}
           {choose.kind === 'swiglu' && <>
             {selectSetting('activation', 'FFN activation', 'swiglu', [['swiglu', 'SwiGLU'], ['geglu', 'GeGLU'], ['geglu_tanh', 'GeGLU (tanh GELU)'], ['reglu', 'ReGLU'], ['gelu', 'GELU'], ['relu', 'ReLU'], ['relu2', 'ReLU²'], ['silu', 'SiLU'], ['leaky_relu', 'Leaky ReLU']])}
             {checkSetting('bias', 'Linear biases', false)}
-            <p className="mt-2 text-[11px] leading-5 text-slate-500">Gated FFNs have three weight matrices; standard FFNs have two. This changes both computation and parameter count.</p>
+            <p className="mt-2 text-[11px] leading-5 text-slate-500">{wt("Gated FFNs have three weight matrices; standard FFNs have two. This changes both computation and parameter count.")}</p>
           </>}
           {choose.kind === 'position' && <>
             {selectSetting('encoding', 'Absolute position encoding', 'sinusoidal', [['sinusoidal', 'Sinusoidal (fixed)'], ['learned', 'Learned position embeddings']], ['base'])}
-            <p className="mt-2 text-[11px] leading-5 text-slate-500">For an absolute-position baseline, set each attention layer’s positional method to None. Combining position methods is allowed as an explicit experiment.</p>
+            <p className="mt-2 text-[11px] leading-5 text-slate-500">{wt("For an absolute-position baseline, set each attention layer’s positional method to None. Combining position methods is allowed as an explicit experiment.")}</p>
           </>}
           {choose.kind === 'attention' && <>
             {selectSetting('backend', 'Attention execution backend', 'auto', [['auto', 'Auto — PyTorch SDPA dispatch'], ['math', 'Math reference']])}
@@ -569,15 +576,15 @@ function Workshop({ config, onChange }: { config: ModelConfig; onChange: (c: Mod
             {checkSetting('qk_norm', 'Q/K RMSNorm', true)}
             {checkSetting('qkv_bias', 'Q/K/V projection biases', false)}
             {checkSetting('gate', 'Sigmoid output gate', false)}
-            <p className="mt-2 text-[11px] leading-5 text-slate-500">RoPE rotates Q/K inside attention; ALiBi biases scores. Neither adds vectors to Token Embedding. YaRN context extension is not a base-model layer.</p>
+            <p className="mt-2 text-[11px] leading-5 text-slate-500">{wt("RoPE rotates Q/K inside attention; ALiBi biases scores. Neither adds vectors to Token Embedding. YaRN context extension is not a base-model layer.")}</p>
           </>}
-          {MODERN[choose.kind] && <div className="mt-3 space-y-3">{Object.entries(MODERN[choose.kind].params).filter(([key]) => settingVisible(choose,key)).map(([key,spec]) => spec.type === 'select' ? selectSetting(key, key.replace(/_/g,' '), String(spec.default), (spec.options ?? []).map(value => [value,value])) : spec.type === 'boolean' ? checkSetting(key,key.replace(/_/g,' '),Boolean(spec.default)) : <label key={key} className="block text-xs text-slate-400">{key.replace(/_/g,' ')}<input className={input + ' mt-1'} type="number" min={spec.min} max={spec.max} step={spec.step} value={Number(choose.params?.[key] ?? (key === 'width' ? config.d_model : spec.default))} onChange={e => updateSetting(key,Number(e.target.value))} /></label>)}</div>}
-          {['input_kv','input_ple'].includes(choose.kind) && <label className="mt-3 block text-xs text-slate-400">Boundary dimension<input className={input + ' mt-1'} type="number" min={1} value={Number(choose.params?.width ?? config.d_model)} onChange={e => updateSetting('width',Number(e.target.value))} /></label>}
-          {choose.kind === 'head' && config.assembly?.version === 2 && <label className="mt-3 block text-xs text-slate-400">Logit softcap (0 = disabled)<input className={input + ' mt-1'} type="number" min={0} value={Number(choose.params?.softcap ?? 0)} onChange={e => updateSetting('softcap',Number(e.target.value))} /></label>}
-          {numericSettings(choose, config.d_model).map(([key, label, fallback]) => <label key={key} className="mt-3 block text-xs text-slate-400">{label}<input className={input + ' mt-1'} type="number" step={key === 'rope_fraction' ? 0.05 : key === 'eps' ? 'any' : 1} value={Number(choose.params?.[key] ?? fallback)} onChange={e => updateSetting(key, Number(e.target.value))} /></label>)}
-          {choose.kind === 'repeat' && <button className={button + ' mt-3 w-full'} onClick={() => openLayer(choose.id)}>Expand & edit block ↗</button>}
-          {!['tokens', 'head', 'input_hidden', 'output_hidden'].includes(choose.kind) && <div className="mt-3 flex gap-2"><button className={button} onClick={() => { const copied = clone(choose); copied.id = `b_${crypto.randomUUID()}`; copied.position = { x: (choose.position?.x ?? 160) + 260, y: choose.position?.y ?? 100 }; mutate(g => g.nodes.push(copied)); setSelected(copied.id) }}>Duplicate</button><button className={button + ' text-rose-300'} onClick={() => { remove([choose.id]); setSelected(null) }}>Remove</button></div>}
-        </section> : <p className="text-xs leading-6 text-slate-500">Select a layer to learn its role and adjust its parameters. B = batch, T = tokens, D = model dimension.</p>}
+          {MODERN[choose.kind] && <div className="mt-3 space-y-3">{Object.entries(MODERN[choose.kind].params).filter(([key]) => settingVisible(choose,key)).map(([key,spec]) => spec.type === 'select' ? selectSetting(key, key.replace(/_/g,' '), String(spec.default), (spec.options ?? []).map(value => [value,value])) : spec.type === 'boolean' ? checkSetting(key,key.replace(/_/g,' '),Boolean(spec.default)) : <label key={key} className="block text-xs text-slate-400">{wt(key.replace(/_/g,' '))}<input className={input + ' mt-1'} type="number" min={spec.min} max={spec.max} step={spec.step} value={Number(choose.params?.[key] ?? (key === 'width' ? config.d_model : spec.default))} onChange={e => updateSetting(key,Number(e.target.value))} /></label>)}</div>}
+          {['input_kv','input_ple'].includes(choose.kind) && <label className="mt-3 block text-xs text-slate-400">{wt("Boundary dimension")}<input className={input + ' mt-1'} type="number" min={1} value={Number(choose.params?.width ?? config.d_model)} onChange={e => updateSetting('width',Number(e.target.value))} /></label>}
+          {choose.kind === 'head' && config.assembly?.version === 2 && <label className="mt-3 block text-xs text-slate-400">{wt("Logit softcap (0 = disabled)")}<input className={input + ' mt-1'} type="number" min={0} value={Number(choose.params?.softcap ?? 0)} onChange={e => updateSetting('softcap',Number(e.target.value))} /></label>}
+          {numericSettings(choose, config.d_model).map(([key, label, fallback]) => <label key={key} className="mt-3 block text-xs text-slate-400">{wt(label)}<input className={input + ' mt-1'} type="number" step={key === 'rope_fraction' ? 0.05 : key === 'eps' ? 'any' : 1} value={Number(choose.params?.[key] ?? fallback)} onChange={e => updateSetting(key, Number(e.target.value))} /></label>)}
+          {choose.kind === 'repeat' && <button className={button + ' mt-3 w-full'} onClick={() => openLayer(choose.id)}>{wt("Expand & edit block ↗")}</button>}
+          {!['tokens', 'head', 'input_hidden', 'output_hidden'].includes(choose.kind) && <div className="mt-3 flex gap-2"><button className={button} onClick={() => { const copied = clone(choose); copied.id = `b_${crypto.randomUUID()}`; copied.position = { x: (choose.position?.x ?? 160) + 260, y: choose.position?.y ?? 100 }; mutate(g => g.nodes.push(copied)); setSelected(copied.id) }}>{wt("Duplicate")}</button><button className={button + ' text-rose-300'} onClick={() => { remove([choose.id]); setSelected(null) }}>{wt("Remove")}</button></div>}
+        </section> : <p className="text-xs leading-6 text-slate-500">{wt("Select a layer to learn its role and adjust its parameters. B = batch, T = tokens, D = model dimension.")}</p>}
       </aside>}
     </div>
   </div>

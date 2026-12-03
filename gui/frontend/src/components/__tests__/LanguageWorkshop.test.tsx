@@ -17,6 +17,7 @@ vi.mock('../../services/education', () => ({
   educationExportUrl: (id:string) => `/api/education/runs/${id}/export`, educationLogUrl: (id:string) => `/api/education/runs/${id}/log`,
 }))
 vi.mock('../../services/achievements', () => ({ getEducationAchievements: vi.fn(), acknowledgeEducationAchievements: vi.fn() }))
+vi.mock('../FlowControls', () => ({ default: () => null }))
 vi.mock('reactflow', () => ({
   default: ({nodes,onNodeClick,onNodesChange,onEdgesChange}:any) => {canvas.callbacks.push({onNodesChange,onEdgesChange});return <div>{nodes.map((node:any) => <button key={node.id} onClick={event => onNodeClick(event,node)}>{node.data.title} {node.data.summary}</button>)}</div>},
   Handle: () => null, Background: () => null, Controls: () => null, Position:{Left:'left',Right:'right'},

@@ -20,6 +20,7 @@ const saved = { run_id: 'saved-a', project_id: 'p', status: 'completed', is_trai
   model_config: { ...model, model_architecture: 'transformer' }, training_config: { ...training, optimizer: 'adamw', max_steps: 10 } } as unknown as TrainingStatus
 
 beforeEach(() => {
+  localStorage.setItem('llmlab-education-locale', 'en')
   vi.clearAllMocks(); mock.listeners.clear()
   HTMLElement.prototype.scrollIntoView = vi.fn()
   vi.mocked(api.getTrainingStatus).mockResolvedValue({ ...saved, run_id: 'other-active', is_training: true })

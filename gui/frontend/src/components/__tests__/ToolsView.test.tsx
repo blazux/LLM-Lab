@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ToolsView from '../ToolsView'
 import * as api from '../../services/api'
+vi.mock('../../services/education', async original => ({ ...await original<typeof import('../../services/education')>(), listLanguageRuns: vi.fn().mockResolvedValue([]) }))
 vi.mock('../../services/api', async original => ({
   ...await original<typeof api>(), listRuns: vi.fn(), listExportCheckpoints: vi.fn(), listCheckpoints: vi.fn(),
   detectExportFormat: vi.fn(), exportToHub: vi.fn(),
@@ -18,6 +19,7 @@ beforeEach(() => {
 describe('Run-scoped model tools', () => {
   it('exposes labeled controls, filters a recorded run, and pushes privately with backend authentication', async () => {
     render(<ToolsView onBack={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Model source'), { target: { value: 'projects' } })
     await screen.findByRole('option', { name: /run-a · pretraining/ })
     fireEvent.change(screen.getByLabelText('Tools recorded run'), { target: { value: 'run-a' } })
     await waitFor(() => expect(api.listExportCheckpoints).toHaveBeenCalledWith('run-a'))
@@ -31,6 +33,7 @@ describe('Run-scoped model tools', () => {
   })
   it('keeps the recorded-run filter when changing to Playground', async () => {
     render(<ToolsView onBack={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Model source'), { target: { value: 'projects' } })
     await screen.findByRole('option', { name: /run-a · pretraining/ })
     fireEvent.change(screen.getByLabelText('Tools recorded run'), { target: { value: 'run-a' } })
     fireEvent.click(screen.getByRole('button', { name: 'Playground' }))

@@ -1,8 +1,10 @@
+import { useWorkshopText } from "../content/workshop-locale"
 import { useRef, useState } from 'react'
 import { sanitizeModelConfig } from '../services/api'
 import type { ModelConfig } from '../types'
 
 export default function AssemblySize({ config, onApply }: { config: ModelConfig; onApply: (c: ModelConfig) => void }) {
+  const wt = useWorkshopText()
   const current = useRef(config)
   current.current = config
   const [width, setWidth] = useState(config.d_model)
@@ -23,10 +25,10 @@ export default function AssemblySize({ config, onApply }: { config: ModelConfig;
     finally { setBusy(false) }
   }
   return <details className="mt-3 rounded-lg border border-slate-700 p-3">
-    <summary className="cursor-pointer text-xs text-sky-300">Resize the whole model</summary>
-    <p className="mt-2 text-[11px] leading-5 text-slate-400">Adjusts all layer dimensions, FFN sizes and head counts together. Keeps the connections, activation choices and FFN expansion ratios. For modern templates, depth edits rebuild the root graph and keep surviving layer bodies. Custom root-level additions may be replaced. Width-only changes preserve the entire graph.</p>
-    {([['Global model dimension', width, setWidth, 2], ['Global layer count', layers, setLayers, 1], ['Global context length', context, setContext, 2]] as const).map(([label, value, setter, min]) => <label key={label} className="mt-2 block text-xs text-slate-400">{label}<input className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2 text-slate-100" type="number" min={min} step={label === 'Global model dimension' ? 2 : 1} value={value} onChange={e => setter(Number(e.target.value))} disabled={busy} /></label>)}
-    <button onClick={apply} disabled={busy} className="mt-3 rounded-lg border border-sky-700 px-3 py-2 text-xs text-sky-200 disabled:opacity-40">{busy ? 'Resizing…' : 'Apply global size'}</button>
-    {error && <p role="alert" className="mt-2 text-xs text-rose-300">{error}</p>}
+    <summary className="cursor-pointer text-xs text-sky-300">{wt("Resize the whole model")}</summary>
+    <p className="mt-2 text-[11px] leading-5 text-slate-400">{wt("Adjusts all layer dimensions, FFN sizes and head counts together. Keeps the connections, activation choices and FFN expansion ratios. For modern templates, depth edits rebuild the root graph and keep surviving layer bodies. Custom root-level additions may be replaced. Width-only changes preserve the entire graph.")}</p>
+    {([['Global model dimension', width, setWidth, 2], ['Global layer count', layers, setLayers, 1], ['Global context length', context, setContext, 2]] as const).map(([label, value, setter, min]) => <label key={wt(label)} className="mt-2 block text-xs text-slate-400">{wt(label)}<input className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2 text-slate-100" type="number" min={min} step={label === 'Global model dimension' ? 2 : 1} value={value} onChange={e => setter(Number(e.target.value))} disabled={busy} /></label>)}
+    <button onClick={apply} disabled={busy} className="mt-3 rounded-lg border border-sky-700 px-3 py-2 text-xs text-sky-200 disabled:opacity-40">{busy ? wt('Resizing…') : wt('Apply global size')}</button>
+    {error && <p role="alert" className="mt-2 text-xs text-rose-300">{wt(error)}</p>}
   </details>
 }

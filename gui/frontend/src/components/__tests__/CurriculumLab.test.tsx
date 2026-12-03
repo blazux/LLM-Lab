@@ -13,6 +13,7 @@ vi.mock('../../services/education', () => ({
 }))
 vi.mock('../../services/achievements', () => ({ getEducationAchievements: vi.fn(), acknowledgeEducationAchievements: vi.fn() }))
 const flowCallbacks=vi.hoisted(()=>({onNodesChange:undefined as undefined|((changes:any[])=>void)}))
+vi.mock('../FlowControls', () => ({ default: () => null }))
 vi.mock('reactflow', () => ({
   default: ({ nodes, onNodeClick, onNodesChange }: any) => {flowCallbacks.onNodesChange=onNodesChange;return <div>{nodes.map((node:any) => <button key={node.id} onClick={(event) => onNodeClick(event,node)}>{node.data.title} {node.data.summary}</button>)}</div>},
   Handle: () => null, Background: () => null, Controls: () => null, Position: { Left:'left',Right:'right' },

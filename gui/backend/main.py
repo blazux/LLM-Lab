@@ -20,6 +20,7 @@ from api.sampling import router as sampling_router
 from api.context_attention import router as context_attention_router
 from api.projects import router as projects_router
 from api.education import router as education_router
+from api.profile import router as profile_router
 
 @asynccontextmanager
 async def lifespan(app):
@@ -44,7 +45,8 @@ app = FastAPI(
 # CORS middleware to allow frontend requests
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allow all origins (safe for local development)
+    allow_origins=[],
+    allow_origin_regex=r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -62,6 +64,7 @@ app.include_router(sampling_router, prefix="/api/sampling", tags=["sampling"])
 app.include_router(context_attention_router, prefix="/api/context-attention", tags=["context-attention"])
 app.include_router(projects_router, prefix="/api/projects", tags=["projects"])
 app.include_router(education_router, prefix="/api/education", tags=["education"])
+app.include_router(profile_router, prefix="/api/profile", tags=["profile"])
 
 # Built frontend path
 frontend_dist = Path(__file__).parent.parent / "frontend" / "dist"

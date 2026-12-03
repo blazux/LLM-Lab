@@ -6,12 +6,15 @@ import ToolsView from './components/ToolsView'
 import LabNavigation from './components/LabNavigation'
 import ProjectPersistenceNotice from './components/ProjectPersistenceNotice'
 import CurriculumLab from './components/CurriculumLab'
+import ProfileView from './components/ProfileView'
+import { LocaleProvider } from './context/LocaleContext'
 
 type AppView =
   | { view: 'curriculum'; chapterId?: string }
   | { view: 'dashboard' }
   | { view: 'project'; projectId: string }
   | { view: 'tools' }
+  | { view: 'profile' }
 
 const legacyChapters: Record<string, string> = {
   sampling: '05',
@@ -29,6 +32,7 @@ function linkedView(): AppView {
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${next}`)
     return { view: 'curriculum', chapterId }
   }
+  if (params.get('view') === 'profile') return { view: 'profile' }
   if (params.get('view') === 'tools') return { view: 'tools' }
   if (params.get('view') === 'project' && params.get('project')) return { view: 'project', projectId: params.get('project')! }
   if (params.get('view') === 'projects') return { view: 'dashboard' }
@@ -56,16 +60,19 @@ export default function App() {
     if (chapterId) params.set('chapter', chapterId)
     navigate(params, { view: 'curriculum', chapterId })
   }
+  function openProfile() { navigate(new URLSearchParams({ view: 'profile' }), { view: 'profile' }) }
   function openTools() { navigate(new URLSearchParams({ view: 'tools' }), { view: 'tools' }) }
   function openProject(projectId: string) { navigate(new URLSearchParams({ view: 'project', project: projectId }), { view: 'project', projectId }) }
-  const section = appView.view === 'curriculum' ? 'curriculum' : appView.view === 'tools' ? 'tools' : 'projects'
+  const section = appView.view === 'curriculum' ? 'curriculum' : appView.view === 'tools' ? 'tools' : appView.view === 'profile' ? 'profile' : 'projects'
 
   return (
-    <ProjectProvider>
-      <LabNavigation active={section} onCurriculum={() => openCurriculum()} onProjects={openProjects} onTools={openTools} />
-      {appView.view !== 'curriculum' && <ProjectPersistenceNotice />}
+    <LocaleProvider><ProjectProvider>
+      <LabNavigation active={section} onCurriculum={() => openCurriculum()} onProjects={openProjects} onTools={openTools} onProfile={openProfile} />
+      {['project', 'dashboard', 'tools'].includes(appView.view) && <ProjectPersistenceNotice />}
       {appView.view === 'curriculum' ? (
         <CurriculumLab key={appView.chapterId || 'overview'} chapterId={appView.chapterId} onChapter={openCurriculum} />
+      ) : appView.view === 'profile' ? (
+        <ProfileView />
       ) : appView.view === 'dashboard' ? (
         <Dashboard onOpenProject={openProject} />
       ) : appView.view === 'project' ? (
@@ -73,6 +80,6 @@ export default function App() {
       ) : (
         <ToolsView onBack={openProjects} />
       )}
-    </ProjectProvider>
+    </ProjectProvider></LocaleProvider>
   )
 }

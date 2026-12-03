@@ -25,7 +25,7 @@ class SourceDistributionTests(unittest.TestCase):
             private = ['docs/roadmap-1.0.md', 'docs/release-validation.md',
                        'docs/assets/reference-learning.png', 'docs/release-evidence/local.json',
                        'docs/release-evidence/nested/profile.json',
-                       'gui/backend/data/runs/private.json', 'gui/frontend/node_modules/pkg/index.js',
+                       'gui/backend/data/runs/private.json', 'data/private/profile-huggingface.json', 'gui/frontend/node_modules/pkg/index.js',
                        'gui/frontend/dist/index.html', 'src/cache/local.json', '.env']
             for name in public + private:
                 path = root/name
@@ -39,6 +39,16 @@ class SourceDistributionTests(unittest.TestCase):
         included = {path.relative_to(ROOT).as_posix() for path in builder.sources()}
         for name in ['gui/backend/api/learning.py', 'gui/backend/project_store.py',
                      'gui/backend/api/projects.py', 'gui/frontend/src/services/projects.ts',
+                     'gui/backend/api/profile.py', 'gui/backend/profile_store.py',
+                     'gui/frontend/src/context/LocaleContext.tsx',
+                     'gui/frontend/src/components/ProfileView.tsx',
+                     'gui/frontend/src/components/CurriculumModelTools.tsx',
+                     'gui/frontend/src/components/FlowControls.tsx',
+                     'gui/frontend/src/content/glossary-fr.ts',
+                     'gui/frontend/src/content/mechanism-locale.ts',
+                     'gui/frontend/src/content/workshop-help.ts',
+                     'gui/frontend/src/content/project-copy.ts',
+                     'gui/frontend/src/content/workshop-locale.ts', 'docs/interface.md',
                      'gui/frontend/src/components/ProjectPersistenceNotice.tsx',
                      'recipes/small-model-learning.toml',
                      'recipes/residual-connections.toml', 'recipes/learning-data/train.txt',

@@ -138,7 +138,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
             drafts.current.set(id, currentProject(id) || null)
             if (remote.current) server.current.set(id, remote.current); else server.current.delete(id)
             changedAt.current.set(id, ++epoch.current)
-            issues.current.set(id, { conflict: true, retry: !remote.deleted && operation.kind !== 'create', message: `${title}: another browser changed or deleted this project. Your unsaved changes are still shown. ${remote.deleted ? 'The server project was deleted; discard the draft to reload.' : 'Retry save to apply your changes to the current server version, or discard them and reload.'}` })
+            issues.current.set(id, { conflict: true, retry: !remote.deleted && operation.kind !== 'create', message: `${title}: another browser changed or deleted this project. Unsaved changes are still shown. ${remote.deleted ? 'The server project was deleted; discard the draft to reload.' : 'Retry save to apply these changes to the current server version, or discard them and reload.'}` })
           } else issues.current.set(id, { conflict: false, retry: true, message: `${title}: changes could not be saved. ${message(error)}` })
           break
         } finally { inFlight.current.delete(id) }

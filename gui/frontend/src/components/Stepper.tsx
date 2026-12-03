@@ -1,3 +1,4 @@
+import { useProjectLocale } from '../content/project-copy'
 import { Check } from 'lucide-react'
 
 export interface Step {
@@ -14,14 +15,15 @@ interface Props {
 }
 
 export default function Stepper({ steps, current, onChange, orientation = 'vertical' }: Props) {
-  if (orientation === 'horizontal') return <nav aria-label="Project workflow" className="flex items-center gap-2 overflow-x-auto">
+  const { tr } = useProjectLocale()
+  if (orientation === 'horizontal') return <nav aria-label={tr("Project workflow")} className="flex items-center gap-2 overflow-x-auto">
     {steps.map((step, idx) => <button key={step.id} aria-current={idx === current ? 'step' : undefined} onClick={() => onChange(idx)}
       className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm ${idx === current ? 'bg-accent/10 font-medium text-accent' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'}`}>
       <span className="flex h-5 w-5 items-center justify-center">{idx < current ? <Check size={14} /> : step.icon}</span>{step.label}
     </button>)}
   </nav>
   return (
-    <nav aria-label="Project workflow" className="flex flex-col gap-1">
+    <nav aria-label={tr("Project workflow")} className="flex flex-col gap-1">
       {steps.map((step, idx) => {
         const isCompleted = idx < current
         const isActive = idx === current

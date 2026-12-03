@@ -2,7 +2,10 @@
 
 Build a language model, prepare its data and follow its training in the browser.
 Use **Curriculum** for chapter workshops, **Projects** for additional model
-workflows, and **Model Tools** for saved checkpoints.
+workflows, and **Model Tools** for saved checkpoints. **Profile** contains local
+progress, achievements and an optional Hugging Face connection. The interface
+defaults to French; the language selector is available in every section. See the
+[bilingual interface guide](../docs/interface.md).
 
 ## Start locally
 
@@ -28,8 +31,9 @@ start the work explicitly.
 | Menu | What you can do |
 | --- | --- |
 | **Curriculum** | Build models across 44 chapters. Compare generations in 5/7, contexts in 8/9, residual ablations in 11/14 and initial/trained checkpoints in 13. |
-| **Projects** | Create or reopen a model project and work through Model, Dataset, Training and Run. |
-| **Model Tools** | Select a saved checkpoint for Playground, Export & Push, or Merge LoRA. Available operations depend on its format; see the [capability matrix](../docs/capabilities.md). |
+| **Projects** | Reopen saved curriculum projects or prepare an independent LLM project through Model, Dataset, Training and Run. |
+| **Model Tools** | Select a saved checkpoint for Playground, Export & Push, or Merge LoRA. Select Curriculum or LLM projects to use the appropriate checkpoint format. See the [capability matrix](../docs/capabilities.md). |
+| **Profile** | View local progress and achievements; connect or remove an optional Hugging Face account for this installation. |
 
 ## Create a project
 
@@ -38,7 +42,7 @@ start the work explicitly.
 2. In **Model**, choose an architecture template or edit the visual graph.
    Read its tokenizer vocabulary and validate the graph. Templates configure a
    model with random weights; they do not download a pretrained checkpoint.
-3. In **Dataset**, select your text sources and held-out validation data.
+3. In **Dataset**, select the text sources and held-out validation data.
    Review the dataset's license and download requirements.
 4. In **Training**, set the batch size, learning rate and update budget.
    Check the token budget before starting.
@@ -59,7 +63,7 @@ Projects are saved on the Lab server, including their graph and settings.
 Another browser connected to the same installation sees the same saved
 projects. Keep the server's data directory and the referenced tokenizer, data
 and checkpoint files across upgrades. Paths refer to the server or container,
-not to the computer running your browser.
+not to the computer running the browser.
 
 The **Run** view restores recorded history; **Model Tools** can filter
 checkpoints by recorded run. See [recorded runs](../docs/minimal-pretraining.md#recorded-runs-in-the-interface)

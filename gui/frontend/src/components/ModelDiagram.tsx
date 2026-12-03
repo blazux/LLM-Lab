@@ -1,9 +1,12 @@
+import { useLocale } from '../context/LocaleContext'
+import { MODEL_HELP_FR } from '../content/workshop-help'
+import FlowControls from './FlowControls'
+import { useWorkshopText } from "../content/workshop-locale"
 import { useMemo, useState } from 'react'
 import ReactFlow, {
   Background,
   BackgroundVariant,
   BaseEdge,
-  Controls,
   Handle,
   MarkerType,
   Panel,
@@ -15,6 +18,7 @@ import ReactFlow, {
 } from 'reactflow'
 import 'reactflow/dist/style.css'
 import type { ModelConfig, TransformerConfig } from '../types'
+import { GLOSSARY_FR } from '../content/glossary-fr'
 import { GLOSSARY, glossaryKeyForNode } from '../content/glossary'
 import { estimateParams, estimateTrainVramGB, fmtParams } from '../utils/estimate'
 
@@ -42,17 +46,19 @@ function nh(rows: number) { return HEAD + (rows > 0 ? FP + rows * ROW : 0) }
 const iCls = 'w-full bg-[#05080f] border border-[#1e293b] rounded px-1.5 py-0.5 text-slate-200 text-[11px] focus:outline-hidden focus:border-[#22c55e]'
 
 function R({ l, h, children }: { l: string; h?: string; children: React.ReactNode }) {
+  const { locale } = useLocale()
+  const wt = useWorkshopText()
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: ROW }}>
       <span
-        title={h}
+        title={h && (locale === 'fr' ? MODEL_HELP_FR[l] || wt(h) : h)}
         style={{
           color: '#475569', fontSize: 10, width: 82, flexShrink: 0, letterSpacing: '0.02em',
           cursor: h ? 'help' : undefined,
           textDecoration: h ? 'underline dotted #334155' : undefined,
           textUnderlineOffset: 2,
         }}
-      >{l}</span>
+      >{wt(l)}</span>
       <div style={{ flex: 1 }}>{children}</div>
     </div>
   )
@@ -65,12 +71,14 @@ function FI({ v, s, step }: { v: number; s: (n: number) => void; step?: number }
   return <input type="number" value={v} step={step ?? 0.001} onChange={e => s(parseFloat(e.target.value) || 0)} className={iCls} />
 }
 function OI({ v, s, ph }: { v: number | ''; s: (n: number | '') => void; ph?: string }) {
-  return <input type="number" value={v === '' ? '' : v} placeholder={ph ?? 'auto'} onChange={e => { const x = e.target.value; s(x === '' ? '' : parseFloat(x) || 0) }} className={iCls} />
+  const wt = useWorkshopText()
+  return <input type="number" value={v === '' ? '' : v} placeholder={wt(ph ?? 'auto')} onChange={e => { const x = e.target.value; s(x === '' ? '' : parseFloat(x) || 0) }} className={iCls} />
 }
 function SI({ v, s, opts }: { v: string; s: (x: string) => void; opts: [string, string][] }) {
+  const wt = useWorkshopText()
   return (
     <select value={v} onChange={e => s(e.target.value)} className={iCls + ' appearance-none cursor-pointer'}>
-      {opts.map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
+      {opts.map(([val, lbl]) => <option key={val} value={val}>{wt(lbl)}</option>)}
     </select>
   )
 }
@@ -144,6 +152,7 @@ function fields(
   id: string,
   cfg: ModelConfig,
   set: (c: ModelConfig) => void,
+  wt: (value: string) => string,
 ): { rows: number; el: React.ReactNode } | null {
   const t = cfg as TransformerConfig
 
@@ -160,13 +169,13 @@ function fields(
       </R>
       <R l="path">
         <input type="text" value={cfg.tokenizer_name} onChange={e => sB('tokenizer_name', e.target.value)}
-          placeholder="org/model" className={iCls + ' font-mono'} />
+          placeholder={wt("org/model")} className={iCls + ' font-mono'} />
       </R>
     </>) }
 
     case 'embed': return { rows: 2, el: (<>
       <R l="vocab_size" h={HELP.vocab_size}>
-        <span style={{ fontSize: 11, color: '#64748b' }}>{cfg.vocab_size.toLocaleString()} <span style={{ color: '#475569' }}>(from tokenizer)</span></span>
+        <span style={{ fontSize: 11, color: '#64748b' }}>{cfg.vocab_size.toLocaleString()} <span style={{ color: '#475569' }}>{wt("(from tokenizer)")}</span></span>
       </R>
       <R l="d_model" h={HELP.d_model}><II v={cfg.d_model} s={v => sB('d_model', v)} min={1} /></R>
     </>) }
@@ -282,6 +291,7 @@ type TFData = {
 }
 
 function TFNode({ data }: { data: TFData }) {
+  const wt = useWorkshopText()
   return (
     <div
       style={{
@@ -307,8 +317,8 @@ function TFNode({ data }: { data: TFData }) {
       }}>
         <div style={{ width: 7, height: 7, borderRadius: '50%', background: data.color, flexShrink: 0, marginTop: 3, boxShadow: `0 0 8px ${data.color}90` }} />
         <div style={{ flex: 1 }}>
-          <div style={{ color: '#f1f5f9', fontSize: 12, fontWeight: 700, letterSpacing: '0.01em', lineHeight: 1.3 }}>{data.label}</div>
-          {data.sub && <div style={{ color: '#475569', fontSize: 10, marginTop: 3, fontFamily: 'monospace', letterSpacing: '0.02em' }}>{data.sub}</div>}
+          <div style={{ color: '#f1f5f9', fontSize: 12, fontWeight: 700, letterSpacing: '0.01em', lineHeight: 1.3 }}>{wt(data.label)}</div>
+          {data.sub && <div style={{ color: '#475569', fontSize: 10, marginTop: 3, fontFamily: 'monospace', letterSpacing: '0.02em' }}>{wt(data.sub)}</div>}
         </div>
         {data.headerRight && <div style={{ flexShrink: 0, marginTop: 1 }}>{data.headerRight}</div>}
       </div>
@@ -363,6 +373,7 @@ type BlockLabelData = {
 }
 
 function BlockLabelNode({ data }: { data: BlockLabelData }) {
+  const wt = useWorkshopText()
   return (
     <div style={{ width: data.blockW, cursor: 'pointer' }}>
       {/* Header bar */}
@@ -376,11 +387,11 @@ function BlockLabelNode({ data }: { data: BlockLabelData }) {
         transition: 'background 0.15s, border-color 0.15s',
       }}>
         <span style={{ color: '#4ade80', fontSize: 9, letterSpacing: '0.12em', fontWeight: 700, textTransform: 'uppercase' as const }}>
-          {data.title}
+          {wt(data.title)}
         </span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {data.sel && (
-            <span style={{ color: '#475569', fontSize: 9 }}>click to collapse</span>
+            <span style={{ color: '#475569', fontSize: 9 }}>{wt("click to collapse")}</span>
           )}
           <span style={{
             color: '#22c55e', fontSize: 18, fontWeight: 800, lineHeight: 1,
@@ -420,6 +431,7 @@ const nodeTypes = { tfNode: TFNode, addNode: AddNode, blockLabel: BlockLabelNode
 const RES_ARC = 60  // how far right to step
 
 function ResEdge({ sourceX, sourceY, targetX, targetY, style, markerEnd, data }: EdgeProps) {
+  const wt = useWorkshopText()
   const cx = W + RES_ARC + (data?.offset ?? 0)
   const midY = (sourceY + targetY) / 2
   const path = `M ${sourceX} ${sourceY} L ${cx} ${sourceY} L ${cx} ${targetY} L ${targetX} ${targetY}`
@@ -434,8 +446,7 @@ function ResEdge({ sourceX, sourceY, targetX, targetY, style, markerEnd, data }:
         transform={`rotate(-90, ${cx + 4}, ${midY})`}
         style={{ fontSize: 9, fill: 'rgba(34,197,94,0.6)', fontWeight: 600, letterSpacing: '0.08em', userSelect: 'none', pointerEvents: 'none' }}
       >
-        residual
-      </text>
+       {wt(" residual ")}</text>
     </>
   )
 }
@@ -489,11 +500,11 @@ function flipNodes(nodes: Node[], heights: Map<string, number>, totalH: number):
   })
 }
 
-function buildTransformer(cfg: TransformerConfig, set: ((c: ModelConfig) => void) | undefined, selId: string | null): { nodes: Node[]; edges: Edge[] } {
+function buildTransformer(cfg: TransformerConfig, set: ((c: ModelConfig) => void) | undefined, selId: string | null, wt: (value: string) => string): { nodes: Node[]; edges: Edge[] } {
   const nodes: Node[] = []
   const edges: Edge[] = []
   const heights = new Map<string, number>()
-  const f = (id: string) => set ? fields(id, cfg, set) : null
+  const f = (id: string) => set ? fields(id, cfg, set, wt) : null
   let y = 0
 
   function push(node: Node, h: number) { heights.set(node.id, h); nodes.push(node) }
@@ -578,7 +589,7 @@ function buildTransformer(cfg: TransformerConfig, set: ((c: ModelConfig) => void
         color: isMoE ? '#ec4899' : '#64748b',
         cursor: 'pointer', userSelect: 'none' as const, letterSpacing: '0.04em', transition: 'all 0.15s',
       }}
-    >MoE</div>
+    >{wt("MoE")}</div>
   ) : undefined
   push(mkTF('ffn', isMoE ? 'MoE FFN' : 'Feed-Forward Network', ffnSub, y, ffColor,
     selId === 'ffn' ? ffF?.el ?? null : null, moeBadge), ffH)
@@ -674,11 +685,13 @@ interface Props {
 }
 
 export default function ModelDiagram({ config, onChange }: Props) {
+  const { locale } = useLocale()
+  const wt = useWorkshopText()
   const [selId, setSelId] = useState<string | null>(null)
 
   const { nodes, edges } = useMemo(() => {
-    return buildTransformer(config as TransformerConfig, onChange, selId)
-  }, [config, onChange, selId])
+    return buildTransformer(config as TransformerConfig, onChange, selId, wt)
+  }, [config, onChange, selId, wt])
 
   const onNodeClick: NodeMouseHandler = (_, node) => {
     if (!onChange || node.id === 'layer-group' || node.id === 'ghost1' || node.id === 'ghost2') return
@@ -704,7 +717,7 @@ export default function ModelDiagram({ config, onChange }: Props) {
         onPaneClick={() => setSelId(null)}
       >
         <Background variant={BackgroundVariant.Dots} color="#0f2040" gap={22} size={1.5} />
-        <Controls showInteractive={false} style={{ bottom: 16, left: 16 }} />
+        <FlowControls showInteractive={false} style={{ bottom: 16, left: 16 }} />
 
         <Panel position="top-left">
           <div style={{
@@ -712,17 +725,16 @@ export default function ModelDiagram({ config, onChange }: Props) {
             borderRadius: 10, padding: '10px 14px', boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
             backdropFilter: 'blur(8px)', minWidth: 190,
           }}>
-            <div style={{ fontSize: 10, color: '#64748b', marginBottom: 2 }}>estimated size</div>
+            <div style={{ fontSize: 10, color: '#64748b', marginBottom: 2 }}>{wt("estimated size")}</div>
             <div style={{ fontSize: 15, fontWeight: 700, color: '#e2e8f0' }}>
               {fmtParams(estimateParams(config as TransformerConfig))}
-              <span style={{ fontSize: 10, fontWeight: 400, color: '#64748b' }}> params</span>
+              <span style={{ fontSize: 10, fontWeight: 400, color: '#64748b' }}>{wt(" params")}</span>
             </div>
             <div
-              title="Rough estimate: bf16 weights + gradients + AdamW optimizer states + checkpointed activations, batch size 1. Actual usage varies."
+              title={wt("Rough estimate: bf16 weights + gradients + AdamW optimizer states + checkpointed activations, batch size 1. Actual usage varies.")}
               style={{ fontSize: 10, color: '#64748b', cursor: 'help', textDecoration: 'underline dotted #334155', textUnderlineOffset: 2, display: 'inline-block' }}
             >
-              ~{estimateTrainVramGB(config as TransformerConfig, estimateParams(config as TransformerConfig)).toFixed(1)} GB VRAM to train
-            </div>
+              ~{estimateTrainVramGB(config as TransformerConfig, estimateParams(config as TransformerConfig)).toFixed(1)}{wt(" GB VRAM to train ")}</div>
             {onChange && (
               <div style={{ display: 'flex', gap: 4, marginTop: 8 }}>
                 {SIZE_PRESETS.map(p => (
@@ -738,7 +750,7 @@ export default function ModelDiagram({ config, onChange }: Props) {
                     onMouseEnter={e => { e.currentTarget.style.color = '#22c55e'; e.currentTarget.style.borderColor = 'rgba(34,197,94,0.4)' }}
                     onMouseLeave={e => { e.currentTarget.style.color = '#64748b'; e.currentTarget.style.borderColor = '#1e293b' }}
                   >
-                    {p.label}
+                    {wt(p.label)}
                   </button>
                 ))}
               </div>
@@ -749,7 +761,7 @@ export default function ModelDiagram({ config, onChange }: Props) {
         {(() => {
           const key = selId ? glossaryKeyForNode(selId) : null
           const entryKey = key === 'ffn' && (config as TransformerConfig).use_moe ? 'moe' : key
-          const entry = entryKey ? GLOSSARY[entryKey] : null
+          const entry = entryKey ? (locale === 'fr' ? GLOSSARY_FR : GLOSSARY)[entryKey] : null
           if (!entry) return null
           return (
             <Panel position="bottom-center">
@@ -761,17 +773,17 @@ export default function ModelDiagram({ config, onChange }: Props) {
               }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
                   <span style={{ fontSize: 13, fontWeight: 700, color: '#e2e8f0' }}>{entry.title}</span>
-                  <span style={{ fontSize: 9, color: '#475569', letterSpacing: '0.06em' }}>WHAT IT DOES</span>
+                  <span style={{ fontSize: 9, color: '#475569', letterSpacing: '0.06em' }}>{wt("WHAT IT DOES")}</span>
                 </div>
                 <p style={{ color: '#94a3b8', margin: 0 }}>{entry.body}</p>
                 {entry.tradeoffs && (
                   <p style={{ color: '#94a3b8', margin: '8px 0 0' }}>
-                    <span style={{ color: '#eab308', fontWeight: 600 }}>Trade-offs · </span>{entry.tradeoffs}
+                    <span style={{ color: '#eab308', fontWeight: 600 }}>{wt("Trade-offs · ")}</span>{entry.tradeoffs}
                   </p>
                 )}
                 {entry.usedBy && (
                   <p style={{ color: '#64748b', margin: '8px 0 0', fontSize: 11 }}>
-                    <span style={{ color: '#22c55e', fontWeight: 600 }}>In production · </span>{entry.usedBy}
+                    <span style={{ color: '#22c55e', fontWeight: 600 }}>{wt("In production · ")}</span>{entry.usedBy}
                   </p>
                 )}
               </div>
@@ -786,7 +798,7 @@ export default function ModelDiagram({ config, onChange }: Props) {
             boxShadow: '0 4px 16px rgba(0,0,0,0.4)', backdropFilter: 'blur(6px)',
             lineHeight: 1.8,
           }}>
-            {onChange && <div style={{ marginBottom: 6, color: '#64748b', fontSize: 10 }}>click node to configure ↓</div>}
+            {onChange && <div style={{ marginBottom: 6, color: '#64748b', fontSize: 10 }}>{wt("click node to configure ↓")}</div>}
             {[
               ['#22d3ee', 'Tokenizer'],
               ['#3b82f6', 'Embedding'],
@@ -800,7 +812,7 @@ export default function ModelDiagram({ config, onChange }: Props) {
             ].map(([color, label]) => (
               <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                 <div style={{ width: 8, height: 8, borderRadius: '50%', background: color, boxShadow: `0 0 5px ${color}80`, flexShrink: 0 }} />
-                <span>{label}</span>
+                <span>{wt(label)}</span>
               </div>
             ))}
           </div>

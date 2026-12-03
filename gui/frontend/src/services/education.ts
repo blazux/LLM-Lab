@@ -1,4 +1,6 @@
 import axios from 'axios'
+import { readLocale } from '../context/LocaleContext'
+import { localizeError } from '../utils/error-messages'
 
 export type EducationKind = 'input' | 'linear' | 'activation' | 'dropout'
 export interface EducationNode { id: string; kind: EducationKind; params: Record<string, string | number | boolean>; position?: { x: number; y: number } }
@@ -45,9 +47,9 @@ export interface DatasetExamplePage { examples: Record<string, any>[]; offset: n
 export async function educationDatasetExamples(task:Record<string,unknown>,seed:number,page:DatasetExampleQuery):Promise<DatasetExamplePage> { return (await axios.post(`${BASE}/dataset-examples`,{task,seed,...page})).data }
 export function educationError(error: any): string {
   const detail = error?.response?.data?.detail
-  if (typeof detail === 'string') return detail
-  if (Array.isArray(detail)) return detail.map(item => `${item.loc?.join('.')}: ${item.msg}`).join('\n')
-  return detail?.message || error?.message || String(error)
+  if (typeof detail === 'string') return localizeError(detail, readLocale())
+  if (Array.isArray(detail)) return localizeError(detail.map(item => `${item.loc?.join('.')}: ${item.msg}`).join('\n'), readLocale())
+  return localizeError(detail?.message || error?.message || String(error), readLocale())
 }
 
 export type LanguageKind = 'tokens' | 'one_hot' | 'embedding' | 'positions' | 'flatten' | 'last_token' | 'linear' | 'activation' | 'dropout' | 'layer_norm' | 'rms_norm' | 'add' | 'multiply' | 'rope' | 'repeat_kv' | 'split_heads' | 'merge_heads' | 'attention_scores' | 'causal_mask' | 'softmax' | 'attention_mix' | 'router' | 'top_k' | 'expert_bank' | 'expert_mix' | 'causal_conv' | 'delta_rule' | 'latent_expand' | 'ngram_lookup' | 'block_indexer' | 'selected_attention' | 'mtp'

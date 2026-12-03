@@ -15,6 +15,7 @@ vi.mock('../../services/education', () => ({
   previewEducationDataset: vi.fn(), educationError: (error: any) => error?.message || String(error),
 }))
 vi.mock('../../services/achievements', () => ({ getEducationAchievements: vi.fn(), acknowledgeEducationAchievements: vi.fn() }))
+vi.mock('../FlowControls', () => ({ default: () => null }))
 vi.mock('reactflow', () => ({
   default: ({ nodes, onNodeClick }: any) => <div>{nodes.map((node: any) => <button key={node.id} onClick={(event) => onNodeClick(event, node)}>{node.data.title} {node.data.summary}</button>)}</div>,
   Handle: () => null, Background: () => null, Controls: () => null, Position: { Left: 'left', Right: 'right' },

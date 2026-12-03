@@ -32,7 +32,8 @@ standalone export and a personal project. See the
 [chapter guide](docs/chapters.md) for the 44-chapter curriculum.
 
 **Projects** and **Model Tools** provide additional language-model workflows
-and saved checkpoint tools.
+and saved checkpoint tools. **Profile** contains local progress, achievements
+and an optional Hugging Face connection. See the [interface guide](docs/interface.md).
 The [capability guide](docs/capabilities.md) distinguishes the dense pretraining workflow from experimental architecture and post-training options.
 
 ## Start the interface

@@ -1,4 +1,6 @@
 import axios from 'axios'
+import { readLocale } from '../context/LocaleContext'
+import { localizeError } from '../utils/error-messages'
 import type { TrainingConfig, SFTConfig, RLHFConfig, TrainingStatus, GenerateRequest, GenerateResponse } from '../types'
 
 const BASE = '/api'
@@ -55,10 +57,10 @@ export async function listCheckpoints(runId?: string, loadMetadata = true): Prom
 export function errMessage(err: unknown): string {
   if (typeof err === 'object' && err !== null && 'response' in err) {
     const detail = (err as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
-    if (typeof detail === 'string') return detail
-    if (detail !== undefined) return JSON.stringify(detail)
+    if (typeof detail === 'string') return localizeError(detail, readLocale())
+    if (detail !== undefined) return localizeError(JSON.stringify(detail), readLocale())
   }
-  return err instanceof Error ? err.message : 'Unknown error'
+  return localizeError(err instanceof Error ? err.message : 'Unknown error', readLocale())
 }
 
 export async function generateText(req: GenerateRequest): Promise<GenerateResponse> {

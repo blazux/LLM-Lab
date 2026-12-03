@@ -1,3 +1,4 @@
+import { useProjectLocale } from '../../content/project-copy'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Play, Square, Cpu, Database, Settings, Activity, AlertCircle } from 'lucide-react'
@@ -70,6 +71,7 @@ interface Props {
 }
 
 export default function RunStep({ project }: Props) {
+  const { tr, locale, t } = useProjectLocale()
   const { updateProject } = useProjects()
   const [status, setStatus] = useState<TrainingStatus | null>(null)
   const [selectedRunId, setSelectedRunId] = useState(project.lastRunId ?? '')
@@ -232,7 +234,7 @@ export default function RunStep({ project }: Props) {
   async function handleStart() {
     setError(null)
     setIsStarting(true)
-    addLog('Sending start request to backend…')
+    addLog(tr('Sending start request to backend…'))
     try {
       const modelCfg = { ...project.modelConfig } as unknown as Record<string, unknown>
       const trainCfg = project.trainingConfig
@@ -242,44 +244,44 @@ export default function RunStep({ project }: Props) {
           const tokenizerResponse = await fetch('/api/assembly/tokenizer', { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: project.modelConfig.tokenizer_name }) })
           const tokenizer = await tokenizerResponse.json()
-          if (!tokenizerResponse.ok) throw new Error(typeof tokenizer.detail === 'string' ? tokenizer.detail : 'Could not read tokenizer.')
+          if (!tokenizerResponse.ok) throw new Error(typeof tokenizer.detail === 'string' ? tokenizer.detail : tr('Could not read tokenizer.'))
           modelCfg.vocab_size = tokenizer.vocab_size
           updateProject(project.id, { modelConfig: { ...project.modelConfig, vocab_size: tokenizer.vocab_size } })
           const response = await fetch('/api/assembly/inspect', { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ model_cfg: sanitizeModelConfig(modelCfg) }) })
-          if (!response.ok) throw new Error('Could not validate the graph before training.')
+          if (!response.ok) throw new Error(tr('Could not validate the graph before training.'))
           const inspection = await response.json()
-          if (!inspection.valid) throw new Error(inspection.errors?.[0]?.message ?? 'Fix the graph before training.')
+          if (!inspection.valid) throw new Error(inspection.errors?.[0]?.message ?? tr('Fix the graph before training.'))
         }
         const payload = buildPretrainPayload(modelCfg, trainCfg)
         const started = await startPretraining({ ...payload, project_id: project.id })
         selectRun(started.run_id)
-        addLog('Pretraining started', 'success')
+        addLog(tr('Pretraining started'), 'success')
       } else if (project.type === 'sft') {
         const payload = buildSFTPayload(modelCfg, trainCfg as SFTConfig)
         const started = await startSFT({ ...payload, project_id: project.id })
         selectRun(started.run_id)
-        addLog('SFT training started', 'success')
+        addLog(tr('SFT training started'), 'success')
       } else if (project.type === 'rlhf') {
         const cfg = trainCfg as RLHFConfig
         if (!cfg.policy_checkpoint) {
-          setError('Set policy_checkpoint in the Training step — RLHF starts from an SFT (or pretrained) checkpoint.')
-          addLog('RLHF start blocked: no policy checkpoint', 'error')
+          setError(tr('Set policy_checkpoint in the Training step — RLHF starts from an SFT (or pretrained) checkpoint.'))
+          addLog(tr('RLHF start blocked: no policy checkpoint'), 'error')
           return
         }
         if (cfg.batch_size % (cfg.mini_batch_size || 1) !== 0) {
-          setError(`batch_size (${cfg.batch_size}) must be divisible by mini_batch_size (${cfg.mini_batch_size}).`)
-          addLog('RLHF start blocked: batch_size not divisible by mini_batch_size', 'error')
+          setError(t(`La taille du batch (${cfg.batch_size}) doit être divisible par celle du sous-batch (${cfg.mini_batch_size}).`, `batch_size (${cfg.batch_size}) must be divisible by mini_batch_size (${cfg.mini_batch_size}).`))
+          addLog(tr('RLHF start blocked: batch_size not divisible by mini_batch_size'), 'error')
           return
         }
         const started = await startRLHF({ ...buildRLHFPayload(cfg), project_id: project.id })
         selectRun(started.run_id)
-        addLog(`${cfg.algorithm.toUpperCase()} training started`, 'success')
+        addLog(t(`Entraînement ${cfg.algorithm.toUpperCase()} démarré`, `${cfg.algorithm.toUpperCase()} training started`), 'success')
       }
     } catch (err: unknown) {
       const msg = errMessage(err)
       setError(msg)
-      addLog(`Failed to start: ${msg}`, 'error')
+      addLog(`${tr('Failed to start:')} ${msg}`, 'error')
     } finally {
       setIsStarting(false)
     }
@@ -287,13 +289,13 @@ export default function RunStep({ project }: Props) {
 
   async function handleStop() {
     setIsStopping(true)
-    addLog('Stopping training…')
+    addLog(tr('Stopping training…'))
     try {
       await stopTraining(selectedRunId)
-      addLog('Stop requested; finishing the current update and saving a checkpoint.', 'info')
+      addLog(tr('Stop requested; finishing the current update and saving a checkpoint.'), 'info')
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unknown error'
-      addLog(`Failed to stop: ${msg}`, 'error')
+      const msg = err instanceof Error ? err.message : tr('Unknown error')
+      addLog(`${tr('Failed to stop:')} ${msg}`, 'error')
     } finally {
       setIsStopping(false)
     }
@@ -309,7 +311,7 @@ export default function RunStep({ project }: Props) {
 
   async function handleImport() {
     if (isImporting || !importFolder.trim()) return
-    if (project.type !== 'pretrain') { setError('Import a pretraining run into a pretraining project.'); return }
+    if (project.type !== 'pretrain') { setError(tr('Import a pretraining run into a pretraining project.')); return }
     setIsImporting(true)
     setError(null)
     try {
@@ -353,59 +355,58 @@ export default function RunStep({ project }: Props) {
       {/* Left column: summary + controls */}
       <div className="flex flex-col gap-4 overflow-y-auto">
         <section className="space-y-3 rounded-xl border border-slate-700 bg-slate-900 p-4">
-          <label className="block text-xs text-slate-400">Recorded run
-            <select aria-label="Recorded run" value={selectedRunId} disabled={isImporting} onChange={e => selectRun(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-sm text-slate-200">
-              <option value="">New run / project settings</option>
-              {selectedRunId && !visibleRuns.some(r => r.run_id === selectedRunId) && <option value={selectedRunId}>Selected run · {selectedRunId}</option>}
-              {visibleRuns.map(r => <option key={r.run_id} value={r.run_id ?? ''}>{r.created_at ? new Date(r.created_at).toLocaleString() : r.run_id} · {r.training_type} · {r.status} · step {r.current_step}</option>)}
+          <label className="block text-xs text-slate-400">{tr("Recorded run ")}<select aria-label={tr("Recorded run")} value={selectedRunId} disabled={isImporting} onChange={e => selectRun(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-sm text-slate-200">
+              <option value="">{tr("New run / project settings")}</option>
+              {selectedRunId && !visibleRuns.some(r => r.run_id === selectedRunId) && <option value={selectedRunId}>{tr("Selected run · ")}{selectedRunId}</option>}
+              {visibleRuns.map(r => <option key={r.run_id} value={r.run_id ?? ''}>{r.created_at ? new Date(r.created_at).toLocaleString(locale) : r.run_id} · {tr(r.training_type || '—')} · {tr(r.status)}{tr(" · step ")}{r.current_step}</option>)}
             </select>
           </label>
           {(pollError || selectedRunError) && <div role="alert" className="space-y-2 rounded-lg border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-300">
-            {pollError && <p>{pollError}</p>}{selectedRunError && <p>{selectedRunError}</p>}
-            <button type="button" onClick={() => setPollRevision(value => value + 1)} className="underline">Retry status</button>
+            {pollError && <p>{tr(pollError)}</p>}{selectedRunError && <p>{tr(selectedRunError)}</p>}
+            <button type="button" onClick={() => setPollRevision(value => value + 1)} className="underline">{tr("Retry status")}</button>
           </div>}
           {canRecoverPrevious && lastCompletedRun && <div className="space-y-2 rounded-lg border border-slate-700 bg-slate-800/50 p-2.5 text-xs text-slate-300">
-            <p>A previous run completed at step {lastCompletedRun.current_step.toLocaleString()}. Its saved history is still available.</p>
-            <button type="button" onClick={() => selectRun(lastCompletedRun.run_id!)} className="text-accent hover:underline">View last completed run</button>
+            <p>{tr("A previous run completed at step ")}{lastCompletedRun.current_step.toLocaleString(locale)}{tr(". Its saved history is still available.")}</p>
+            <button type="button" onClick={() => selectRun(lastCompletedRun.run_id!)} className="text-accent hover:underline">{tr("View last completed run")}</button>
           </div>}
-          <label className="flex gap-2 text-xs text-slate-400"><input type="checkbox" checked={showAllRuns} onChange={e => setShowAllRuns(e.target.checked)} />Show runs from all projects</label>
-          {status?.output_dir && <p className="break-all text-xs text-slate-400">Saved output: {status.output_dir}</p>}
-          {status?.run_id && <p className="break-all text-xs text-slate-500">Run ID: {status.run_id} · {status.status}</p>}
-          <details><summary className="cursor-pointer text-xs text-accent">Import an existing pretraining run</summary>
-            <input aria-label="Existing run folder" className="mt-2 w-full rounded bg-slate-800 p-2 text-sm text-slate-200" placeholder="/path/to/run" value={importFolder} disabled={isImporting || project.type !== 'pretrain'} onChange={e => setImportFolder(e.target.value)} />
-            <button className="mt-2 text-xs text-accent disabled:opacity-40" disabled={!importFolder.trim() || isImporting || project.type !== 'pretrain'} onClick={handleImport}>{isImporting ? 'Importing…' : 'Import checkpoint folder'}</button>
-            <p className="mt-1 text-xs text-slate-500">{project.type !== 'pretrain' ? 'Import a pretraining run into a pretraining project.' : 'Replaces this project’s model and training settings with the saved pretraining configuration and opens its recorded evaluation. Earlier curves require saved metric events.'}</p>
+          <label className="flex gap-2 text-xs text-slate-400"><input type="checkbox" checked={showAllRuns} onChange={e => setShowAllRuns(e.target.checked)} />{tr("Show runs from all projects")}</label>
+          {status?.output_dir && <p className="break-all text-xs text-slate-400">{tr("Saved output: ")}{status.output_dir}</p>}
+          {status?.run_id && <p className="break-all text-xs text-slate-500">{tr("Run ID: ")}{status.run_id} · {tr(status.status)}</p>}
+          <details><summary className="cursor-pointer text-xs text-accent">{tr("Import an existing pretraining run")}</summary>
+            <input aria-label={tr("Existing run folder")} className="mt-2 w-full rounded bg-slate-800 p-2 text-sm text-slate-200" placeholder={tr("/path/to/run")} value={importFolder} disabled={isImporting || project.type !== 'pretrain'} onChange={e => setImportFolder(e.target.value)} />
+            <button className="mt-2 text-xs text-accent disabled:opacity-40" disabled={!importFolder.trim() || isImporting || project.type !== 'pretrain'} onClick={handleImport}>{isImporting ? tr('Importing…') : tr('Import checkpoint folder')}</button>
+            <p className="mt-1 text-xs text-slate-500">{project.type !== 'pretrain' ? tr('Import a pretraining run into a pretraining project.') : tr('Replaces this project’s model and training settings with the saved pretraining configuration and opens its recorded evaluation. Earlier curves require saved metric events.')}</p>
           </details>
           {status?.run_id && !status.is_training && status.training_type === 'pretraining' && <div className="space-y-2 border-t border-slate-700 pt-2">
-            {checkingCheckpoints ? <p role="status" className="text-xs text-slate-400">Checking saved checkpoint files…</p>
-              : checkpointError ? <div role="alert" className="text-xs text-red-300"><p>{checkpointError}</p><button type="button" className="mt-1 underline" onClick={() => setPollRevision(value => value + 1)}>Retry checkpoint check</button></div>
-                : checkpointRunId === status.run_id && !checkpointFiles.length ? <p className="text-xs text-slate-400">No saved checkpoint is available for this run.</p> : null}
+            {checkingCheckpoints ? <p role="status" className="text-xs text-slate-400">{tr("Checking saved checkpoint files…")}</p>
+              : checkpointError ? <div role="alert" className="text-xs text-red-300"><p>{tr(checkpointError)}</p><button type="button" className="mt-1 underline" onClick={() => setPollRevision(value => value + 1)}>{tr("Retry checkpoint check")}</button></div>
+                : checkpointRunId === status.run_id && !checkpointFiles.length ? <p className="text-xs text-slate-400">{tr("No saved checkpoint is available for this run.")}</p> : null}
             {checkpointRunId === status.run_id && checkpointFiles.length > 0 && <>
-              <p className="break-all text-xs text-slate-300">Latest checkpoint file: {checkpointFiles[0].path}</p>
-              <p className="text-xs text-slate-500">The file is available. Its contents are checked before resuming.</p>
-              <label className="block text-xs text-slate-400">Additional optimizer steps (0 continues the saved budget)<input aria-label="Additional optimizer steps" type="number" min={0} step={1} value={additionalSteps} onChange={e => setAdditionalSteps(Number(e.target.value))} className="mt-1 w-full rounded bg-slate-800 p-2 text-sm text-slate-200" /></label>
-              <button onClick={handleResume} disabled={isStarting || isImporting || !trainingStatusAvailable || !!activeStatus?.is_training} className="text-xs text-accent disabled:opacity-40">Resume saved checkpoint into a new run folder</button>
+              <p className="break-all text-xs text-slate-300">{tr("Latest checkpoint file: ")}{checkpointFiles[0].path}</p>
+              <p className="text-xs text-slate-500">{tr("The file is available. Its contents are checked before resuming.")}</p>
+              <label className="block text-xs text-slate-400">{tr("Additional optimizer steps (0 continues the saved budget)")}<input aria-label={tr("Additional optimizer steps")} type="number" min={0} step={1} value={additionalSteps} onChange={e => setAdditionalSteps(Number(e.target.value))} className="mt-1 w-full rounded bg-slate-800 p-2 text-sm text-slate-200" /></label>
+              <button onClick={handleResume} disabled={isStarting || isImporting || !trainingStatusAvailable || !!activeStatus?.is_training} className="text-xs text-accent disabled:opacity-40">{tr("Resume saved checkpoint into a new run folder")}</button>
             </>}
           </div>}
-          {activeStatus?.is_training && activeStatus.run_id !== selectedRunId && <p className="text-xs text-amber-200">Another run is active. Select it to monitor or stop it.</p>}
+          {activeStatus?.is_training && activeStatus.run_id !== selectedRunId && <p className="text-xs text-amber-200">{tr("Another run is active. Select it to monitor or stop it.")}</p>}
         </section>
         {/* Project summary */}
         {(!selectedRunId || status) && <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4">
-          <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">{status?.run_id ? 'Saved run configuration' : 'Project settings for a new run'}</h4>
+          <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">{status?.run_id ? tr('Saved run configuration') : tr('Project settings for a new run')}</h4>
           <div className="divide-y divide-slate-800">
-            <SummaryRow icon={<Cpu size={14} />} label="Architecture" value={status?.run_id && !status.model_config ? 'From policy checkpoint' : displayedModel.assembly ? 'Visual assembly' : displayedModel.architecture} />
-            <SummaryRow icon={<Cpu size={14} />} label="Parameters" value={status?.run_id && !status.model_config ? 'Not recorded' : `~${formatNumber(estimateParams(displayedModel))}`} />
-            <SummaryRow icon={<Settings size={14} />} label="Optimizer" value={displayedTraining.optimizer.toUpperCase()} />
+            <SummaryRow icon={<Cpu size={14} />} label={tr("Architecture")} value={status?.run_id && !status.model_config ? tr('From policy checkpoint') : displayedModel.assembly ? tr('Visual assembly') : displayedModel.architecture} />
+            <SummaryRow icon={<Cpu size={14} />} label={tr("Parameters")} value={status?.run_id && !status.model_config ? tr('Not recorded') : `~${formatNumber(estimateParams(displayedModel))}`} />
+            <SummaryRow icon={<Settings size={14} />} label={tr("Optimizer")} value={displayedTraining.optimizer.toUpperCase()} />
             {selectedType === 'rlhf' ? (
-              <SummaryRow icon={<Settings size={14} />} label="Algorithm" value={((displayedTraining as RLHFConfig).algorithm ?? 'grpo').toUpperCase()} />
+              <SummaryRow icon={<Settings size={14} />} label={tr("Algorithm")} value={((displayedTraining as RLHFConfig).algorithm ?? 'grpo').toUpperCase()} />
             ) : (
-              <SummaryRow icon={<Settings size={14} />} label="Scheduler" value={displayedTraining.scheduler} />
+              <SummaryRow icon={<Settings size={14} />} label={tr("Scheduler")} value={displayedTraining.scheduler} />
             )}
-            <SummaryRow icon={<Database size={14} />} label="Datasets" value={displayedTraining.datasets.length} />
-            <SummaryRow icon={<Activity size={14} />} label="Max steps" value={displayedTraining.max_steps.toLocaleString()} />
-            <SummaryRow icon={<Activity size={14} />} label="Effective batch" value={effectiveBatch} />
+            <SummaryRow icon={<Database size={14} />} label={tr("Datasets")} value={displayedTraining.datasets.length} />
+            <SummaryRow icon={<Activity size={14} />} label={tr("Max steps")} value={displayedTraining.max_steps.toLocaleString(locale)} />
+            <SummaryRow icon={<Activity size={14} />} label={tr("Effective batch")} value={effectiveBatch} />
             {selectedType !== 'rlhf' && (
-              <SummaryRow icon={<Activity size={14} />} label="Loss fn" value={displayedTraining.loss_fn} />
+              <SummaryRow icon={<Activity size={14} />} label={tr("Loss fn")} value={displayedTraining.loss_fn} />
             )}
           </div>
         </div>}
@@ -416,15 +417,15 @@ export default function RunStep({ project }: Props) {
             <div className="flex items-center gap-2 mb-3">
               <div className={`w-2 h-2 rounded-full ${isTraining ? 'bg-accent animate-pulse' : 'bg-slate-600'}`} />
               <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                {status.status}
+                {tr(status.status)}
               </span>
             </div>
 
             {/* Progress bar */}
             <div className="mb-3">
               <div className="flex justify-between text-xs text-slate-500 mb-1">
-                <span>Step {currentStep.toLocaleString()}</span>
-                <span>{totalSteps.toLocaleString()} total</span>
+                <span>{tr("Step ")}{currentStep.toLocaleString(locale)}</span>
+                <span>{totalSteps.toLocaleString(locale)}{tr(" total")}</span>
               </div>
               <div className="w-full bg-slate-700 rounded-full h-1.5">
                 <motion.div
@@ -440,19 +441,19 @@ export default function RunStep({ project }: Props) {
             <div className="grid grid-cols-3 gap-2">
               {status.current_loss != null && (
                 <div className="bg-slate-900 rounded-lg p-2 text-center">
-                  <div className="text-xs text-slate-500">Objective loss</div>
+                  <div className="text-xs text-slate-500">{tr("Objective loss")}</div>
                   <div className="text-sm font-semibold text-slate-200">{status.current_loss.toFixed(4)}</div>
                 </div>
               )}
               {status.current_ppl != null && (
                 <div className="bg-slate-900 rounded-lg p-2 text-center">
-                  <div className="text-xs text-slate-500">Reported perplexity</div>
+                  <div className="text-xs text-slate-500">{tr("Reported perplexity")}</div>
                   <div className="text-sm font-semibold text-slate-200">{status.current_ppl.toFixed(1)}</div>
                 </div>
               )}
               {status.current_lr != null && (
                 <div className="bg-slate-900 rounded-lg p-2 text-center">
-                  <div className="text-xs text-slate-500">LR</div>
+                  <div className="text-xs text-slate-500">{tr("LR")}</div>
                   <div className="text-sm font-semibold text-slate-200">{status.current_lr.toExponential(2)}</div>
                 </div>
               )}
@@ -462,7 +463,7 @@ export default function RunStep({ project }: Props) {
             {status.error && (
               <div className="mt-3 flex items-start gap-2 bg-red-500/10 border border-red-500/30 rounded-lg p-2.5">
                 <AlertCircle size={13} className="text-red-400 flex-none mt-0.5" />
-                <p className="text-xs text-red-400 break-all">{status.error}</p>
+                <p className="text-xs text-red-400 break-all">{tr(status.error)}</p>
               </div>
             )}
           </div>
@@ -478,7 +479,7 @@ export default function RunStep({ project }: Props) {
               className="flex items-start gap-2 bg-red-500/10 border border-red-500/30 rounded-xl p-3"
             >
               <AlertCircle size={14} className="text-red-400 flex-none mt-0.5" />
-              <p className="text-xs text-red-400">{error}</p>
+              <p className="text-xs text-red-400">{tr(error)}</p>
             </motion.div>
           )}
         </AnimatePresence>
@@ -492,7 +493,7 @@ export default function RunStep({ project }: Props) {
               className="flex-1 flex items-center justify-center gap-2 py-3 bg-accent hover:bg-accent-dim text-slate-950 font-semibold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Play size={16} />
-              {isStarting ? 'Starting…' : 'Start new training from project settings'}
+              {isStarting ? tr('Starting…') : tr('Start new training from project settings')}
             </button>
           ) : (
             <button
@@ -501,7 +502,7 @@ export default function RunStep({ project }: Props) {
               className="flex-1 flex items-center justify-center gap-2 py-3 bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/30 font-semibold rounded-xl transition-colors disabled:opacity-50"
             >
               <Square size={16} />
-              {isStopping ? 'Stopping…' : 'Stop Training'}
+              {isStopping ? tr('Stopping…') : tr('Stop Training')}
             </button>
           )}
         </div>
@@ -513,24 +514,22 @@ export default function RunStep({ project }: Props) {
       <div className="flex flex-col gap-4 min-h-0 overflow-y-auto">
         {/* Charts */}
         <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4">
-          <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4">Metrics</h4>
+          <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4">{tr("Metrics")}</h4>
           <MetricsPanel metrics={metrics} metricDefinition={status?.metric_definition} />
         </div>
 
         {/* Logs */}
         <div className="flex-1 bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col min-h-0">
           <div className="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
-            <span className="text-xs text-slate-500 font-medium uppercase tracking-wider">Event Log</span>
+            <span className="text-xs text-slate-500 font-medium uppercase tracking-wider">{tr("Event Log")}</span>
             <button
               onClick={() => setLogs([])}
               className="text-xs text-slate-600 hover:text-slate-400 transition-colors"
-            >
-              Clear
-            </button>
+            >{tr(" Clear ")}</button>
           </div>
           <div className="flex-1 overflow-y-auto p-3 font-mono text-xs space-y-1">
             {logs.length === 0 && (
-              <div className="text-slate-700 italic">No events yet</div>
+              <div className="text-slate-700 italic">{tr("No events yet")}</div>
             )}
             {logs.map((line) => (
               <div key={line.id} className={`flex gap-2 ${
@@ -540,7 +539,7 @@ export default function RunStep({ project }: Props) {
                 'text-slate-500'
               }`}>
                 <span className="text-slate-700 flex-none">{line.ts}</span>
-                <span>{line.msg}</span>
+                <span>{tr(line.msg)}</span>
               </div>
             ))}
             <div ref={logsEndRef} />
