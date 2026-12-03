@@ -140,7 +140,7 @@ class EducationPretrainingTests(unittest.TestCase):
         result, events, _ = self.train(value)
         self.assertEqual(result['step'], 3)
         self.assertEqual(result['microbatches'], 6)
-        periodic = [row for row in events if row['type'] == 'checkpoint' and row['artifact'].startswith('checkpoints/')]
+        periodic = [row for row in events if row['type'] == 'checkpoint' and row['artifact'].startswith('checkpoints/') and row.get('role') != 'initial']
         self.assertEqual([row['step'] for row in periodic], [2])
         self.assertTrue((self.folder/'run'/periodic[0]['artifact']).exists())
         value['training'].update(max_tokens=7)

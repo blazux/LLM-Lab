@@ -33,7 +33,7 @@ class EducationProcesses:
             self.store.append(id, dict(type='status', **terminal))
             self.active.pop(id, None)
 
-    def language_checkpoint(self, id):
+    def language_checkpoint(self, id, selection='final'):
         try:
             record = self.store.run(id)
         except KeyError as error:
@@ -42,7 +42,19 @@ class EducationProcesses:
             raise ValueError('Select a saved language model.')
         if record['status'] in {'starting', 'running', 'stopping', 'queued'}:
             raise ValueError('Stop the source attempt before using its saved model.')
-        checkpoint = self.store.output(id) / 'checkpoint.pt'
+        if selection not in {'initial', 'final'}:
+            raise ValueError('Select the saved initial or final checkpoint.')
+        relative = 'checkpoint.pt'
+        if selection == 'initial':
+            if not any(event.get('type') == 'checkpoint' and event.get('role') == 'initial'
+                       and event.get('artifact') == 'checkpoints/initial.pt' and event.get('step') == 0
+                       for event in record.get('events', [])):
+                raise ValueError('This attempt has no recorded initial checkpoint. Train a new model to preserve its initial weights.')
+            relative = 'checkpoints/initial.pt'
+        directory = self.store.output(id).resolve()
+        checkpoint = (directory / relative).resolve()
+        if not checkpoint.is_relative_to(directory):
+            raise ValueError('The selected checkpoint must belong to this attempt.')
         if not checkpoint.is_file():
             raise ValueError('This attempt has no saved language model.')
         return str(checkpoint.resolve())
@@ -198,11 +210,16 @@ class EducationProcesses:
 
     def _inference(self, id, inputs, mode):
         output = self.store.output(id)
+        checkpoint = output / 'checkpoint.pt'
+        if mode in {'generate', 'inspect', 'profile'}:
+            inputs = dict(inputs)
+            inputs['checkpoint'] = inputs.get('checkpoint', 'final')
+            checkpoint = Path(self.language_checkpoint(id, inputs['checkpoint']))
         request_path = output / ('prediction-' + uuid.uuid4().hex + '.json')
         request_path.write_text(json.dumps(inputs, allow_nan=False))
         try:
             process = subprocess.run([sys.executable, '-m', 'education.worker', mode,
-                                      str(output / 'checkpoint.pt'), str(request_path)],
+                                      str(checkpoint), str(request_path)],
                                      cwd=ROOT, env=worker_environment(), capture_output=True, text=True, timeout=120)
             if process.returncode:
                 raise ValueError(process.stderr.strip() or process.stdout.strip() or f'Prediction process exited with status {process.returncode}.')

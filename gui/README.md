@@ -1,9 +1,8 @@
 # LLM-Lab graphical interface
 
 Build a language model, prepare its data and follow its training in the browser.
-Use **Projects** for your models, **Model Tools** for saved checkpoints, and
-**Learn** for guided experiments linked to
-[Understanding AI](https://www.thelastserver.com/understanding-ai/).
+Use **Curriculum** for chapter workshops, **Projects** for additional model
+workflows, and **Model Tools** for saved checkpoints.
 
 ## Start locally
 
@@ -24,13 +23,13 @@ installation explicitly. Port and environment overrides are documented in the
 Opening the interface or a learning path does not start training. Run controls
 start the work explicitly.
 
-## Find your way around
+## Interface sections
 
 | Menu | What you can do |
 | --- | --- |
+| **Curriculum** | Build models across 44 chapters. Compare generations in 5/7, contexts in 8/9, residual ablations in 11/14 and initial/trained checkpoints in 13. |
 | **Projects** | Create or reopen a model project and work through Model, Dataset, Training and Run. |
 | **Model Tools** | Select a saved checkpoint for Playground, Export & Push, or Merge LoRA. Available operations depend on its format; see the [capability matrix](../docs/capabilities.md). |
-| **Learn** | Explore prediction and generation, small-model learning, context and attention, and residual connections. Sampling and attention experiments require a recorded checkpoint. |
 
 ## Create a project
 
@@ -54,7 +53,7 @@ The [first-run guide](../docs/first-run.md) walks through these steps. The
 [visual workshop guide](../docs/visual-workshop.md) explains graph connections,
 repeated blocks and layer settings.
 
-## Keep your projects and results
+## Projects and results
 
 Projects are saved on the Lab server, including their graph and settings.
 Another browser connected to the same installation sees the same saved

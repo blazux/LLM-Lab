@@ -72,7 +72,7 @@ export default function Dashboard({ onOpenProject }: Props) {
       <main className="max-w-6xl mx-auto px-6 py-10">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div><h1 className="text-2xl font-semibold text-slate-100">Projects</h1><p className="mt-2 text-sm text-slate-500">Configure a model, prepare its data and follow training runs.</p></div>
-          <a href="#view=learn" className="text-sm text-accent hover:underline">First time? Start learning<ArrowRight size={14} className="ml-1.5 inline-block" /></a>
+          <a href="#view=curriculum" className="text-sm text-accent hover:underline">Open curriculum<ArrowRight size={14} className="ml-1.5 inline-block" /></a>
         </div>
         {!loaded ? <p role="status" className="py-16 text-center text-sm text-slate-400">{loading ? 'Loading projects…' : 'Project data is unavailable. Retry loading to see projects.'}</p> : projects.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center">

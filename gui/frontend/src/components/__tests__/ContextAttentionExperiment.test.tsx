@@ -1,6 +1,5 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import App from '../../App'
 import ContextAttentionExperiment from '../ContextAttentionExperiment'
 import * as api from '../../services/contextAttention'
 import * as sampling from '../../services/sampling'
@@ -32,14 +31,10 @@ async function openRecorded() {
 }
 function recipe(overrides = {}) { return JSON.stringify({ format: 'llm-lab-learning', version: 1, experiment_id: 'context-attention', prompt_a: 'Ada finds', prompt_b: 'Ben carries a', layer: 1, head: 1, ...overrides }) }
 
-describe('Context and attention experiment', () => {
-  it('places discovery in prediction → learning → context order and opens without inference', async () => {
-    render(<App />)
-    fireEvent.click(screen.getByRole('button', { name: 'Learn' }))
-    const discovery = screen.getByRole('heading', { name: 'Understand a language model' }).closest('section')!
-    expect(within(discovery).getAllByRole('button').map(button => button.textContent)).toEqual(['Explore sampling', 'Open guided experiment', 'Explore context and attention'])
-    expect(within(discovery).queryByRole('button', { name: 'Explore residual connections' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Explore context and attention' }))
+describe('Archived context and attention component', () => {
+  it('opens without inference and prefers the available GPU', async () => {
+    window.history.replaceState(null, '', '/#experiment=context-attention')
+    render(<ContextAttentionExperiment onBack={vi.fn()} />)
     await waitFor(() => expect((screen.getByRole('button', { name: 'Compare contexts' }) as HTMLButtonElement).disabled).toBe(false))
     expect((screen.getByLabelText('Compute device') as HTMLSelectElement).value).toBe('cuda')
     expect(api.createContextAttentionObservation).not.toHaveBeenCalled()
@@ -120,10 +115,10 @@ describe('Context and attention experiment', () => {
   })
   it('restores observations and independent query selections from a URL without calculating again', async () => {
     window.history.replaceState(null, '', '/#experiment=context-attention&observation=observation-a&query_a=0&query_b=1')
-    const view = render(<App />)
+    const view = render(<ContextAttentionExperiment onBack={vi.fn()} />)
     await screen.findByRole('heading', { name: 'Next-token probabilities · A · query 0' })
     expect(screen.getByRole('heading', { name: 'Next-token probabilities · B · query 1' })).toBeTruthy()
-    view.unmount(); render(<App />)
+    view.unmount(); render(<ContextAttentionExperiment onBack={vi.fn()} />)
     await screen.findByRole('heading', { name: 'Next-token probabilities · B · query 1' })
     expect(api.getContextAttentionObservation).toHaveBeenCalledTimes(2)
     expect(api.createContextAttentionObservation).not.toHaveBeenCalled()

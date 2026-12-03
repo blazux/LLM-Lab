@@ -75,10 +75,12 @@ export async function startLanguageRun(project: LanguageProject, resumeRunId?: s
   return (await axios.post(`${BASE}/runs`, { project_id: project.id, graph: project.graph, task: project.task, training: project.training, ...(resumeRunId ? { resume_run_id: resumeRunId } : {}), ...(resumeCheckpoint ? { resume_checkpoint: resumeCheckpoint } : {}) })).data
 }
 export interface LanguageRuntimeOptions {
+  checkpoint?: 'initial' | 'final';
   prompt_mode?: 'raw' | 'assistant'; use_cache?: boolean; precision?: 'float32' | 'bfloat16' | 'float16'; quantization?: 'none' | 'dynamic_int8';
   attention_backend?: 'manual' | 'sdpa'; padding_protocol?: 'fixed_left_padding' | 'compact_causal'; device?: 'cpu' | 'cuda';
 }
-export interface LanguageGenerationOptions extends LanguageRuntimeOptions { prompt: string; max_new_tokens: number; temperature: number; seed: number; top_k?: number }
+export interface LanguageGenerationOptions extends LanguageRuntimeOptions { prompt: string; max_new_tokens: number; temperature: number; seed: number; top_k?: number; top_p?: number }
+export interface LanguageInspectionOptions extends LanguageRuntimeOptions { temperature?:number; top_k?:number; top_p?:number }
 export interface LanguageProfileOptions {
   prompt_mode?: LanguageRuntimeOptions['prompt_mode'];
   prompt: string; max_new_tokens: number; seed: number; temperature?: number; repetitions?: number;
@@ -89,7 +91,7 @@ export interface LanguageProfileOptions {
 export async function generateEducationLanguage(id: string, options: LanguageGenerationOptions): Promise<Record<string, any>> {
   return (await axios.post(`${BASE}/runs/${encodeURIComponent(id)}/generate`, options)).data
 }
-export async function inspectEducationLanguage(id: string, prompt: string, options?: LanguageRuntimeOptions): Promise<Record<string, any>> {
+export async function inspectEducationLanguage(id: string, prompt: string, options?: LanguageInspectionOptions): Promise<Record<string, any>> {
   return (await axios.post(`${BASE}/runs/${encodeURIComponent(id)}/inspect`, { prompt, ...options })).data
 }
 export async function previewLanguageDataset(task: Record<string, unknown>, seed: number, baseRunId?: string): Promise<Record<string, any>> {

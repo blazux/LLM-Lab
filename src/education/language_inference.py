@@ -13,6 +13,7 @@ from torch import nn
 from .engine import EducationError, _int, _float, _view
 from .language_model import LanguageGraph, attention_allowed
 from .tokenizer import encode, decode, token_pieces, PAD_ID, BOS_ID, EOS_ID
+from .sampling import distributions, candidate_view, checkpoint_source
 
 
 DTYPES = {'float32': torch.float32, 'bfloat16': torch.bfloat16, 'float16': torch.float16}
@@ -27,6 +28,8 @@ def _options(options):
                    prompt_mode=options.get('prompt_mode', 'raw'),
                    max_new_tokens=_int(options.get('max_new_tokens', 0), 'max_new_tokens', 0),
                    temperature=_float(options.get('temperature', 1), 'temperature', 0),
+                   top_p=_float(options.get('top_p', 1), 'top_p', 0, 1),
+                   checkpoint=options.get('checkpoint', 'final'),
                    seed=_int(options.get('seed', 42), 'seed', 0),
                    precision=options.get('precision', 'float32'),
                    quantization=options.get('quantization', 'none'),
@@ -35,6 +38,10 @@ def _options(options):
                    use_cache=options.get('use_cache', False), device=options.get('device', 'cpu'))
     if options.get('top_k') is not None:
         _int(options['top_k'], 'top_k', 0)
+    if options['top_p'] == 0:
+        raise EducationError('Top-p must be greater than zero and at most one.', 'input_error')
+    if options['checkpoint'] not in {'initial', 'final'}:
+        raise EducationError('Select the saved initial or final checkpoint.', 'input_error')
     if options['prompt_mode'] not in {'raw', 'assistant'}:
         raise EducationError('Choose raw or assistant prompt format.', 'input_error')
     if options['precision'] not in DTYPES:
@@ -211,6 +218,7 @@ def _run(saved, model, options, *, observation=True, instrument=False, forced_id
     else:
         ids = [BOS_ID] + encode(options['prompt'], tokenizer)
     generated, steps, logits_trace = [], [], []
+    first_sampling = None
     cache, first_inputs, first_logits, first_captures = None, None, None, None
     totals = dict(prefill_calls=0, decode_calls=0, rebuilds=0, maximum_bytes=0)
     timings = dict(prefill_seconds=0., decode_seconds=0., rebuild_seconds=0., input_prepare_seconds=0., total_seconds=0.)
@@ -267,18 +275,15 @@ def _run(saved, model, options, *, observation=True, instrument=False, forced_id
                 first_inputs = inputs
                 first_captures = [({**op, '_execution_metadata': model.capture_metadata(op['id'])}, value)
                                   for op, value in captures] if captures is not None else None
-            raw = next_logits.softmax(-1)
+            filtered_distributions = distributions(next_logits, options['temperature'], options.get('top_k'), options['top_p'])
+            raw = filtered_distributions['base']
+            if first_sampling is None and observation:
+                first_sampling = candidate_view(filtered_distributions, tokenizer, options)
             if options['max_new_tokens'] == 0:
                 break
             temperature, top_k = options['temperature'], options.get('top_k')
-            sampling = next_logits / temperature if temperature > 0 else next_logits
-            effective_k = min(top_k, sampling.numel()) if top_k else None
-            if effective_k:
-                selected = sampling.topk(effective_k).indices
-                filtered = torch.full_like(sampling, float('-inf'))
-                filtered[selected] = sampling[selected]
-                sampling = filtered
-            distribution = sampling.softmax(-1)
+            effective_k = min(top_k, next_logits.numel()) if top_k else None
+            distribution = filtered_distributions['final']
             next_id = int(next_logits.argmax()) if temperature == 0 else int(torch.multinomial(distribution, 1, generator=generator))
             if forced_ids is not None and number < len(forced_ids):
                 next_id = forced_ids[number]
@@ -292,7 +297,8 @@ def _run(saved, model, options, *, observation=True, instrument=False, forced_id
                               probability=float(raw[next_id]), sampling_probability=float(distribution[next_id]),
                               distribution=raw.cpu().tolist(), sampling_distribution=distribution.cpu().tolist(), effective_top_k=effective_k,
                               candidates=[dict(id=int(i), token=tokenizer['vocab'][int(i)], probability=float(v)) for i, v in zip(indexes, values)],
-                              context_ids=context, context_tokens=token_pieces(context, tokenizer)))
+                              context_ids=context, context_tokens=token_pieces(context, tokenizer),
+                              sampling=candidate_view(filtered_distributions, tokenizer, options, chosen=next_id) if observation else None))
             if next_id == EOS_ID:
                 break
     _synchronize(options['device'])
@@ -327,6 +333,7 @@ def _run(saved, model, options, *, observation=True, instrument=False, forced_id
                         note='Actual evaluation tensors from the initial prompt. No gradient or optimizer update is performed.')
     continuation = decode(generated, tokenizer)
     result = dict(prompt=options['prompt'], prompt_mode=options['prompt_mode'], text=options['prompt'] + continuation, continuation=continuation,
+                  sampling=first_sampling, top_p=options['top_p'],
                   generated_ids=generated, steps=steps, observation=observed, tokenizer=tokenizer,
                   next_token_candidates=[dict(id=int(i), token=tokenizer['vocab'][int(i)], probability=float(v)) for i, v in zip(indexes, values)],
                   next_token_probabilities=initial_probs.cpu().tolist(), seed=options['seed'], temperature=options['temperature'],
@@ -340,7 +347,9 @@ def predict(checkpoint, options):
     options = _options(options)
     saved, model = _load(checkpoint, options)
     try:
-        return _run(saved, model, options)[0]
+        result = _run(saved, model, options)[0]
+        result['checkpoint_source'] = checkpoint_source(saved)
+        return result
     except (RuntimeError, NotImplementedError) as error:
         raise EducationError(f'Inference failed for {options["device"]}/{options["precision"]}/{options["quantization"]}: {error}', 'inference_error') from error
 
@@ -406,8 +415,9 @@ def profile_checkpoint(checkpoint, options):
         raise EducationError('scenarios must be a list of {name, options}.', 'input_error')
     saved, baseline_model = _load(checkpoint, common)
     baseline_result, baseline_logits, baseline_runs = _profile_runs(saved, baseline_model, common, repetitions)
-    option_keys = ('precision', 'quantization', 'attention_backend', 'use_cache', 'padding_protocol', 'device', 'prompt_mode')
+    option_keys = ('precision', 'quantization', 'attention_backend', 'use_cache', 'padding_protocol', 'device', 'prompt_mode', 'checkpoint')
     baseline = dict(name='float32_manual_reference', options={key: common[key] for key in option_keys},
+                    checkpoint_source=checkpoint_source(saved),
                     runtime=baseline_result['runtime'], runs=baseline_runs,
                     generated_ids=baseline_result['generated_ids'], continuation=baseline_result['continuation'],
                     repetitions=repetitions)
@@ -422,6 +432,8 @@ def profile_checkpoint(checkpoint, options):
                      'max_new_tokens': common['max_new_tokens'], 'seed': common['seed'], 'temperature': 0}
         try:
             scenario_options = _options(requested)
+            if scenario_options['checkpoint'] != common['checkpoint']:
+                raise EducationError('Profiling scenarios must use the same checkpoint as the reference.', 'input_error')
             if scenario_options['prompt_mode'] != common['prompt_mode']:
                 raise EducationError('Profiling scenarios must use the reference prompt format.', 'input_error')
             if scenario_options['padding_protocol'] != common['padding_protocol']:
@@ -433,6 +445,7 @@ def profile_checkpoint(checkpoint, options):
             differences = [(a - b).abs() for a, b in zip(baseline_logits, logits)]
             same = sum(a == b for a, b in zip(result['generated_ids'], baseline_result['generated_ids']))
             scenarios.append(dict(name=name, options={key: scenario_options[key] for key in option_keys},
+                                  checkpoint_source=checkpoint_source(saved),
                                   runtime=result['runtime'], runs=runs, repetitions=repetitions,
                                   generated_ids=result['generated_ids'], continuation=result['continuation'],
                                   logit_max_abs_difference=max((float(d.max()) for d in differences), default=0.),
@@ -445,6 +458,7 @@ def profile_checkpoint(checkpoint, options):
             scenarios.append(dict(name=name, options={key: requested.get(key) for key in option_keys},
                                   error=dict(code=getattr(error, 'code', 'inference_error'), message=str(error), node_id=getattr(error, 'node_id', None))))
     return dict(prompt=common['prompt'], requested_new_tokens=common['max_new_tokens'], seed=common['seed'], temperature=0,
+                checkpoint_source=checkpoint_source(saved),
                 padding_protocol=common['padding_protocol'], baseline=baseline, scenarios=scenarios,
                 environment=dict(torch_version=str(torch.__version__), device=common['device'], python=platform.python_version(),
                                  cpu_threads=torch.get_num_threads(), cuda_available=torch.cuda.is_available()),

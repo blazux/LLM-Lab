@@ -3,7 +3,7 @@
 LLM-Lab provides a **44-chapter curriculum** and a separate **Projects** workflow.
 Graph connections define executable computation; runs keep their configuration,
 measurements and checkpoints. Modern templates and policy optimization in
-Projects remain experimental. The current version is a release candidate.
+Projects remain experimental. The current branch is a work in progress.
 
 ## Curriculum
 
@@ -14,6 +14,10 @@ attention, Muon, multi-token prediction and greedy speculative decoding.
 Chapters 34–37 provide versioned architecture references and reduced executable
 constructions. Chapters 38–44 provide SFT, LoRA, uniform packed four-bit
 adaptation, DPO, arithmetic GRPO, distillation and standalone export.
+
+Generation comparisons belong to chapters 5/7, context comparisons to 8/9,
+residual ablations to 11/14, and retained initial/trained checkpoint comparisons
+to chapter 13. These calculations use the models saved in the chapter workshops.
 
 The post-training path uses float32 and one batch per update. Four-bit bases
 are dequantized for floating-point multiplication; this is not an NF4 or fused
@@ -27,7 +31,6 @@ describe the measured configuration and scope. See the [chapter guide](chapters.
 | --- | --- |
 | Dense visual graph, raw-text pretraining, checkpoint stop/resume | Core learning workflow |
 | Durable run history, language CE/perplexity, checkpoint generation/export tools | Core learning workflow |
-| Guided small-model and residual-connection experiments | Supplied data, bounded budgets and saved before/after measurements |
 | A/B comparison | Checks data, tokenizer, initialization, budgets, training settings and runtime; missing measurements remain unknown |
 | Local export and optional private Hub sharing | Explicit user actions; custom exports include executable model code |
 | Modern text backbones, MoE, recurrent/sparse attention | Experimental |

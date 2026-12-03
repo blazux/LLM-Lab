@@ -79,6 +79,8 @@ class Generation(BaseModel):
     temperature: float = Field(ge=0, allow_inf_nan=False)
     seed: int = Field(ge=0, strict=True)
     top_k: int | None = Field(default=None, ge=1, strict=True)
+    top_p: float | None = Field(default=None, gt=0, le=1, allow_inf_nan=False)
+    checkpoint: Literal['initial', 'final'] | None = None
     use_cache: bool | None = Field(default=None, strict=True)
     padding_protocol: Literal['fixed_left_padding', 'compact_causal'] | None = None
     precision: Literal['float32', 'bfloat16', 'float16'] | None = None
@@ -99,6 +101,7 @@ class Speculation(BaseModel):
 
 class ProfileOptions(BaseModel):
     model_config = ConfigDict(extra='forbid')
+    checkpoint: Literal['initial', 'final'] | None = None
     prompt_mode: Literal['raw', 'assistant'] | None = None
     use_cache: bool | None = Field(default=None, strict=True)
     padding_protocol: Literal['fixed_left_padding', 'compact_causal'] | None = None
@@ -117,6 +120,7 @@ class ProfileScenario(BaseModel):
 class Profile(BaseModel):
     model_config = ConfigDict(extra='forbid')
     prompt: str
+    checkpoint: Literal['initial', 'final'] | None = None
     prompt_mode: Literal['raw', 'assistant'] | None = None
     max_new_tokens: int = Field(ge=1, strict=True)
     seed: int = Field(ge=0, strict=True)
@@ -129,6 +133,11 @@ class Profile(BaseModel):
 
 class Inspection(ProfileOptions):
     prompt: str
+    head: int | None = Field(default=None, ge=0, strict=True)
+    query_position: int | None = Field(default=None, ge=0, strict=True)
+    temperature: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    top_k: int | None = Field(default=None, ge=1, strict=True)
+    top_p: float | None = Field(default=None, gt=0, le=1, allow_inf_nan=False)
 
 
 class Comparison(BaseModel):

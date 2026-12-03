@@ -1,6 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import App from '../../App'
 import LearningExperiment from '../LearningExperiment'
 import * as api from '../../services/learning'
 import type { LearningComparison, LearningDescriptor, LearningRun } from '../../services/learning'
@@ -51,10 +50,10 @@ beforeEach(() => {
   vi.mocked(api.compareLearningRuns).mockResolvedValue(comparison)
 })
 
-describe('Guided learning experience', () => {
-  it('opens a deep link without starting a run and uses the available preferred device', async () => {
+describe('Archived learning component', () => {
+  it('opens without starting a run and uses the available preferred device', async () => {
     window.history.replaceState(null, '', '/#experiment=small-model-learning')
-    render(<App />)
+    render(<LearningExperiment onBack={vi.fn()} />)
     await screen.findByRole('option', { name: 'NVIDIA GPU · Test GPU' })
     expect((screen.getByLabelText('Compute device') as HTMLSelectElement).value).toBe('cuda')
     expect(api.startLearningRun).not.toHaveBeenCalled()
@@ -62,16 +61,13 @@ describe('Guided learning experience', () => {
     expect(screen.getByRole('link', { name: /How pretraining works/ }).getAttribute('href')).toBe('https://www.thelastserver.com/understanding-ai/#tech-gpt1')
   })
 
-  it('offers the experiment through Learn without creating a project or starting training', async () => {
-    render(<App />)
-    fireEvent.click(screen.getByRole('button', { name: 'Learn' }))
-    fireEvent.click(screen.getByRole('button', { name: /Open guided experiment/ }))
+  it('calls the supplied back action without creating a project or starting training', async () => {
+    const onBack = vi.fn()
+    render(<LearningExperiment onBack={onBack} />)
     await screen.findByRole('option', { name: 'NVIDIA GPU · Test GPU' })
-    expect(window.location.hash).toBe('#experiment=small-model-learning')
     expect(api.startLearningRun).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Back to Learn' }))
-    expect(screen.getByRole('button', { name: /Open guided experiment/ })).toBeTruthy()
-    expect(window.location.hash).toBe('#view=learn')
+    expect(onBack).toHaveBeenCalledOnce()
     expect(JSON.parse(localStorage.getItem('llmlab_v2_projects') || '[]')).toHaveLength(0)
   })
 
@@ -168,7 +164,7 @@ describe('Guided learning experience', () => {
     vi.mocked(api.listLearningRuns).mockResolvedValue([])
     vi.mocked(api.getLearningRun).mockResolvedValue({ ...recorded, experiment_id: 'residual-connections', configuration: { ...recorded.configuration, variant: 'without-residuals' } })
     window.history.replaceState(null, '', '/#experiment=residual-connections')
-    render(<App />)
+    render(<LearningExperiment onBack={vi.fn()} experimentId="residual-connections" />)
     await screen.findByRole('option', { name: 'NVIDIA GPU · Test GPU' })
     expect(screen.getByRole('heading', { name: 'What do residual connections change?' })).toBeTruthy()
     expect(api.startLearningRun).not.toHaveBeenCalled()
@@ -185,7 +181,7 @@ describe('Guided learning experience', () => {
     vi.mocked(api.getLearningRun).mockResolvedValue(residualRun)
     vi.mocked(api.listLearningRuns).mockResolvedValue([residualRun])
     window.history.replaceState(null, '', '/#experiment=residual-connections&run=saved-learning')
-    render(<App />)
+    render(<LearningExperiment onBack={vi.fn()} experimentId="residual-connections" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Prepare the other variant from this run' }))
     expect((screen.getByLabelText('Residual connections') as HTMLSelectElement).value).toBe('without-residuals')
     expect((screen.getByLabelText('Optimizer updates') as HTMLInputElement).value).toBe('80')
@@ -193,18 +189,20 @@ describe('Guided learning experience', () => {
     expect((screen.getByLabelText('Compute device') as HTMLSelectElement).value).toBe('cpu')
     expect(api.startLearningRun).not.toHaveBeenCalled()
   })
-  it('imports a residual recipe from the first experience, opens the matching view and never starts it', async () => {
+  it('passes a residual recipe to the supplied opener and applies its settings without starting it', async () => {
     vi.mocked(api.getLearningExperiment).mockImplementation(async id => id === 'residual-connections' ? residualDescriptor : descriptor)
     window.history.replaceState(null, '', '/#experiment=small-model-learning')
-    render(<App />)
+    const onOpenExperiment = vi.fn()
+    const view = render(<LearningExperiment onBack={vi.fn()} onOpenExperiment={onOpenExperiment} />)
     await screen.findByRole('option', { name: 'NVIDIA GPU · Test GPU' })
     const preset = { format: 'llm-lab-learning', version: 1, experiment_id: 'residual-connections', steps: 100, seed: 8, variant: 'without-residuals' }
     fireEvent.change(screen.getByLabelText('Import experiment recipe'), { target: { files: [new File([JSON.stringify(preset)], 'residual.json', { type: 'application/json' })] } })
+    await waitFor(() => expect(onOpenExperiment).toHaveBeenCalledWith('residual-connections', preset))
+    view.rerender(<LearningExperiment onBack={vi.fn()} experimentId="residual-connections" initialPreset={api.parseLearningPreset(JSON.stringify(preset))} />)
     await screen.findByRole('heading', { name: 'What do residual connections change?' })
     await waitFor(() => expect((screen.getByLabelText('Optimizer updates') as HTMLInputElement).value).toBe('100'))
     expect((screen.getByLabelText('Random seed') as HTMLInputElement).value).toBe('8')
     expect((screen.getByLabelText('Residual connections') as HTMLSelectElement).value).toBe('without-residuals')
-    expect(window.location.hash).toBe('#experiment=residual-connections')
     expect(api.startLearningRun).not.toHaveBeenCalled()
     expect(() => api.parseLearningPreset(JSON.stringify({ ...preset, variant: 'other' }))).toThrow()
     expect(() => api.parseLearningPreset(JSON.stringify({ ...preset, experiment_id: 'small-model-learning' }))).toThrow()
@@ -212,13 +210,13 @@ describe('Guided learning experience', () => {
   it('persists A/B selections in the first experience and restores them after reopening', async () => {
     vi.mocked(api.listLearningRuns).mockResolvedValue([recorded, { ...recorded, run_id: 'saved-b' }])
     window.history.replaceState(null, '', '/#experiment=small-model-learning&run=saved-learning')
-    const view = render(<App />)
+    const view = render(<LearningExperiment onBack={vi.fn()} />)
     await screen.findByText('random tokens', { exact: false })
     fireEvent.change(screen.getByLabelText('Run B'), { target: { value: 'saved-b' } })
     await waitFor(() => expect(api.compareLearningRuns).toHaveBeenCalledWith('saved-learning', 'saved-b'))
     expect(window.location.hash).toBe('#experiment=small-model-learning&run=saved-learning&compare=saved-b')
     view.unmount()
-    render(<App />)
+    render(<LearningExperiment onBack={vi.fn()} />)
     await waitFor(() => expect(api.compareLearningRuns).toHaveBeenCalledTimes(2))
     expect((screen.getByLabelText('Run A') as HTMLSelectElement).value).toBe('saved-learning')
     expect((screen.getByLabelText('Run B') as HTMLSelectElement).value).toBe('saved-b')

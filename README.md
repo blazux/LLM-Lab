@@ -31,8 +31,8 @@ Muon, multi-token prediction and measured speculative decoding. Chapters
 standalone export and a personal project. See the
 [chapter guide](docs/chapters.md) for the 44-chapter curriculum.
 
-**Projects**, **Model Tools** and **Learn** also provide the language-model
-workflows and saved experiments.
+**Projects** and **Model Tools** provide additional language-model workflows
+and saved checkpoint tools.
 The [capability guide](docs/capabilities.md) distinguishes the dense pretraining workflow from experimental architecture and post-training options.
 
 ## Start the interface
@@ -84,56 +84,30 @@ For an experimental bilingual hybrid model, see [the small Qwen4-preview
 example](docs/qwen4-small-model.md). It prepares a 204.6M-parameter text model
 with a shared English/French tokenizer and a bounded training recipe.
 
-## Learn by experimenting
+## Study language models in the curriculum
 
-Open **Learn** from the project home. **Understand a language model** contains
-three steps: prediction and generation, learning, then context and attention.
-**Explore architecture** contains the residual-connections experiment. Each step
-includes an objective, prerequisites and observations to inspect.
+The chapters combine model construction with inspectable experiments:
 
-### Learn: how a model chooses what comes next
+- **5 and 7 — prediction and generation:** inspect token probabilities, change
+  temperature/top-k/top-p and compare two continuations from one checkpoint.
+  See [sampling](docs/sampling.md).
+- **8 and 9 — context and attention:** compare two contexts, read their actual
+  tokenization and inspect attention weights, heads and causal masks.
+  See [context and attention](docs/context-attention.md).
+- **11 and 14 — residual connections and controlled comparisons:** remove
+  bypass additions in a separate construction, retrain and compare recorded
+  conditions, losses and gradients. See [residual connections](docs/residual-connections.md).
+- **13 — before and after training:** compare generations from the retained
+  initial checkpoint and the trained checkpoint with the same options.
+  See [learning from text](docs/learning-path.md).
 
-Open [How does a model choose what comes next?](docs/sampling.md) to inspect a
-recorded model's predictions and generate one token at a time. Explore
-temperature/top-k/top-p and compare continuations using the same checkpoint.
+Choose the data, construction, device, budget and seed before starting. Opening
+an exercise does not start training or inference. Recorded attempts and model
+calculations remain available after reloading the page.
 
-### Learn: what a small model learns
-
-Open [What does a small model learn?](docs/learning-path.md) to train on the
-supplied synthetic corpus and compare held-out prediction errors and fixed-prompt
-continuations before and after training.
-
-### Learn: how a model uses context
-
-Open [How does a model use context?](docs/context-attention.md) to change a prompt
-and compare its predictions. Select a position, layer and head to inspect actual
-attention weights, readable tokens and the causal mask. Attention weights and
-the final model probabilities are distinct observations.
-
-### Learn: what residual connections do
-
-Under **Explore architecture**, open
-[What do residual connections change?](docs/residual-connections.md) to train the
-same learned layers with and without their bypass additions. Inspect learning
-curves, pre-clipping gradient norms and recorded comparison conditions.
-
-Prediction and context experiments use a saved checkpoint. If you do not have
-one, prepare it with the small-model learning experiment first.
-
-Choose the device, budget and seed before starting. Opening a path or importing
-its settings does not start training. The API runs one training job at a time;
-results, configuration and logs remain available after reloading the page.
-
-The paths link to the relevant explanations in
-[Understanding AI](https://www.thelastserver.com/understanding-ai/). The site's
-English and French explanations also provide settings files that can be imported
-into the Lab. Illustrations on the site and measurements from a real run are
-identified separately.
-
-A short synthetic-corpus exercise demonstrates learning of repeated patterns.
-It does not establish general language competence or guarantee that one
-architecture will outperform another. For a larger corpus, see the
-[TinyStories pretraining tutorial](docs/reference-pretraining.md).
+Small synthetic exercises measure learning on the selected patterns. They do
+not establish general language competence or guarantee an architecture ranking.
+For a larger corpus, see the [TinyStories pretraining tutorial](docs/reference-pretraining.md).
 
 ## Run a saved recipe
 

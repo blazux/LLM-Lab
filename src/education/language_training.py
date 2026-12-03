@@ -313,6 +313,8 @@ def _save_checkpoint(path, model, optimizer, request, data, epoch, next_batch, s
     checkpoint['preparation_report'] = copy.deepcopy(data['preview'].get('preparation_report', {}))
     checkpoint['source_fingerprint'] = data.get('source_fingerprint')
     checkpoint['protocol'] = data['preview']['protocol']
+    if path.name == 'initial.pt' and step == 0 and not request.get('resume_from'):
+        checkpoint['checkpoint_role'] = 'initial'
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix('.tmp')
     torch.save(checkpoint, temporary)
@@ -464,6 +466,21 @@ def run_training(request, output_dir, emit, should_stop):
                   **counters()))
         model.train()
 
+    if not request.get('resume_from'):
+        initial = output_dir / 'checkpoints' / 'initial.pt'
+        if initial.exists():
+            from .sampling import checkpoint_source
+            previous = load_checkpoint(initial)
+            if (previous.get('checkpoint_role') != 'initial' or previous.get('step') != 0
+                    or previous.get('dataset_fingerprint') != data['fingerprint']
+                    or previous.get('graph') != request['graph']
+                    or checkpoint_source(previous)['weights_fingerprint'] != runtime['initial_weights_fingerprint']):
+                raise EducationError('A different initial checkpoint already exists; start a new attempt.', 'checkpoint_error')
+        else:
+            _save_checkpoint(initial, model, optimizer, request, data, epoch, next_batch, step, runtime)
+        emit(dict(type='checkpoint', role='initial', artifact='checkpoints/initial.pt', epoch=0,
+                  next_batch=0, step=0, tokens=0, microbatches=0, accumulation_boundary=True,
+                  weights_fingerprint=runtime['initial_weights_fingerprint']))
     save_checkpoint()
     stopped, budget_reason = False, None
     try:
@@ -749,7 +766,7 @@ def _legacy_predict(checkpoint, options):
 
 
 def predict(checkpoint, options):
-    if any(key in options for key in ('prompt_mode', 'use_cache', 'precision', 'quantization', 'attention_backend', 'padding_protocol', 'device')):
+    if any(key in options for key in ('checkpoint', 'top_p', 'prompt_mode', 'use_cache', 'precision', 'quantization', 'attention_backend', 'padding_protocol', 'device')):
         from .language_inference import predict as advanced_predict
         return advanced_predict(checkpoint, options)
     return _legacy_predict(checkpoint, options)

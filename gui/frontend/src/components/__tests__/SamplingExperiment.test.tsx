@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import App from '../../App'
 import SamplingExperiment from '../SamplingExperiment'
 import * as api from '../../services/sampling'
 import { readySamplingSession, sampledSession, samplingCheckpoint, samplingComparison, samplingPreview, samplingSettings, secondSamplingSession } from './sampling-fixtures'
@@ -41,11 +40,10 @@ function recipeFile(overrides = {}) {
     prompt: 'Ada finds', max_new_tokens: 24, temperature: 1.4, top_k: 7, top_p: .8, ...overrides })], 'sampling.json', { type: 'application/json' })
 }
 
-describe('Sampling on a recorded checkpoint', () => {
-  it('opens through Learn or a deep link without starting inference and prefers the available GPU', async () => {
-    render(<App />)
-    fireEvent.click(screen.getByRole('button', { name: 'Learn' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Explore sampling' }))
+describe('Archived sampling component', () => {
+  it('opens without starting inference and prefers the available GPU', async () => {
+    window.history.replaceState(null, '', '/#experiment=sampling')
+    render(<SamplingExperiment onBack={vi.fn()} />)
     await screen.findByRole('option', { name: 'NVIDIA GPU' })
     expect(screen.getByRole('heading', { name: 'How does the model choose the next token?' })).toBeTruthy()
     expect((screen.getByLabelText('Compute device') as HTMLSelectElement).value).toBe('cuda')
@@ -99,13 +97,13 @@ describe('Sampling on a recorded checkpoint', () => {
   })
   it('restores saved token traces without requesting a new preview or consuming a draw', async () => {
     window.history.replaceState(null, '', '/#experiment=sampling&session=session-a')
-    const view = render(<App />)
+    const view = render(<SamplingExperiment onBack={vi.fn()} />)
     await screen.findByRole('region', { name: 'Recorded choice for generated token 1' })
     expect(api.previewSamplingSession).not.toHaveBeenCalled()
     expect(api.stepSamplingSession).not.toHaveBeenCalled()
     expect(api.createSamplingSession).not.toHaveBeenCalled()
     view.unmount()
-    render(<App />)
+    render(<SamplingExperiment onBack={vi.fn()} />)
     await screen.findByRole('region', { name: 'Recorded choice for generated token 1' })
     expect(api.getSamplingSession).toHaveBeenCalledTimes(2)
   })

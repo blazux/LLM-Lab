@@ -11,32 +11,26 @@ Start with the [first four chapters](chapters.md): build a multilayer perceptron
 observe learning, add personal examples, and compare training with held-out data.
 The workshop opens from **Curriculum** and supports French and English.
 
-## Guided experiments
+## Language-model experiments in the curriculum
 
-Open **Learn** from the project home. Follow **Understand a language model**
-for prediction, learning and context, or **Explore architecture** for residual
-connections. The project home contains your custom models and training projects;
-**Model Tools** opens checkpoint generation and export.
+The chapter workshops include these comparisons:
 
-- [How does a model choose what comes next?](sampling.md): inspect next-token
+- [Prediction and generation](sampling.md), chapters **5/7**: inspect next-token
   probabilities, change sampling settings and compare saved continuations.
-- [What does a small model learn?](learning-path.md): train on supplied text and
-  compare validation errors and continuations before and after training.
-- [How does a model use context?](context-attention.md): compare prompts, select
-  a position and inspect a real attention map alongside the model's predictions.
+- [Context and attention](context-attention.md), chapters **8/9**: compare two
+  contexts and inspect real attention maps alongside model predictions.
+- [Residual connections](residual-connections.md), chapters **11/14**: retrain a
+  separate graph with bypass additions removed and check comparison conditions.
+- [Before and after training](learning-path.md), chapter **13**: compare retained
+  initial weights with the trained checkpoint using the same generation options.
 
-If no checkpoint is available, prepare one with the small-model experiment.
-For architecture exploration, continue with
-[What do residual connections change?](residual-connections.md): compare two
-variants with matching learned initialization, data and training settings.
-
-The paths connect observations to explanations in
-[Understanding AI](https://www.thelastserver.com/understanding-ai/). The GUI keeps
-measured results and identifies missing comparison information.
+Generation and inspection use a saved language model from the chapter workshops.
+**Projects** contains additional model workflows; **Model Tools** provides
+checkpoint generation and export according to the supported checkpoint format.
 
 ## Build and train a model
 
-- [Your first graphical experiment](first-run.md): from model selection to a saved
+- [First graphical experiment](first-run.md): from model selection to a saved
   checkpoint, generation and local export.
 - [Visual assembly workshop](visual-workshop.md): layers, connections, dimensions,
   forward/backward checks and graph editing.
