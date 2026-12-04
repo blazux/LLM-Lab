@@ -117,20 +117,22 @@ async function openCheckpointStudy(project=predictionProject(),record=checkpoint
 describe('Open classification workshops', {timeout:10_000}, () => {
   it('keeps the MNIST drawing format in an empty chapter-two workshop without choosing settings or rewriting an explicit 8x8 dataset',async()=>{
     render(<CurriculumLab chapterId="02"/>)
-    const drawing=()=>within(screen.getByRole('group',{name:'Exemple à prédire'}))
-    expect(drawing().getAllByRole('button')).toHaveLength(784)
+    const drawingElement=()=>screen.getByRole('group',{name:'Exemple à prédire'})
+    const drawing=()=>within(drawingElement())
+    const pixelCount=()=>drawingElement().querySelectorAll('button[aria-label^="Exemple à prédire "]').length
+    expect(pixelCount()).toBe(784)
     expect((screen.getByLabelText('Jeu de données') as HTMLSelectElement).value).toBe('')
     expect(JSON.parse(localStorage.getItem('llmlab-education-draft:02')!).task).toEqual({})
     expect(JSON.parse(localStorage.getItem('llmlab-education-draft:02')!).training).toEqual({})
     fireEvent.change(screen.getByLabelText('Jeu de données'),{target:{value:'digits'}})
-    expect(drawing().getAllByRole('button')).toHaveLength(64)
+    expect(pixelCount()).toBe(64)
     fireEvent.change(screen.getByLabelText('Jeu de données'),{target:{value:'mnist'}})
-    expect(drawing().getAllByRole('button')).toHaveLength(784)
+    expect(pixelCount()).toBe(784)
     openProjectControls()
     for(let i=0;i<2;i++){
       fireEvent.click(drawing().getByLabelText('Exemple à prédire 784'))
       fireEvent.click(screen.getByRole('button',{name:'Nouvel atelier vide'}))
-      expect(drawing().getAllByRole('button')).toHaveLength(784)
+      expect(pixelCount()).toBe(784)
       expect(drawing().getByLabelText('Exemple à prédire 784').getAttribute('title')).toBe('784: 0')
       expect((screen.getByLabelText('Jeu de données') as HTMLSelectElement).value).toBe('')
     }

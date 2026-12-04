@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CurriculumModelTools from '../CurriculumModelTools'
 import { LocaleProvider } from '../../context/LocaleContext'
@@ -57,5 +57,40 @@ describe('Curriculum models in tools', () => {
     rerender(<LocaleProvider><CurriculumModelTools tab="playground"/></LocaleProvider>)
     expect((await screen.findByRole('link', { name: 'Ouvrir les prédictions' })).getAttribute('href')).toBe('#view=curriculum&chapter=01&attempt=image-run')
     expect(screen.queryByRole('button', { name: 'Générer une continuation' })).toBeNull()
+  })
+  it('clears a completed result when its prefix or runtime options change',async()=>{
+    render(<LocaleProvider><CurriculumModelTools tab="playground"/></LocaleProvider>)
+    await screen.findByRole('option',{name:/Chapitre 13/})
+    fireEvent.change(screen.getByLabelText('Modèle du cursus'),{target:{value:language.id}})
+    await screen.findByLabelText('Début du texte')
+    for(const [label,value] of [['Nouveaux tokens','4'],['Température','0'],['Graine de génération','42']])fireEvent.change(screen.getByLabelText(label),{target:{value}})
+    fireEvent.click(screen.getByRole('button',{name:'Générer une continuation'}))
+    await screen.findByText('abc')
+    fireEvent.change(screen.getByLabelText('Début du texte'),{target:{value:'new'}})
+    expect(screen.queryByText('abc')).toBeNull()
+    fireEvent.click(screen.getByRole('button',{name:'Générer une continuation'}))
+    await screen.findByText('abc')
+    fireEvent.click(screen.getByText('Options d’exécution'))
+    fireEvent.change(screen.getByLabelText('Cache K/V'),{target:{value:'false'}})
+    expect(screen.queryByText('abc')).toBeNull()
+    expect(api.generateEducationLanguage).toHaveBeenCalledTimes(2)
+  })
+  it.each(['success','error'] as const)('ignores a late %s for an edited prefix and leaves the next calculation usable',async outcome=>{
+    let finish:(value:Record<string,any>)=>void=()=>{},fail:(reason:Error)=>void=()=>{}
+    vi.mocked(api.generateEducationLanguage).mockImplementationOnce(()=>new Promise((resolve,reject)=>{finish=resolve;fail=reject}))
+    render(<LocaleProvider><CurriculumModelTools tab="playground"/></LocaleProvider>)
+    await screen.findByRole('option',{name:/Chapitre 13/})
+    fireEvent.change(screen.getByLabelText('Modèle du cursus'),{target:{value:language.id}})
+    await screen.findByLabelText('Début du texte')
+    for(const [label,value] of [['Nouveaux tokens','4'],['Température','0'],['Graine de génération','42']])fireEvent.change(screen.getByLabelText(label),{target:{value}})
+    fireEvent.click(screen.getByRole('button',{name:'Générer une continuation'}))
+    fireEvent.change(screen.getByLabelText('Début du texte'),{target:{value:'changed'}})
+    await act(async()=>{if(outcome==='success')finish(response);else fail(new Error('Obsolete request'))})
+    await waitFor(()=>expect((screen.getByRole('button',{name:'Générer une continuation'}) as HTMLButtonElement).disabled).toBe(false))
+    expect(screen.queryByText('abc')).toBeNull()
+    expect(screen.queryByText('Obsolete request')).toBeNull()
+    fireEvent.click(screen.getByRole('button',{name:'Générer une continuation'}))
+    await screen.findByText('abc')
+    expect(api.generateEducationLanguage).toHaveBeenLastCalledWith(language.id,{checkpoint:'final',prompt:'changed',max_new_tokens:4,temperature:0,seed:42})
   })
 })

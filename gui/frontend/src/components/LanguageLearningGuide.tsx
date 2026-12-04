@@ -1,9 +1,9 @@
 import type { Locale, Localized } from '../content/curriculum'
 import { LANGUAGE_FIELD_HELP, LANGUAGE_PARAMETER_HELP } from '../content/language-tutorial'
 
-export default function LanguageLearningGuide({ lines, locale }: { lines?: Localized<string[]>; locale: Locale }) {
+export default function LanguageLearningGuide({ lines, locale, compact = false }: { lines?: Localized<string[]>; locale: Locale; compact?: boolean }) {
   if (!lines?.[locale].length) return null
-  return <div className="mb-4 space-y-2 border-l-2 border-cyan-800 pl-3 text-sm leading-relaxed text-slate-300">{lines[locale].map((line, index) => <p key={index}>{line}</p>)}</div>
+  return <div className={`mb-4 border-l-2 border-cyan-800 pl-3 text-sm leading-relaxed text-slate-300 ${compact ? 'grid gap-3 lg:grid-cols-2' : 'space-y-2'}`}>{lines[locale].map((line, index) => <p key={index} className="min-w-0">{line}</p>)}</div>
 }
 
 export function LanguageFieldHelp({ name, locale, parameter = false }: { name: string; locale: Locale; parameter?: boolean }) {

@@ -4,6 +4,25 @@ import { LanguageComputation, LanguageDatasetInspector } from '../LanguageObserv
 
 const t = (_fr:string,en:string) => en
 describe('Language observations', () => {
+  it('pages contexts and filters splits without mixing the selected inputs and targets', () => {
+    const examples=Array.from({length:27},(_,index)=>({split:index<25?'train':'test',input_ids:[index],input_tokens:[`context-${index}`],target_ids:[index+1],target_tokens:[`target-${index}`]}))
+    render(<LanguageDatasetInspector t={t} data={{examples}}/>)
+    const choices=()=>screen.getByRole('combobox',{name:'Context example'}) as HTMLSelectElement
+    expect(choices().options).toHaveLength(12)
+    fireEvent.click(screen.getByRole('button',{name:'Next page'}))
+    fireEvent.change(choices(),{target:{value:'13'}})
+    expect(screen.getByLabelText('Context given to the network').textContent).toContain('context-13')
+    expect(screen.getByLabelText('Shifted targets and positions contributing to loss').textContent).toContain('target-13')
+    fireEvent.change(screen.getByLabelText('Split to inspect'),{target:{value:'test'}})
+    expect(choices().options).toHaveLength(2)
+    expect(screen.getByLabelText('Context given to the network').textContent).toContain('context-25')
+    expect(screen.getByLabelText('Shifted targets and positions contributing to loss').textContent).toContain('target-25')
+    expect((screen.getByRole('button',{name:'Next page'}) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Split to inspect'),{target:{value:'validation'}})
+    expect(screen.getByText('No example in this split.')).toBeTruthy()
+    expect(screen.queryByLabelText('Context given to the network')).toBeNull()
+  })
+
   it('selects actual heads rather than the batch axis of a four-dimensional attention capture', () => {
     render(<LanguageComputation t={t} onSelectNode={vi.fn()} observation={{phase:'training',sample:{input_ids:[2,4],input_tokens:['BOS','a']},layers:[
       {node_id:'attention',kind:'softmax',activation_shape:[1,2,2,2],activations:[[[[1,0],[.25,.75]],[[1,0],[.6,.4]]]]},

@@ -1,3 +1,4 @@
+import { languageOperationLabels, languageOperationSummary } from '../utils/language-operations'
 import { useMemo, useState } from 'react'
 import type { Locale } from '../content/curriculum'
 import type { EducationGraph, EducationNode, LanguageGraph, LanguageNode } from '../services/education'
@@ -98,10 +99,10 @@ export default function MechanismOverview({graph,locale,chapterId,selectedNode,o
   const [position,setPosition]=useState(0)
   const byId=new Map(graph.nodes.map(node=>[node.id,node]))
   const membership=new Map(groups.flatMap(group=>group.nodeIds.map(id=>[id,group] as const)))
-  const labels:Record<string,string>={tokens:t('Tokens','Tokens'),embedding:t('Représentations apprises','Learned representations'),positions:t('Indices des positions','Position indices'),one_hot:'One-hot',flatten:t('Assembler les valeurs','Flatten values'),last_token:t('Dernière position','Last position'),linear:t('Couche linéaire','Linear layer'),activation:t('Activation','Activation'),dropout:'Dropout',layer_norm:'LayerNorm',rms_norm:'RMSNorm',add:t('Addition résiduelle','Residual addition'),multiply:t('Produit de porte','Gated product'),rope:'RoPE',repeat_kv:t('Partage K/V','K/V sharing'),split_heads:t('Séparer les têtes','Split heads'),merge_heads:t('Réunir les têtes','Merge heads'),attention_scores:t('Scores Q/K','Q/K scores'),causal_mask:t('Masque causal','Causal mask'),softmax:'Softmax',attention_mix:t('Mélanger les valeurs','Mix values')}
+  const labels:Record<string,string>={...languageOperationLabels(t),tokens:t('Tokens','Tokens'),embedding:t('Représentations apprises','Learned representations'),positions:t('Indices des positions','Position indices'),one_hot:'One-hot',flatten:t('Assembler les valeurs','Flatten values'),last_token:t('Dernière position','Last position'),linear:t('Couche linéaire','Linear layer'),activation:t('Activation','Activation'),dropout:'Dropout',layer_norm:'LayerNorm',rms_norm:'RMSNorm',add:t('Addition résiduelle','Residual addition'),multiply:t('Produit de porte','Gated product'),rope:'RoPE',repeat_kv:t('Partage K/V','K/V sharing'),split_heads:t('Séparer les têtes','Split heads'),merge_heads:t('Réunir les têtes','Merge heads'),attention_scores:t('Scores Q/K','Q/K scores'),causal_mask:t('Masque causal','Causal mask'),softmax:'Softmax',attention_mix:t('Mélanger les valeurs','Mix values')}
   const label=(node:LanguageNode)=>labels[node.kind]||node.kind
   const name=(group:StudyMechanism)=>group.kind==='attention'?t('Attention','Attention'):group.kind==='gated_ffn'?t('FFN à porte','Gated FFN'):t('MLP / FFN','MLP / FFN')
-  const summary=(node:LanguageNode)=>node.kind==='linear'?`${node.params.in_features??'?'} → ${node.params.out_features??'?'}`:Object.entries(node.params).filter(([key])=>key!=='bias').map(([key,value])=>`${key}=${value}`).join(' · ')
+  const summary = (node: LanguageNode) => languageOperationSummary(node,t)
   const shown=new Set<string>()
   type OverviewItem={node:LanguageNode;group?:never}|{group:StudyMechanism;node?:never}
   const items=graph.nodes.flatMap<OverviewItem>(node=>{

@@ -89,7 +89,7 @@ describe('Mechanisms are detailed on discovery and expandable on reuse', () => {
     expect(screen.queryByTestId('real-ffn-neuron-view')).toBeNull()
     fireEvent.click(disclosure)
     expect(disclosure.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(screen.getByRole('button', { name: /Activation name=relu/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Activation fonction=relu/ }))
     expect(select).toHaveBeenLastCalledWith('act')
     const props = renderNeurons.mock.calls[renderNeurons.mock.calls.length - 1][0]
     expect(props.graph.nodes.map((node: {id:string}) => node.id)).toEqual(['up','act','down'])
