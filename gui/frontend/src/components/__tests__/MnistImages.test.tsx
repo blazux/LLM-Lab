@@ -69,6 +69,60 @@ describe('MNIST image workflows',()=>{
     expect(screen.queryByRole('img',{name:'Real garment T-shirt / top'})).toBeNull()
   })
 
+  it.each(['examples','samples'] as const)('keeps a fixed test gallery restricted to test %s and filters its initial labels',async source=>{
+    const train={...examples(1,1)[0],split:'train'}
+    const validation={...examples(3,1)[0],split:'validation'}
+    const test=examples(2,1)[0],otherTest=examples(9,1)[0]
+    const choose=vi.fn(),load=vi.fn().mockResolvedValue({examples:[train,otherTest],offset:0,limit:12,total:1})
+    render(<DatasetInspector data={{...summary,examples:undefined,[source]:[train,test,validation,otherTest]}} t={t} locale="en" defaultSplit="train" fixedSplit="test" loadExamples={load} onSelectExample={choose}/>)
+    const split=screen.getByLabelText('Split to inspect') as HTMLSelectElement
+    expect(split.disabled).toBe(true)
+    expect(split.value).toBe('test')
+    expect(Array.from(split.options,option=>option.value)).toEqual(['test'])
+    expect(Array.from((screen.getByLabelText('Example to inspect') as HTMLSelectElement).options,option=>option.textContent)).toEqual(['1 · class 2 · Pullover · test','2 · class 9 · Ankle boot · test'])
+    fireEvent.click(screen.getByRole('button',{name:'Load this example for prediction'}))
+    expect(choose).toHaveBeenLastCalledWith(test)
+    fireEvent.change(screen.getByLabelText('Class to inspect'),{target:{value:'9'}})
+    expect(screen.getByRole('img',{name:'Real garment Ankle boot'})).toBeTruthy()
+    expect((screen.getByLabelText('Example to inspect') as HTMLSelectElement).options).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button',{name:'Load examples'}))
+    await waitFor(()=>expect(load).toHaveBeenLastCalledWith({offset:0,limit:12,split:'test',label:9}))
+    expect(screen.queryByRole('img',{name:'Real garment Trouser'})).toBeNull()
+    fireEvent.click(screen.getByRole('button',{name:'Load this example for prediction'}))
+    expect(choose).toHaveBeenLastCalledWith(otherTest)
+  })
+
+  it('resets the fixed gallery and class filter when the dataset fingerprint changes and rejects the previous page',async()=>{
+    let finish:(page:ExamplePage)=>void=()=>{}
+    const load=vi.fn().mockImplementationOnce(()=>new Promise<ExamplePage>(resolve=>{finish=resolve})).mockResolvedValue({examples:examples(5,1),offset:0,limit:12,total:1})
+    const {rerender}=render(<DatasetInspector data={summary} t={t} locale="en" fixedSplit="test" loadExamples={load}/>)
+    fireEvent.change(screen.getByLabelText('Class to inspect'),{target:{value:'9'}})
+    fireEvent.click(screen.getByRole('button',{name:'Load examples'}))
+    expect(load).toHaveBeenLastCalledWith({offset:0,limit:12,split:'test',label:9})
+    rerender(<DatasetInspector data={{...summary,fingerprint:'new-dataset',examples:examples(5,1)}} t={t} locale="en" fixedSplit="test" loadExamples={load}/>)
+    expect((screen.getByLabelText('Class to inspect') as HTMLSelectElement).value).toBe('')
+    expect((screen.getByLabelText('Split to inspect') as HTMLSelectElement).value).toBe('test')
+    expect(screen.getByRole('img',{name:'Real garment Sandal'})).toBeTruthy()
+    await act(async()=>finish({examples:examples(9,1),offset:0,limit:12,total:1}))
+    expect(screen.queryByRole('img',{name:'Real garment Ankle boot'})).toBeNull()
+    fireEvent.click(screen.getByRole('button',{name:'Load examples'}))
+    await waitFor(()=>expect(load).toHaveBeenLastCalledWith({offset:0,limit:12,split:'test'}))
+  })
+
+  it('keeps the split editable without fixedSplit and filters initial examples by the selected split',async()=>{
+    const train={...examples(1,1)[0],split:'train'},test=examples(2,1)[0]
+    const load=vi.fn().mockResolvedValue({examples:[test],offset:0,limit:12,total:1})
+    render(<DatasetInspector data={{...summary,examples:[train,test]}} t={t} locale="en" defaultSplit="train" loadExamples={load}/>)
+    const split=screen.getByLabelText('Split to inspect') as HTMLSelectElement
+    expect(split.disabled).toBe(false)
+    expect(screen.getByRole('img',{name:'Real garment Trouser'})).toBeTruthy()
+    fireEvent.change(split,{target:{value:'test'}})
+    expect(screen.queryByRole('img',{name:'Real garment Trouser'})).toBeNull()
+    expect(screen.getByRole('img',{name:'Real garment Pullover'})).toBeTruthy()
+    fireEvent.click(screen.getByRole('button',{name:'Load examples'}))
+    await waitFor(()=>expect(load).toHaveBeenLastCalledWith({offset:0,limit:12,split:'test'}))
+  })
+
   it('previews a784-pixel input without materializing784neuron elements',()=>{
     const graph:EducationGraph={nodes:[{id:'image',kind:'input',params:{features:784}},{id:'out',kind:'linear',params:{in_features:784,out_features:10}}],edges:[{source:'image',target:'out'}]}
     render(<NeuronNetwork graph={graph} locale="en" dataset="mnist" onSelectNode={()=>{}}/>)

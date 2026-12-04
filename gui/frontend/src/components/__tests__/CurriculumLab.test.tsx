@@ -4,6 +4,7 @@ import CurriculumLab from '../CurriculumLab'
 import * as api from '../../services/education'
 import * as achievements from '../../services/achievements'
 import type { EducationProject, EducationRun } from '../../services/education'
+import { grayscaleImageUrl, imageMetadata } from '../../utils/image-datasets'
 
 vi.mock('../../services/education', () => ({
   listEducationProjects: vi.fn(), saveEducationProject: vi.fn(), listEducationRuns: vi.fn(), getEducationRun: vi.fn(), startEducationRun: vi.fn(),
@@ -587,8 +588,60 @@ describe('Open classification workshops', {timeout:10_000}, () => {
 })
 
 
-describe('MNIST and Fashion-MNIST integration',()=>{
+describe('MNIST and Fashion-MNIST integration',{timeout:15_000},()=>{
   const metadata={dataset:'fashion_mnist',fingerprint:'fashion-real-splits',image:{width:28,height:28,pixel_max:255},classes:10,total_examples:70000,examples:[],splits:{train:54000,validation:6000,test:10000}}
+  it('tests a held-out MNIST image without transforming its pixels or passing the expected answer to the model',async()=>{
+    const project=predictionProject();project.task={dataset:'mnist',normalization:'unit',noise:0,train_fraction:.9,validation_fraction:.1}
+    project.graph.nodes[0].params.features=784;project.graph.nodes[1].params.in_features=784
+    const run=checkpointRun(project);run.events.push({type:'dataset',artifact:'dataset.json'})
+    localStorage.setItem('llmlab-education-draft:01',JSON.stringify(project))
+    vi.mocked(api.listEducationRuns).mockResolvedValue([run]);vi.mocked(api.getEducationRun).mockResolvedValue(run)
+    vi.mocked(api.getEducationArtifact).mockResolvedValue({...metadata,dataset:'mnist'})
+    const inputs=Array.from({length:784},(_,i)=>i===70?255:0)
+    vi.mocked(api.educationDatasetExamples).mockResolvedValue({examples:[{index:60001,inputs,label:0,split:'test'}],offset:0,limit:12,total:1})
+    vi.mocked(api.predictEducationRun).mockResolvedValue(predicted(inputs,9))
+    render(<CurriculumLab chapterId="01"/>)
+    await within(screen.getByLabelText('Tentative')).findByRole('option',{name:new RegExp(`^${run.id.slice(0,8)} ·`)})
+    fireEvent.change(screen.getByLabelText('Tentative'),{target:{value:run.id}})
+    const demo=within(screen.getByRole('heading',{name:'Test du modèle'}).closest('section')!)
+    fireEvent.click(demo.getByText('Choisir une image du test MNIST'))
+    fireEvent.click(await demo.findByRole('button',{name:'Charger des exemples'}))
+    expect(api.educationDatasetExamples).toHaveBeenLastCalledWith(project.task,42,{offset:0,limit:12,split:'test'})
+    fireEvent.click(await demo.findByRole('button',{name:'Charger cet exemple à prédire'}))
+    expect(demo.getByRole('img',{name:'Pixels envoyés au modèle'}).getAttribute('src')).toBe(grayscaleImageUrl(inputs,imageMetadata('mnist')))
+    expect(demo.getByText('Étiquette attendue: 0')).toBeTruthy()
+    expect(api.predictEducationRun).not.toHaveBeenCalled()
+    fireEvent.click(demo.getByRole('button',{name:'Prédire l’exemple'}))
+    await demo.findByText('Chiffre reconnu: 9')
+    expect(demo.getByText('Réponse incorrecte · attendu 0')).toBeTruthy()
+    expect(api.predictEducationRun).toHaveBeenLastCalledWith(run.id,[inputs])
+    expect(demo.getByRole('img',{name:'Image utilisée pour cette prédiction'}).getAttribute('src')).toBe(grayscaleImageUrl(inputs,imageMetadata('mnist')))
+    fireEvent.click(demo.getByLabelText('Effacer le dessin · Exemple à prédire'))
+    expect(demo.queryByText('Chiffre reconnu: 9')).toBeNull()
+    expect(demo.queryByText('Réponse incorrecte · attendu 0')).toBeNull()
+    expect(demo.getByRole('img',{name:'Pixels envoyés au modèle'}).getAttribute('src')).toBe(grayscaleImageUrl(Array(784).fill(0),imageMetadata('mnist')))
+    expect(api.startEducationRun).not.toHaveBeenCalled()
+  })
+
+  it('sends a freehand MNIST drawing unchanged and uses its manual label only to read the result',async()=>{
+    const project=predictionProject();project.task={...project.task,dataset:'mnist',train_fraction:.9,validation_fraction:.1}
+    project.graph.nodes[0].params.features=784;project.graph.nodes[1].params.in_features=784
+    vi.mocked(api.predictEducationRun).mockImplementation(async(_id,inputs)=>predicted(inputs[0],9))
+    const {record}=await openCheckpointStudy(project)
+    const demo=within(screen.getByRole('heading',{name:'Test du modèle'}).closest('section')!)
+    fireEvent.click(demo.getByLabelText('Exemple à prédire 100'))
+    const input=Array.from(demo.getByRole('group',{name:'Exemple à prédire'}).querySelectorAll('[data-pixel]')).map(element=>Number(element.getAttribute('title')?.split(': ')[1]))
+    expect(input[99]).toBe(255)
+    fireEvent.change(demo.getByLabelText('Chiffre dessiné (facultatif)'),{target:{value:'0'}})
+    fireEvent.click(demo.getByRole('button',{name:'Prédire l’exemple'}))
+    await demo.findByText('Chiffre reconnu: 9')
+    expect(api.predictEducationRun).toHaveBeenCalledExactlyOnceWith(record.id,[input])
+    expect(demo.getByText('Réponse incorrecte · attendu 0')).toBeTruthy()
+    fireEvent.click(demo.getByLabelText('Effacer le dessin · Exemple à prédire'))
+    expect((demo.getByLabelText('Chiffre dessiné (facultatif)') as HTMLSelectElement).value).toBe('')
+    fireEvent.click(demo.getByRole('button',{name:'Prédire l’exemple'}))
+    await waitFor(()=>expect(api.predictEducationRun).toHaveBeenNthCalledWith(2,record.id,[Array(784).fill(0)]))
+  })
   it('prepares MNIST metadata without changing the construction or fetching images',async()=>{
     const project=configuredProject();project.task={dataset:'mnist',normalization:'unit',noise:0,train_fraction:.9,validation_fraction:.1}
     project.graph.nodes[0].params.features=784;project.graph.nodes[1].params.in_features=784

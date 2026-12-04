@@ -43,7 +43,7 @@ describe('numeric tutorials beside workshop controls', () => {
     expect(sections.network.steps.map(step => step.id)).toEqual(['01', '02', '03', '04'])
     expect(sections.data.steps.map(step => step.id)).toEqual(['05'])
     expect(sections.training.steps.map(step => step.id)).toEqual(['09'])
-    expect(sections.try.steps.map(step => step.id)).toEqual(['10', 'fashion'])
+    expect(sections.try.steps.map(step => step.id)).toEqual(['10', '11', 'fashion'])
     expect(sections.observation.steps.map(step => step.id)).toEqual(['curves', 'capture'])
     for (const locale of locales) {
       const network = sections.network.steps.map(step => step.body[locale]).join(' ')
