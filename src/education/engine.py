@@ -333,29 +333,34 @@ def _normalization(task, inputs):
     return inputs / divisor if divisor is not None and task['normalization'] == 'unit' else inputs
 
 
-def _evaluate(model, data, device):
+def _evaluate(model, data, device, splits=None):
+    was_training = model.training
     model.eval()
     result = {}
-    with torch.no_grad():
-        for name, indices in data['indices'].items():
-            count = len(indices)
-            confusion = torch.zeros(data['classes'], data['classes'], dtype=torch.long)
-            total_loss, correct = 0.0, 0
-            # Batch evaluation is independent of the student training batch size.
-            for batch in indices.split(256):
-                logits = model(data['inputs'][batch].to(device))
-                if not torch.isfinite(logits).all():
-                    raise EducationError('Evaluation produced non-finite logits.', 'nonfinite')
-                targets = data['targets'][batch].to(device)
-                total_loss += float(F.cross_entropy(logits, targets, reduction='sum'))
-                predictions = logits.argmax(-1)
-                correct += int((predictions == targets).sum())
-                pairs = targets.cpu()*data['classes'] + predictions.cpu()
-                confusion += torch.bincount(pairs, minlength=data['classes']**2).reshape(data['classes'], data['classes'])
-            result[name] = dict(count=count, loss=total_loss / count if count else None,
-                                accuracy=correct / count if count else None,
-                                confusion_matrix=confusion.tolist(), confusion_axes=dict(rows='actual', columns='predicted'))
-    return result
+    try:
+        with torch.no_grad():
+            for name in data['indices'] if splits is None else splits:
+                indices = data['indices'][name]
+                count = len(indices)
+                confusion = torch.zeros(data['classes'], data['classes'], dtype=torch.long)
+                total_loss, correct = 0.0, 0
+                # Batch evaluation is independent of the student training batch size.
+                for batch in indices.split(256):
+                    logits = model(data['inputs'][batch].to(device))
+                    if not torch.isfinite(logits).all():
+                        raise EducationError('Evaluation produced non-finite logits.', 'nonfinite')
+                    targets = data['targets'][batch].to(device)
+                    total_loss += float(F.cross_entropy(logits, targets, reduction='sum'))
+                    predictions = logits.argmax(-1)
+                    correct += int((predictions == targets).sum())
+                    pairs = targets.cpu()*data['classes'] + predictions.cpu()
+                    confusion += torch.bincount(pairs, minlength=data['classes']**2).reshape(data['classes'], data['classes'])
+                result[name] = dict(count=count, loss=total_loss / count if count else None,
+                                    accuracy=correct / count if count else None,
+                                    confusion_matrix=confusion.tolist(), confusion_axes=dict(rows='actual', columns='predicted'))
+        return result
+    finally:
+        model.train(was_training)
 
 
 def _view(tensor, limit=64):
@@ -473,6 +478,18 @@ def run_training(request: dict, output_dir: Path, emit: Callable, should_stop: C
     checkpoint_path = output_dir / 'checkpoint.pt'
     _save_checkpoint(checkpoint_path, model, optimizer, request, data['fingerprint'], epoch, next_batch, step)
     emit(dict(type='checkpoint', artifact='checkpoint.pt', epoch=epoch, step=step))
+
+    def emit_evaluation_metrics(stage):
+        values = _evaluate(model, data, device, splits=('train', 'validation'))
+        emit(dict(type='metric', step=step, epoch=epoch, phase='evaluation', evaluation_stage=stage,
+                  train_loss=values['train']['loss'], validation_loss=values['validation']['loss'],
+                  train_accuracy=values['train']['accuracy'], validation_accuracy=values['validation']['accuracy'],
+                  train_count=values['train']['count'], validation_count=values['validation']['count']))
+        return values
+
+    # Measure these exact weights before any update. A resumed checkpoint keeps
+    # its actual step and epoch; it is never presented as a fresh initialization.
+    emit_evaluation_metrics('resumed_checkpoint' if request.get('resume_from') else 'initial')
     stopped = False
     last_evaluation = None
     train_indices = data['indices']['train']
@@ -535,10 +552,7 @@ def run_training(request: dict, output_dir: Path, emit: Callable, should_stop: C
             break
         epoch += 1
         next_batch = 0
-        last_evaluation = _evaluate(model, data, device)
-        emit(dict(type='metric', step=step, epoch=epoch, train_loss=last_evaluation['train']['loss'],
-                  validation_loss=last_evaluation['validation']['loss'], train_accuracy=last_evaluation['train']['accuracy'],
-                  validation_accuracy=last_evaluation['validation']['accuracy'], phase='evaluation'))
+        last_evaluation = emit_evaluation_metrics('epoch_end')
         _save_checkpoint(checkpoint_path, model, optimizer, request, data['fingerprint'], epoch, next_batch, step)
         emit(dict(type='checkpoint', artifact='checkpoint.pt', epoch=epoch, step=step))
     evaluation = _evaluate(model, data, device)

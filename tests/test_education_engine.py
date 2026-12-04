@@ -3,6 +3,7 @@ import copy
 import csv
 import gzip
 import json
+import math
 from pathlib import Path
 import sys
 import tempfile
@@ -142,6 +143,84 @@ class EducationEngineTests(unittest.TestCase):
         self.assertEqual(result['step'], 1)
         self.assertEqual(len([event for event in events if event['type'] == 'observation']), 1)
 
+    def test_initial_metric_measures_zero_logits_before_updates_without_touching_test_or_checkpoint(self):
+        request = configuration('digits', hidden=(), epochs=1)
+        request['task'].update(only_personal=True, personal_samples=[
+            dict(inputs=[0.] * 64, label=3, split=split)
+            for split in ['train'] * 4 + ['validation', 'test']])
+        request['training'].update(optimizer='sgd', learning_rate=1., batch_size=64)
+        data = prepare_dataset(request['task'], 42)
+        inputs = data['inputs']
+        test_indexes = set(data['indices']['test'].tolist())
+        test_reads = []
+        class WatchedInputs:
+            def __getitem__(self, indexes):
+                test_reads.extend(index for index in indexes.tolist() if index in test_indexes)
+                return inputs[indexes]
+        data['inputs'] = WatchedInputs()
+        initialized = []
+        def zero_model(value):
+            model = VisualMLP(value)
+            with torch.no_grad():
+                for parameter in model.parameters():
+                    parameter.zero_()
+            initialized.append(model)
+            return model
+        events = []
+        checkpoint = self.directory / 'initial-metric' / 'checkpoint.pt'
+        before_metric = {}
+        def emit(event):
+            events.append(event)
+            if event['type'] == 'checkpoint' and event['step'] == 0:
+                before_metric.update(rng=torch.get_rng_state().clone(), checkpoint=checkpoint.read_bytes())
+            if event['type'] == 'metric' and event.get('evaluation_stage') == 'initial':
+                self.assertEqual(test_reads, [])
+                self.assertTrue(torch.equal(before_metric['rng'], torch.get_rng_state()))
+                self.assertEqual(checkpoint.read_bytes(), before_metric['checkpoint'])
+                self.assertTrue(all(torch.count_nonzero(value) == 0 for value in initialized[0].parameters()))
+        original_step = torch.optim.SGD.step
+        updates = []
+        def measured_step(optimizer, *args, **kwargs):
+            self.assertTrue(any(event.get('evaluation_stage') == 'initial' for event in events))
+            self.assertEqual(test_reads, [])
+            updates.append(True)
+            return original_step(optimizer, *args, **kwargs)
+        with patch.object(engine, 'VisualMLP', side_effect=zero_model), \
+             patch.object(engine, 'prepare_dataset', return_value=data), \
+             patch.object(torch.optim.SGD, 'step', new=measured_step):
+            run_training(request, checkpoint.parent, emit, lambda: False)
+        metrics = [event for event in events if event['type'] == 'metric']
+        initial = metrics[0]
+        self.assertEqual((initial['step'], initial['epoch'], initial['phase'], initial['evaluation_stage']),
+                         (0, 0, 'evaluation', 'initial'))
+        self.assertEqual((initial['train_count'], initial['validation_count']), (4, 1))
+        self.assertAlmostEqual(initial['train_loss'], math.log(10), places=6)
+        self.assertAlmostEqual(initial['validation_loss'], math.log(10), places=6)
+        self.assertFalse(any(key.startswith('test') for key in initial))
+        self.assertEqual(len(updates), 1)
+        self.assertEqual(metrics[1]['evaluation_stage'], 'epoch_end')
+        self.assertEqual(metrics[1]['step'], 1)
+        self.assertLess(metrics[1]['train_loss'], initial['train_loss'])
+        self.assertTrue(test_reads)  # The final evaluation still measures held-out test data.
+
+    def test_evaluation_restores_dropout_mode_and_preserves_rng_parameters_and_gradients(self):
+        model = torch.nn.Sequential(torch.nn.Dropout(.8), torch.nn.Linear(2, 2))
+        model.train()
+        state = copy.deepcopy(model.state_dict())
+        rng = torch.get_rng_state().clone()
+        data = dict(inputs=torch.tensor([[1., 2.], [3., 4.], [5., 6.]]), targets=torch.tensor([0, 1, 0]),
+                    classes=2, indices=dict(train=torch.tensor([0]), validation=torch.tensor([1]), test=torch.tensor([2])))
+        first = engine._evaluate(model, data, torch.device('cpu'), splits=('train', 'validation'))
+        second = engine._evaluate(model, data, torch.device('cpu'), splits=('train', 'validation'))
+        self.assertEqual(set(first), {'train', 'validation'})
+        self.assertEqual(first, second)
+        self.assertTrue(model.training)
+        self.assertTrue(model[0].training)
+        self.assertTrue(torch.equal(torch.get_rng_state(), rng))
+        for key, value in state.items():
+            torch.testing.assert_close(model.state_dict()[key], value, rtol=0, atol=0)
+        self.assertTrue(all(parameter.grad is None for parameter in model.parameters()))
+
     def test_stop_and_resume_with_dropout_equals_uninterrupted_training(self):
         request = configuration(hidden=(12,), epochs=3)
         # Insert dropout explicitly into the existing chain.
@@ -150,7 +229,7 @@ class EducationEngineTests(unittest.TestCase):
         request['graph']['nodes'].append(dict(id='drop', kind='dropout', params=dict(p=.25)))
         request['graph']['edges'][-1] = dict(source=previous, target='drop')
         request['graph']['edges'].append(dict(source='drop', target=last))
-        complete, _, full_dir = self.run_model(request, 'complete')
+        complete, complete_events, full_dir = self.run_model(request, 'complete')
         calls = 0
         def stop():
             nonlocal calls
@@ -162,7 +241,7 @@ class EducationEngineTests(unittest.TestCase):
         resumed_request['resume_from'] = str(stopped_dir / 'checkpoint.pt')
         # Moving a visual node does not change the computation or invalidate resume.
         resumed_request['graph']['nodes'][1]['position'] = dict(x=300, y=100)
-        resumed, _, resumed_dir = self.run_model(resumed_request, 'resumed')
+        resumed, resumed_events, resumed_dir = self.run_model(resumed_request, 'resumed')
         self.assertEqual(resumed['status'], 'completed')
         self.assertEqual(resumed['step'], complete['step'])
         full = torch.load(full_dir / 'checkpoint.pt', weights_only=True)
@@ -170,6 +249,18 @@ class EducationEngineTests(unittest.TestCase):
         for name in full['model_state']:
             torch.testing.assert_close(resumed_checkpoint['model_state'][name], full['model_state'][name], rtol=0, atol=0)
         self.assertEqual(resumed['evaluation'], complete['evaluation'])
+        first_metric = next(event for event in resumed_events if event['type'] == 'metric')
+        self.assertEqual(first_metric['evaluation_stage'], 'resumed_checkpoint')
+        self.assertGreater(first_metric['step'], 0)
+        self.assertEqual((first_metric['step'], first_metric['epoch']), (partial['step'], partial['epoch']))
+        saved = torch.load(stopped_dir / 'checkpoint.pt', weights_only=True)
+        source = VisualMLP(saved['graph'])
+        source.load_state_dict(saved['model_state'])
+        expected = engine._evaluate(source, prepare_dataset(request['task'], 42), torch.device('cpu'), splits=('train', 'validation'))
+        self.assertEqual(first_metric['train_loss'], expected['train']['loss'])
+        self.assertEqual(first_metric['validation_loss'], expected['validation']['loss'])
+        initial = next(event for event in complete_events if event['type'] == 'metric')
+        self.assertNotEqual(first_metric['train_loss'], initial['train_loss'])
         bad = copy.deepcopy(resumed_request)
         bad['task']['noise'] = .01
         with self.assertRaises(EducationError) as error:

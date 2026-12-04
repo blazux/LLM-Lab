@@ -33,6 +33,10 @@ export function localizeError(message: string, locale: Locale): string {
   if (Object.prototype.hasOwnProperty.call(messages, message)) return messages[message]
   if (/^Request failed with status code \d+$/.test(message)) return `Le serveur a refusé la demande (HTTP ${message.match(/\d+$/)?.[0]}).`
   if (/^EducationError: /.test(message)) return localizeError(message.slice(16), locale)
+  const dimensions = message.match(/^Layer expects (\d+) inputs; its predecessor outputs (\d+)\.$/)
+  if (dimensions) return `Cette couche attend ${dimensions[1]} valeurs, mais la précédente en produit ${dimensions[2]}.`
+  const dataset = message.match(/^The dataset has (\d+) inputs; the graph expects (\d+)\.$/)
+  if (dataset) return `Les données fournissent ${dataset[1]} valeurs, mais le réseau en attend ${dataset[2]}.`
   if (message.startsWith('La demande a échoué.')) return message
   return `La demande a échoué. Détail technique : ${message}`
 }

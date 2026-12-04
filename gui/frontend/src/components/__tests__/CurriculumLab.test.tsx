@@ -588,6 +588,55 @@ describe('Open classification workshops', {timeout:10_000}, () => {
 })
 
 
+describe('numeric training failure visibility',{timeout:15_000},()=>{
+  it('brings a polled dimension failure beside launch controls while retaining checkpoint metrics',async()=>{
+    const project=configuredProject(),request={graph:configuredProject().graph,task:configuredProject().task,training:configuredProject().training}
+    localStorage.setItem('llmlab-education-draft:01',JSON.stringify(project))
+    vi.mocked(api.startEducationRun).mockResolvedValue({id:'broken-dimensions',status:'running',request,events:[]})
+    vi.mocked(api.getEducationRun).mockResolvedValue({id:'broken-dimensions',status:'error',request,
+      error:{code:'dimension_mismatch',message:'EducationError: Layer expects 512 inputs; its predecessor outputs 784.',node_id:'hidden-1'},
+      events:[{type:'checkpoint',artifact:'checkpoint.pt'},{type:'metric',step:3000,epoch:1,train_loss:.13,validation_loss:.179}]})
+    render(<CurriculumLab chapterId="01"/>)
+    fireEvent.click(screen.getByRole('button',{name:'Lancer l’expérience'}))
+    const alert=await screen.findByRole('alert',{name:'Erreur de cette tentative'})
+    expect(alert.closest('#numeric-training')).toBeTruthy()
+    expect(within(alert).getByText('Cette couche attend 512 valeurs, mais la précédente en produit 784.')).toBeTruthy()
+    expect(within(alert).getByRole('button',{name:'Sélectionner la brique'})).toBeTruthy()
+    expect(within(alert).getByRole('link',{name:'Journal du processus'}).getAttribute('href')).toBe('/api/education/runs/broken-dimensions/log')
+    expect(document.activeElement).toBe(alert)
+    expect(screen.getByRole('img',{name:'Courbes de perte'})).toBeTruthy()
+  })
+
+  it.each([
+    [{code:'out_of_memory',message:'RuntimeError: CUDA out of memory. Tried to allocate 2 GiB.'},'Mémoire GPU CUDA insuffisante.'],
+    [undefined,'Le processus de calcul s’est interrompu sans fournir de message. Consulter le journal.'],
+  ] as const)('shows terminal errors without requiring an error detail disclosure',async(error,message)=>{
+    const project=configuredProject()
+    localStorage.setItem('llmlab-education-draft:01',JSON.stringify(project))
+    vi.mocked(api.startEducationRun).mockResolvedValue({id:'failed-at-start',status:'error',events:[],error})
+    render(<CurriculumLab chapterId="01"/>)
+    fireEvent.click(screen.getByRole('button',{name:'Lancer l’expérience'}))
+    const alert=await screen.findByRole('alert',{name:'Erreur de cette tentative'})
+    const explanation=within(alert).getAllByText(message,{selector:'p'}).find(element=>!element.closest('details'))
+    expect(explanation).toBeTruthy()
+    expect(alert.closest('#numeric-training')).toBeTruthy()
+    expect(document.activeElement).toBe(alert)
+  })
+
+  it('reports a rejected launch beside its button',async()=>{
+    const project=configuredProject()
+    localStorage.setItem('llmlab-education-draft:01',JSON.stringify(project))
+    vi.mocked(api.startEducationRun).mockRejectedValue(new Error('Training service unavailable'))
+    render(<CurriculumLab chapterId="01"/>)
+    fireEvent.click(screen.getByRole('button',{name:'Lancer l’expérience'}))
+    const alert=await screen.findByRole('alert',{name:'Erreur de cette tentative'})
+    expect(within(alert).getByText('Impossible de lancer l’entraînement')).toBeTruthy()
+    expect(within(alert).getAllByText('Training service unavailable').length).toBeGreaterThan(0)
+    expect(alert.closest('#numeric-training')).toBeTruthy()
+    expect(document.activeElement).toBe(alert)
+  })
+})
+
 describe('MNIST and Fashion-MNIST integration',{timeout:15_000},()=>{
   const metadata={dataset:'fashion_mnist',fingerprint:'fashion-real-splits',image:{width:28,height:28,pixel_max:255},classes:10,total_examples:70000,examples:[],splits:{train:54000,validation:6000,test:10000}}
   it('tests a held-out MNIST image without transforming its pixels or passing the expected answer to the model',async()=>{
