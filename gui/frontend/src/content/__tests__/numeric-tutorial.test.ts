@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CHAPTERS, type Locale } from '../curriculum'
-import { NUMERIC_NORMALIZATION_LABELS, NUMERIC_TUTORIAL_STAGES, NUMERIC_TUTORIALS, type NumericTutorialField } from '../numeric-tutorial'
+import { CHAPTER_ONE_FASHION_EXTENSION, NUMERIC_NORMALIZATION_LABELS, NUMERIC_TUTORIAL_STAGES, NUMERIC_TUTORIALS, type NumericTutorialField } from '../numeric-tutorial'
 
 const locales: Locale[] = ['fr', 'en']
 const fields: NumericTutorialField[] = ['dataset', 'normalization', 'noise', 'train_fraction', 'validation_fraction', 'test_fraction', 'epochs', 'batch_size', 'learning_rate', 'seed', 'weight_decay', 'optimizer', 'device']
@@ -43,7 +43,7 @@ describe('numeric tutorials beside workshop controls', () => {
     expect(sections.network.steps.map(step => step.id)).toEqual(['01', '02', '03', '04'])
     expect(sections.data.steps.map(step => step.id)).toEqual(['05', 'variation'])
     expect(sections.training.steps.map(step => step.id)).toEqual(['09'])
-    expect(sections.try.steps.map(step => step.id)).toEqual(['10', '11', 'fashion'])
+    expect(sections.try.steps.map(step => step.id)).toEqual(['10', '11'])
     expect(sections.observation.steps.map(step => step.id)).toEqual(['curves', 'capture'])
     for (const locale of locales) {
       const network = sections.network.steps.map(step => step.body[locale]).join(' ')
@@ -56,7 +56,7 @@ describe('numeric tutorials beside workshop controls', () => {
       expect(network).not.toContain('0,001')
       expect(network).not.toContain('0.001')
       expect(sections.training.steps.map(step => step.body[locale]).join(' ')).not.toMatch(/graine|seed/i)
-      for (const stage of ['data', 'training', 'observation', 'try'] as const) {
+      for (const stage of NUMERIC_TUTORIAL_STAGES) {
         expect(sections[stage].steps.every(step => !/^\d+\./.test(step.title[locale]))).toBe(true)
       }
     }
@@ -130,8 +130,8 @@ describe('numeric tutorials beside workshop controls', () => {
       expect(tutorial.fields.train_fraction[locale]).toContain(locale==='fr'?'54 000':'54,000')
       expect(tutorial.fields.validation_fraction[locale]).toContain(locale==='fr'?'6 000':'6,000')
       expect(tutorial.fields.test_fraction[locale]).toContain(locale==='fr'?'10 000':'10,000')
-      expect(tutorial.sections.try.steps.find(step=>step.id==='fashion')!.body[locale]).toContain('784')
-      expect(tutorial.sections.try.steps.find(step=>step.id==='fashion')!.body[locale]).toContain(locale==='fr'?'nouveaux poids':'new weights')
+      expect(CHAPTER_ONE_FASHION_EXTENSION.body[locale]).toContain('784')
+      expect(CHAPTER_ONE_FASHION_EXTENSION.body[locale]).toContain(locale==='fr'?'nouveaux poids':'new weights')
     }
     expect(NUMERIC_TUTORIALS['02'].fields.normalization.fr).toContain('diviser par 255')
     expect(NUMERIC_TUTORIALS['02'].fields.batch_size.fr).toContain('64')
@@ -179,4 +179,5 @@ describe('numeric tutorials beside workshop controls', () => {
       expect(tutorial.sections.network.steps.some(step => step.body[locale].includes('−15°'))).toBe(false)
     }
   })
+
 })

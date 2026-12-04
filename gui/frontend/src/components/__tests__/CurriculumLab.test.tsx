@@ -442,7 +442,10 @@ describe('Open classification workshops', {timeout:10_000}, () => {
     localStorage.setItem('llmlab-education-locale',locale)
     render(<CurriculumLab chapterId="01"/>)
     expect(screen.getAllByRole('heading',{name:problem})).toHaveLength(1)
-    expect(screen.getAllByText(concepts,{selector:'summary'})).toHaveLength(1)
+    expect(screen.getAllByRole('heading',{name:concepts})).toHaveLength(1)
+    const introduction=document.getElementById('chapter-introduction')!
+    expect(introduction.contains(screen.getByRole('heading',{name:problem}))).toBe(true)
+    expect(introduction.contains(screen.getByRole('heading',{name:concepts}))).toBe(true)
     const networkPanel=screen.getByRole('heading',{name:network}).closest('section')!
     const normalizationGroup=screen.getByRole('group',{name:normalization})
     const normalizationHint=document.getElementById(normalizationGroup.getAttribute('aria-describedby')!.split(' ')[0])!
@@ -456,6 +459,37 @@ describe('Open classification workshops', {timeout:10_000}, () => {
     expect(dataPanel.contains(seed)).toBe(true)
     expect(seed.compareDocumentPosition(screen.getByRole('button',{name:prepareLabel}))&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(dataPanel.compareDocumentPosition(screen.getByRole('button',{name:launchLabel}))&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it.each(['fr','en'] as const)('groups chapter 1 into an introduction, four ordered steps and a conclusion in %s',async locale=>{
+    localStorage.setItem('llmlab-education-locale',locale)
+    const onChapter=vi.fn()
+    render(<CurriculumLab chapterId="01" onChapter={onChapter}/>)
+    const headings=screen.getAllByRole('heading',{level:2}).map(heading=>heading.textContent)
+    expect(headings.slice(0,6)).toEqual(locale==='fr'?[
+      'Introduction','Étape 1 — Préparation du modèle','Étape 2 — Préparation des données d’entraînement','Étape 3 — Entraînement','Étape 4 — Tests','Conclusion',
+    ]:[
+      'Introduction','Step 1 — Model preparation','Step 2 — Training data preparation','Step 3 — Training','Step 4 — Tests','Conclusion',
+    ])
+    const stage=(number:number)=>document.getElementById(`chapter-step-${number}`)!
+    const label=(fr:string,en:string)=>locale==='fr'?fr:en
+    expect(stage(1).contains(screen.getByLabelText(label('Nom du projet','Project name')))).toBe(true)
+    expect(stage(1).contains(screen.getByRole('button',{name:label('+ Entrée','+ Input')}))).toBe(true)
+    expect(stage(2).contains(screen.getByLabelText(label('Jeu de données','Dataset')))).toBe(true)
+    expect(stage(3).contains(screen.getByRole('button',{name:label('Lancer l’expérience','Run the experiment')}))).toBe(true)
+    expect(stage(3).contains(screen.getByLabelText(label('Tentative','Attempt')))).toBe(true)
+    expect(stage(4).contains(screen.getByLabelText(label('Exemple à prédire','Example to predict')))).toBe(true)
+    const conclusion=document.getElementById('chapter-conclusion')!
+    const extension=screen.getByText(label('Extension : reconnaître des vêtements','Extension: recognize clothing'),{selector:'summary'})
+    expect(conclusion.contains(extension)).toBe(true)
+    expect(stage(4).contains(extension)).toBe(false)
+    expect(conclusion.contains(screen.getByText(label('Pistes à essayer','Things to try'),{selector:'summary'}))).toBe(true)
+    expect(screen.getByRole('navigation',{name:label('Parcours du chapitre','Chapter journey')}).querySelectorAll('a')).toHaveLength(6)
+    fireEvent.click(within(conclusion).getByRole('button',{name:/^(Chapitre|Chapter) 2 —/}))
+    expect(onChapter).toHaveBeenLastCalledWith('02')
+    expect(document.getElementById('chapter-step-1')).toBeNull()
+    expect(screen.getByRole('heading',{name:label('Entraînement','Training')})).toBeTruthy()
+    expect(api.startEducationRun).not.toHaveBeenCalled()
   })
 
   it('allows four explicit layers of 1024 neurons and saves an incomplete graph unchanged', async () => {
@@ -486,6 +520,7 @@ describe('Open classification workshops', {timeout:10_000}, () => {
     fireEvent.click(screen.getByRole('button',{name:'+ Linear'}))
     fireEvent.change(screen.getByLabelText('Input dimension'),{target:{value:'64'}})
     fireEvent.change(screen.getByLabelText('Number of neurons'),{target:{value:'16'}})
+    fireEvent.click(screen.getByText('Reusable blocks (optional)',{selector:'summary'}))
     fireEvent.change(screen.getByLabelText('Block name'),{target:{value:'My projection'}})
     fireEvent.click(screen.getByRole('button',{name:'Save a version'}))
     fireEvent.click(screen.getByRole('button',{name:'Insert'}))

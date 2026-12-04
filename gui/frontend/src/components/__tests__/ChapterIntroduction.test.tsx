@@ -4,30 +4,50 @@ import { CHAPTERS } from '../../content/curriculum'
 import ChapterIntroduction from '../ChapterIntroduction'
 
 describe('Explain mechanisms before building', () => {
-  it('places problem and concrete goal before the first MLP explanation', () => {
+  it('groups the problem, goal and visible MLP definition in a compact introduction with the network selected', () => {
     const chapter = CHAPTERS.find(chapter => chapter.id === '01')!
     const original = JSON.stringify(chapter)
     const { container } = render(<ChapterIntroduction chapter={chapter} locale="fr"/>)
-    const headings = Array.from(container.querySelectorAll('h2,h3')).map(heading => heading.textContent)
-    expect(headings).toEqual(['Le problème', 'Objectif du chapitre', 'Comprendre le mécanisme'])
-    expect(screen.getByText('Un MLP : un perceptron multicouche')).toBeTruthy()
-    expect(screen.getByText(/Chaque connexion multiplie une entrée/)).toBeTruthy()
-    expect(screen.getByRole('img', {name:'Trois entrées sont pondérées, additionnées avec un biais puis transformées par ReLU'})).toBeTruthy()
-    expect(screen.getByText(/Illustration du mécanisme, sans poids ni prédictions calculés/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', {name:'Un réseau'}))
+    expect(container.querySelectorAll('section')).toHaveLength(1)
+    const headings = Array.from(container.querySelectorAll('h2,h3,h4')).slice(0,3).map(heading => heading.textContent)
+    expect(headings).toEqual(['Le problème', 'Objectif du chapitre', 'Comprendre le MLP'])
+    expect(container.querySelector('h2')).toBeNull()
+    expect(screen.getByRole('heading', {name:'Le problème',level:3})).toBeTruthy()
+    expect(screen.getByRole('heading', {name:'Objectif du chapitre',level:4})).toBeTruthy()
+    expect(screen.getByRole('heading', {name:'Comprendre le MLP',level:3})).toBeTruthy()
+    expect(screen.getByText(chapter.learning!.problem.fr)).toBeTruthy()
+    expect(screen.getByText(chapter.objective.fr)).toBeTruthy()
+    expect(screen.getByText(/MLP signifie « multilayer perceptron »/).closest('details')).toBeNull()
+    expect(Array.from(container.querySelectorAll('details')).every(details => !details.open)).toBe(true)
     expect(screen.getByRole('button', {name:'Un réseau'}).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('img', {name:'Exemple de MLP : 784 entrées, couches cachées de 256, 128 et 64 neurones, puis 10 sorties'})).toBeTruthy()
+    const network = screen.getByRole('img', {name:'Exemple de MLP : 784 entrées, couches cachées de 256, 128 et 64 neurones, puis 10 sorties'})
+    expect(network.getAttribute('width')).toBe('480')
+    expect(network.getAttribute('height')).toBe('160')
+    expect(network.style.maxWidth).toBe('480px')
+    expect(network.classList.contains('w-full')).toBe(true)
+    expect(network.getAttribute('class')).not.toContain('min-w-')
+    expect(container.querySelectorAll('svg')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', {name:'Un neurone'}))
+    expect(screen.getByRole('button', {name:'Un neurone'}).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('img', {name:'Trois entrées sont pondérées, additionnées avec un biais puis transformées par ReLU'})).toBeTruthy()
+    expect(screen.getByText(/Chaque entrée x est multipliée par un poids w/)).toBeTruthy()
     expect(JSON.stringify(chapter)).toBe(original)
   })
 
-  it('keeps explanations bilingual and clearly separates illustrative values from calculated observations', () => {
+  it('keeps the compact explanation bilingual and reveals additional calculations only on request', () => {
     const chapter = CHAPTERS.find(chapter => chapter.id === '01')!
     render(<ChapterIntroduction chapter={chapter} locale="en"/>)
     expect(screen.getByRole('heading', {name:'The problem'})).toBeTruthy()
-    expect(screen.getByText('An MLP: a multilayer perceptron')).toBeTruthy()
-    expect(screen.getByText(/Mechanism illustration without computed weights or predictions/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', {name:'A network'}))
-    expect(screen.getByText(/each neuron of a linear layer receives every value/)).toBeTruthy()
+    expect(screen.getByText(/MLP stands for multilayer perceptron/).closest('details')).toBeNull()
+    expect(screen.getByRole('button', {name:'A network'}).getAttribute('aria-pressed')).toBe('true')
+    const details = screen.getByText('Explore further: layers, weights and ReLU').closest('details')!
+    expect(details.open).toBe(false)
+    fireEvent.click(details.querySelector('summary')!)
+    expect(details.open).toBe(true)
+    expect(within(details).getByText(/Each connection multiplies an input/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', {name:'One neuron'}))
+    expect(screen.getByText(/Each input x is multiplied by a weight w/)).toBeTruthy()
+    expect(screen.getByRole('img', {name:'Three inputs are weighted, summed with a bias and transformed by ReLU'})).toBeTruthy()
   })
 
   it('summarizes reused MLP and attention mechanisms in the transformer lesson while allowing them to reopen', () => {
