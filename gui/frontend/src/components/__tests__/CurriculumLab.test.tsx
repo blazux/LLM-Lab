@@ -95,6 +95,11 @@ const checkpointRun = (project:EducationProject,status='completed'):EducationRun
 const drawing = (pixel:number) => Array.from({length:64},(_,i)=>i===pixel-1?16:0)
 const predicted = (inputs:number[],label:number) => ({phase:'evaluation',normalization:'unit',predictions:[{inputs:[...inputs],label,probabilities:Array.from({length:10},(_,i)=>i === label ? .91 : .01)}]})
 
+function openProjectControls(locale:'fr'|'en'='fr') {
+  const summary=screen.getByText(locale==='fr'?'Projet':'Project',{selector:'summary'})
+  if(!summary.closest('details')!.open)fireEvent.click(summary)
+}
+
 async function openCheckpointStudy(project=predictionProject(),record=checkpointRun(project)) {
   localStorage.setItem('llmlab-education-draft:01',JSON.stringify(project))
   vi.mocked(api.listEducationRuns).mockResolvedValue([record])
@@ -117,6 +122,7 @@ describe('Open classification workshops', {timeout:10_000}, () => {
     const priorCanvasCallback=flowCallbacks.onNodesChange!
     fireEvent.click(screen.getByRole('button',{name:'Supprimer connexion 3'}))
     act(()=>priorCanvasCallback([{type:'position',id:'scores',position:{x:20,y:80}}]))
+    openProjectControls()
     fireEvent.click(screen.getByText('Enregistrer',{selector:'button'}))
     await waitFor(()=>expect(api.saveEducationProject).toHaveBeenCalledTimes(1))
     const saved=vi.mocked(api.saveEducationProject).mock.calls[0][0]
@@ -170,6 +176,7 @@ describe('Open classification workshops', {timeout:10_000}, () => {
     // Adding the pending personal drawing proves prediction clearing did not
     // erase that independent drawing or change a stored training sample.
     fireEvent.click(screen.getByText('Ajouter aux données',{selector:'button'}))
+    openProjectControls()
     fireEvent.click(screen.getByText('Enregistrer',{selector:'button'}))
     await waitFor(()=>expect(api.saveEducationProject).toHaveBeenCalledTimes(1))
     const saved=vi.mocked(api.saveEducationProject).mock.calls[0][0]
@@ -229,6 +236,7 @@ describe('Open classification workshops', {timeout:10_000}, () => {
     vi.mocked(api.listEducationProjects).mockResolvedValue([project,other])
     localStorage.setItem('llmlab-education-draft:01',JSON.stringify(project))
     render(<CurriculumLab chapterId="01"/>)
+    openProjectControls()
     const openProject=screen.getByLabelText('Ouvrir un projet enregistré')
     await within(openProject).findByRole('option',{name:'Other project · 01'})
     fireEvent.click(screen.getByText('Préparer et inspecter les données',{selector:'button'}))
@@ -262,6 +270,7 @@ describe('Open classification workshops', {timeout:10_000}, () => {
     expect(api.saveEducationProject).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button',{name:'Relier à l’entrée de 2. Couche linéaire'}))
     expect(screen.getByText('4 briques · 1 connexions')).toBeTruthy()
+    openProjectControls()
     fireEvent.click(screen.getByRole('button',{name:'Enregistrer'}))
     await waitFor(()=>expect(api.saveEducationProject).toHaveBeenCalledTimes(1))
     const saved=vi.mocked(api.saveEducationProject).mock.calls[0][0]
@@ -473,6 +482,7 @@ describe('Open classification workshops', {timeout:10_000}, () => {
     ])
     const stage=(number:number)=>document.getElementById(`chapter-step-${number}`)!
     const label=(fr:string,en:string)=>locale==='fr'?fr:en
+    openProjectControls(locale)
     expect(stage(1).contains(screen.getByLabelText(label('Nom du projet','Project name')))).toBe(true)
     expect(stage(1).contains(screen.getByRole('button',{name:label('+ Entrée','+ Input')}))).toBe(true)
     expect(stage(2).contains(screen.getByLabelText(label('Jeu de données','Dataset')))).toBe(true)
@@ -500,6 +510,7 @@ describe('Open classification workshops', {timeout:10_000}, () => {
       fireEvent.change(screen.getByLabelText('Nombre de neurones'),{target:{value:'1024'}})
     }
     expect(screen.getByText('4 briques · 0 connexions')).toBeTruthy()
+    openProjectControls()
     fireEvent.click(screen.getByRole('button',{name:'Enregistrer'}))
     await waitFor(() => expect(api.saveEducationProject).toHaveBeenCalled())
     const draft = vi.mocked(api.saveEducationProject).mock.calls[0][0]
@@ -528,6 +539,7 @@ describe('Open classification workshops', {timeout:10_000}, () => {
     const blocks = JSON.parse(localStorage.getItem('llmlab-education-blocks')!)
     expect(blocks[0].version).toBe(1)
     expect(blocks[0].graph.nodes[0].params.out_features).toBe(16)
+    openProjectControls('en')
     fireEvent.click(screen.getByRole('button',{name:'Save'}))
     await waitFor(() => expect(api.saveEducationProject).toHaveBeenCalled())
     const project = vi.mocked(api.saveEducationProject).mock.calls[0][0]
@@ -540,6 +552,7 @@ describe('Open classification workshops', {timeout:10_000}, () => {
     vi.mocked(api.saveEducationProject).mockRejectedValue({response:{status:409,data:{detail:{message:'A newer saved version exists',current}}}})
     render(<CurriculumLab chapterId="01" />)
     fireEvent.click(screen.getByRole('button',{name:'+ Entrée'}))
+    openProjectControls()
     fireEvent.click(screen.getByRole('button',{name:'Enregistrer'}))
     expect(await screen.findByText('A newer saved version exists')).toBeTruthy()
     expect(screen.getByText('1 briques · 0 connexions')).toBeTruthy()
@@ -552,6 +565,7 @@ describe('Open classification workshops', {timeout:10_000}, () => {
     let finish!: (project: EducationProject) => void
     vi.mocked(api.saveEducationProject).mockImplementation(() => new Promise(resolve => { finish=resolve }))
     render(<CurriculumLab chapterId="01" />)
+    openProjectControls()
     fireEvent.change(screen.getByLabelText('Nom du projet'),{target:{value:'Before request'}})
     fireEvent.click(screen.getByRole('button',{name:'Enregistrer'}))
     await waitFor(() => expect(api.saveEducationProject).toHaveBeenCalled())
@@ -613,6 +627,7 @@ describe('Open classification workshops', {timeout:10_000}, () => {
     window.history.replaceState(null,'','/#view=curriculum&chapter=01&attempt=proof-run')
     render(<CurriculumLab chapterId="01"/>)
     await screen.findByText('État: terminé · proof-run')
+    openProjectControls()
     expect((screen.getByLabelText('Nom du projet') as HTMLInputElement).value).toBe('Saved proof')
     fireEvent.click(await screen.findByText('Explorer les valeurs et les gradients',{selector:'summary'}))
     expect(await screen.findByLabelText('Activations 0: 0.123')).toBeTruthy()
