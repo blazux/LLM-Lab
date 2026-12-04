@@ -115,6 +115,29 @@ async function openCheckpointStudy(project=predictionProject(),record=checkpoint
 // Full-page neuron interactions measured about 6.5 s of synchronous DOM work.
 // Allow that total integration budget; individual async query limits stay unchanged.
 describe('Open classification workshops', {timeout:10_000}, () => {
+  it('keeps the MNIST drawing format in an empty chapter-two workshop without choosing settings or rewriting an explicit 8x8 dataset',async()=>{
+    render(<CurriculumLab chapterId="02"/>)
+    const drawing=()=>within(screen.getByRole('group',{name:'Exemple à prédire'}))
+    expect(drawing().getAllByRole('button')).toHaveLength(784)
+    expect((screen.getByLabelText('Jeu de données') as HTMLSelectElement).value).toBe('')
+    expect(JSON.parse(localStorage.getItem('llmlab-education-draft:02')!).task).toEqual({})
+    expect(JSON.parse(localStorage.getItem('llmlab-education-draft:02')!).training).toEqual({})
+    fireEvent.change(screen.getByLabelText('Jeu de données'),{target:{value:'digits'}})
+    expect(drawing().getAllByRole('button')).toHaveLength(64)
+    fireEvent.change(screen.getByLabelText('Jeu de données'),{target:{value:'mnist'}})
+    expect(drawing().getAllByRole('button')).toHaveLength(784)
+    openProjectControls()
+    for(let i=0;i<2;i++){
+      fireEvent.click(drawing().getByLabelText('Exemple à prédire 784'))
+      fireEvent.click(screen.getByRole('button',{name:'Nouvel atelier vide'}))
+      expect(drawing().getAllByRole('button')).toHaveLength(784)
+      expect(drawing().getByLabelText('Exemple à prédire 784').getAttribute('title')).toBe('784: 0')
+      expect((screen.getByLabelText('Jeu de données') as HTMLSelectElement).value).toBe('')
+    }
+    expect(api.startEducationRun).not.toHaveBeenCalled()
+    expect(api.predictEducationRun).not.toHaveBeenCalled()
+  })
+
   it('keeps a removed connection when an older canvas callback reports node movement',async()=>{
     const project=configuredProject()
     localStorage.setItem('llmlab-education-draft:01',JSON.stringify(project))
@@ -506,14 +529,15 @@ describe('Open classification workshops', {timeout:10_000}, () => {
 
   it('allows four explicit layers of 1024 neurons and saves an incomplete graph unchanged', async () => {
     const view = render(<CurriculumLab chapterId="01" />)
+    const construction=within(document.getElementById('chapter-step-1')!)
     for (let i=0;i<4;i++) {
-      fireEvent.click(screen.getByRole('button',{name:'+ Linéaire'}))
-      fireEvent.change(screen.getByLabelText('Dimension d’entrée'),{target:{value:'1024'}})
-      fireEvent.change(screen.getByLabelText('Nombre de neurones'),{target:{value:'1024'}})
+      fireEvent.click(construction.getByRole('button',{name:'+ Linéaire'}))
+      fireEvent.change(construction.getByLabelText('Dimension d’entrée'),{target:{value:'1024'}})
+      fireEvent.change(construction.getByLabelText('Nombre de neurones'),{target:{value:'1024'}})
     }
     expect(screen.getByText('4 briques · 0 connexions')).toBeTruthy()
     openProjectControls()
-    fireEvent.click(screen.getByRole('button',{name:'Enregistrer'}))
+    fireEvent.click(construction.getByRole('button',{name:'Enregistrer'}))
     await waitFor(() => expect(api.saveEducationProject).toHaveBeenCalled())
     const draft = vi.mocked(api.saveEducationProject).mock.calls[0][0]
     expect(draft.graph.nodes).toHaveLength(4)

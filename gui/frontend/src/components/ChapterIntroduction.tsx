@@ -64,6 +64,7 @@ export default function ChapterIntroduction({ chapter, locale, section = 'all' }
   if (!learning) return null
   const t = (fr: string, en: string) => locale === 'fr' ? fr : en
   const concepts = new Map(LEARNING_CONCEPTS.map(concept => [concept.id, concept]))
+  const showImageExamples = chapter.number === 1 || chapter.number === 2
   const mechanismTitle = chapter.number === 1 ? t('Comprendre le MLP', 'Understand the MLP') : t('Comprendre le mécanisme', 'Understand the mechanism')
   const discovered = learning.discovers.flatMap(id => { const concept = concepts.get(id); return concept ? [concept] : [] })
   const reused = learning.reuses.flatMap(id => { const concept = concepts.get(id); return concept ? [concept] : [] })
@@ -73,7 +74,7 @@ export default function ChapterIntroduction({ chapter, locale, section = 'all' }
         <h3 className="text-lg font-semibold text-slate-100">{t('Le problème', 'The problem')}</h3>
         <p className="mt-2 text-sm leading-relaxed text-slate-300">{learning.problem[locale]}</p>
         <div className="mt-3 border-l-2 border-amber-400 pl-3"><h4 className="text-sm font-semibold text-amber-200">{t('Objectif du chapitre', 'Chapter objective')}</h4><p className="mt-1 text-sm leading-relaxed text-slate-200">{chapter.objective[locale]}</p></div>
-        {chapter.number === 1 && <ChapterImageExamples locale={locale} compact/>}
+        {showImageExamples && <ChapterImageExamples locale={locale} compact/>}
       </div>
       {discovered.length > 0 && <div className="min-w-0">
         <h3 className="text-lg font-semibold text-cyan-200">{mechanismTitle}</h3>
@@ -129,7 +130,7 @@ export default function ChapterIntroduction({ chapter, locale, section = 'all' }
       <h2 className={`${section === 'overview' ? 'text-lg' : 'text-xl'} font-semibold text-slate-100`}>{t('Le problème', 'The problem')}</h2>
       <p className={`${section === 'overview' ? 'mt-2 text-sm' : 'mt-3 text-base'} max-w-4xl leading-relaxed text-slate-300`}>{learning.problem[locale]}</p>
       <div className={`${section === 'overview' ? 'mt-3' : 'mt-4'} border-l-2 border-amber-400 pl-4`}><h3 className="text-sm font-semibold text-amber-200">{t('Objectif du chapitre', 'Chapter objective')}</h3><p className="mt-1 text-sm leading-relaxed text-slate-200">{chapter.objective[locale]}</p></div>
-      {chapter.number === 1 && <ChapterImageExamples locale={locale}/>}
+      {showImageExamples && <ChapterImageExamples locale={locale} compact={chapter.number === 2}/>}
     </>}
     {section === 'concepts' && <details open={learning.discovers.length > 0}>
       <summary className="cursor-pointer font-semibold text-cyan-200">{mechanismTitle}</summary>
