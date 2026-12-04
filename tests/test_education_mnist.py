@@ -7,12 +7,15 @@ import json
 import os
 from pathlib import Path
 import struct
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import torch
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'src'))
 from education import engine, image_data
 from education.engine import EducationError, dataset_examples, predict, prepare_dataset, preview_dataset, run_training
 from test_education_engine import graph
@@ -27,6 +30,10 @@ def tiny_corpus(dataset):
 
 def task(dataset='mnist', **changes):
     return dict(dataset=dataset, normalization='unit', noise=0, train_fraction=.9, validation_fraction=.1, **changes)
+
+
+def affine(**changes):
+    return {**dict(translate_pixels=4,rotation_degrees=15,scale_min=.7,scale_max=1.2),**changes}
 
 
 class ImageDataTests(unittest.TestCase):
@@ -150,6 +157,165 @@ class ImageDataTests(unittest.TestCase):
         self.assertEqual(a['step'],b['step'])
         for name,value in a['model_state'].items():
             torch.testing.assert_close(value,b['model_state'][name],rtol=0,atol=0)
+
+    def test_float_personal_image_indexing_never_mutates_source_values(self):
+        for normalization in ('unit','none'):
+            for noise in (0,3):
+                raw=torch.full((2,784),127.5)
+                original=raw.clone()
+                values=image_data.ImageValues(raw,['train','test'],42,noise,normalization)
+                for index in (0,slice(0,1),[0],torch.tensor([0]),torch.tensor(0)):
+                    values[index]
+                    torch.testing.assert_close(raw,original,rtol=0,atol=0)
+
+    def test_disabled_affine_preserves_existing_fingerprint_pages_and_inputs(self):
+        value=task()
+        original=prepare_dataset(value,42)
+        baseline=dataset_examples(value,42,split='train',limit=3)
+        for augmentation in (None,{},dict(translate_pixels=0,rotation_degrees=0,scale_min=1,scale_max=1)):
+            changed=copy.deepcopy(value);changed['augmentation']=augmentation
+            data=prepare_dataset(changed,42)
+            self.assertEqual(data['fingerprint'],original['fingerprint'])
+            self.assertIsNone(data['augmentation'])
+            self.assertIsNone(data['inputs'].augmentation)
+            self.assertEqual(dataset_examples(changed,42,split='train',limit=3),baseline)
+            with patch.object(image_data.F,'grid_sample',side_effect=AssertionError('identity is not resampled')):
+                batch=data['inputs'].training_batch(data['indices']['train'][:3],0)
+            torch.testing.assert_close(batch['inputs'],original['inputs'][original['indices']['train'][:3]],rtol=0,atol=0)
+
+    def test_affine_validation_and_fingerprint_record_effective_policy(self):
+        value=task(augmentation=affine())
+        before=copy.deepcopy(value)
+        data=prepare_dataset(value,42)
+        self.assertEqual(value,before)
+        self.assertNotEqual(data['fingerprint'],prepare_dataset(task(),42)['fingerprint'])
+        self.assertEqual(data['augmentation']['protocol'],image_data.AFFINE_PROTOCOL)
+        self.assertEqual(data['augmentation']['scope'],'training_updates_only')
+        self.assertEqual(data['augmentation']['parameters'],value['augmentation'])
+        changed=copy.deepcopy(value);changed['augmentation']['translate_pixels']=3
+        self.assertNotEqual(data['fingerprint'],prepare_dataset(changed,42)['fingerprint'])
+        invalid=[[],True,'affine',dict(translate_pixels=1),{**affine(),'unknown':1}]
+        for key,bad in [('translate_pixels',-1),('translate_pixels',True),('rotation_degrees',float('nan')),('scale_min',0),('scale_max',float('inf')),('scale_max',.5)]:
+            item=affine();item[key]=bad;invalid.append(item)
+        for augmentation in invalid:
+            with self.assertRaises(EducationError,msg=str(augmentation)):
+                prepare_dataset(task(augmentation=augmentation),42)
+        for dataset in ('digits','circles'):
+            with self.assertRaises(EducationError):
+                prepare_dataset(dict(dataset=dataset,augmentation=affine()),42)
+
+    def test_affine_is_per_image_per_epoch_batch_independent_and_rng_local(self):
+        data=prepare_dataset(task(augmentation=affine()),42)
+        indexes=data['indices']['train'][:5]
+        rng=torch.get_rng_state().clone()
+        first=data['inputs'].training_batch(indexes,0)
+        reordered=data['inputs'].training_batch(indexes.flip(0),0)
+        one=data['inputs'].training_batch(indexes[2:3],0)
+        torch.testing.assert_close(first['inputs'],reordered['inputs'].flip(0),rtol=0,atol=0)
+        torch.testing.assert_close(first['inputs'][2:3],one['inputs'],rtol=0,atol=0)
+        self.assertEqual(first['augmentation']['sample_parameters'][2],one['augmentation']['sample_parameters'][0])
+        second=data['inputs'].training_batch(indexes,1)
+        self.assertFalse(torch.equal(first['inputs'],second['inputs']))
+        again=data['inputs'].training_batch(indexes,0)
+        torch.testing.assert_close(first['inputs'],again['inputs'],rtol=0,atol=0)
+        torch.testing.assert_close(torch.get_rng_state(),rng,rtol=0,atol=0)
+
+    def test_affine_never_changes_evaluation_pages_test_or_personal_sources(self):
+        added=[dict(inputs=[127.5]*784,label=label,split=split) for label,split in [(0,'train'),(1,'validation'),(2,'test')]]
+        base=task(personal_samples=added);base['noise']=3
+        value=copy.deepcopy(base);value['augmentation']=affine()
+        data=prepare_dataset(value,42);reference=prepare_dataset(base,42)
+        source=data['inputs'].raw.clone()
+        mixed=torch.cat([data['indices']['train'][:2],data['indices']['validation'][:2],data['indices']['test'][:2]])
+        batch=data['inputs'].training_batch(mixed,2)
+        torch.testing.assert_close(batch['inputs'][2:],reference['inputs'][mixed[2:]],rtol=0,atol=0)
+        self.assertEqual(batch['augmentation']['applied'],[True,True,False,False,False,False])
+        for split in ('train','validation','test'):
+            indexes=data['indices'][split]
+            torch.testing.assert_close(data['inputs'][indexes],reference['inputs'][indexes],rtol=0,atol=0)
+            a=dataset_examples(base,42,split=split,limit=3)
+            b=dataset_examples(value,42,split=split,limit=3)
+            self.assertEqual(a['examples'],b['examples'])
+        torch.testing.assert_close(data['inputs'].raw,source,rtol=0,atol=0)
+        self.assertEqual(value['personal_samples'],added)
+
+    def test_evaluation_never_calls_the_affine_training_hook(self):
+        value=task(augmentation=affine())
+        data=prepare_dataset(value,42)
+        reference=prepare_dataset(task(),42)
+        model=engine.VisualMLP(graph(784,10,(8,)))
+        with patch.object(data['inputs'],'training_batch',side_effect=AssertionError('Evaluation must not augment')):
+            measured=engine._evaluate(model,data,torch.device('cpu'))
+        self.assertEqual(measured,engine._evaluate(model,reference,torch.device('cpu')))
+
+    def test_affine_object_translation_matches_a_one_pixel_shift(self):
+        raw=torch.zeros((1,784));raw[0,14*28+14]=255
+        config=dict(translate_pixels=1,rotation_degrees=0,scale_min=1,scale_max=1)
+        values=image_data.ImageValues(raw,['train'],42,0,'none',config)
+        with patch.object(values,'_parameters',return_value=torch.tensor([[0.,1.,1.,0.]])):
+            batch=values.training_batch(torch.tensor([0]),0)
+        expected=torch.zeros_like(raw);expected[0,14*28+15]=255
+        torch.testing.assert_close(batch['raw_inputs'],expected,rtol=0,atol=.001)
+        torch.testing.assert_close(batch['original_inputs'],raw,rtol=0,atol=0)
+
+    def test_affine_captures_actual_pixels_policy_and_original_without_changing_inference(self):
+        value=task(augmentation=affine());value['noise']=2
+        request=dict(graph=graph(784,10,(8,)),task=value,
+            training=dict(epochs=1,batch_size=32,learning_rate=.01,optimizer='adam',seed=42,weight_decay=0,device='cpu'))
+        events=[]
+        result=run_training(request,self.folder/'affine',events.append,lambda:False)
+        data=prepare_dataset(value,42)
+        capture=next(row['artifact'] for row in events if row['type']=='observation')
+        observation=json.loads((self.folder/'affine'/capture).read_text())
+        sample=observation['sample']
+        expected=data['inputs'].training_batch(torch.tensor([sample['index']]),0)
+        torch.testing.assert_close(torch.tensor(sample['inputs']),expected['raw_inputs'][0],rtol=0,atol=0)
+        torch.testing.assert_close(torch.tensor(sample['normalized_inputs']),expected['inputs'][0],rtol=0,atol=0)
+        torch.testing.assert_close(torch.tensor(sample['original_inputs']),data['raw'][sample['index']],rtol=0,atol=0)
+        self.assertNotEqual(sample['inputs'],sample['original_inputs'])
+        self.assertEqual(sample['augmentation']['epoch'],0)
+        self.assertTrue(sample['augmentation']['applied'])
+        self.assertEqual(observation['augmentation']['protocol'],image_data.AFFINE_PROTOCOL)
+        summary=json.loads((self.folder/'affine'/'dataset.json').read_text())
+        saved=torch.load(self.folder/'affine'/'checkpoint.pt',weights_only=True)
+        self.assertEqual(saved['augmentation'],summary['augmentation'])
+        self.assertEqual(result['augmentation'],summary['augmentation'])
+        self.assertEqual(saved['task']['augmentation'],value['augmentation'])
+        raw=tiny_corpus('mnist')[0][101].float().tolist()
+        with patch.object(image_data.ImageValues,'training_batch',side_effect=AssertionError('No inference augmentation')),patch.object(image_data,'read_corpus',side_effect=AssertionError('No inference dataset')):
+            prediction=predict(self.folder/'affine'/'checkpoint.pt',[raw])
+            inspected=engine.inspect_neuron(self.folder/'affine'/'checkpoint.pt',dict(inputs=raw,node_id='input',neuron_index=0))
+        self.assertEqual(prediction['predictions'][0]['inputs'],raw)
+        torch.testing.assert_close(torch.tensor(prediction['predictions'][0]['normalized_inputs']),torch.tensor(raw)/255,rtol=0,atol=0)
+        self.assertEqual(inspected['raw_input'],raw[0])
+
+    def test_affine_resume_mid_epoch_with_dropout_matches_continuous_weights_optimizer_and_rng(self):
+        value=task(augmentation=affine());value['noise']=2
+        construction=graph(784,10,(8,))
+        construction['nodes'].insert(3,dict(id='dropout',kind='dropout',params=dict(p=.25)))
+        construction['edges']=[dict(source=a['id'],target=b['id']) for a,b in zip(construction['nodes'],construction['nodes'][1:])]
+        request=dict(graph=construction,task=value,
+            training=dict(epochs=2,batch_size=32,learning_rate=.01,optimizer='adam',seed=42,weight_decay=0,device='cpu'))
+        run_training(request,self.folder/'continuous-affine',lambda event:None,lambda:False)
+        events=[]
+        stopped=run_training(request,self.folder/'partial-affine',events.append,lambda:any(event['type']=='observation' for event in events))
+        self.assertEqual(stopped['status'],'stopped')
+        self.assertEqual((stopped['epoch'],stopped['next_batch']),(0,1))
+        resumed={**request,'resume_from':str(self.folder/'partial-affine'/'checkpoint.pt')}
+        run_training(resumed,self.folder/'resumed-affine',lambda event:None,lambda:False)
+        a=torch.load(self.folder/'continuous-affine'/'checkpoint.pt',weights_only=True)
+        b=torch.load(self.folder/'resumed-affine'/'checkpoint.pt',weights_only=True)
+        def exact(aa,bb):
+            if isinstance(aa,torch.Tensor):torch.testing.assert_close(aa,bb,rtol=0,atol=0)
+            elif isinstance(aa,dict):
+                self.assertEqual(set(aa),set(bb))
+                for key in aa:exact(aa[key],bb[key])
+            elif isinstance(aa,(list,tuple)):
+                self.assertEqual(len(aa),len(bb))
+                for av,bv in zip(aa,bb):exact(av,bv)
+            else:self.assertEqual(aa,bb)
+        for key in ('model_state','optimizer_state','rng_state','cuda_rng_state','epoch','next_batch','step'):
+            exact(a[key],b[key])
 
 
 class IdxIntegrityTests(unittest.TestCase):

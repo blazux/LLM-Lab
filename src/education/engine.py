@@ -169,6 +169,11 @@ def prepare_dataset(task, seed):
     if dataset in {'mnist', 'fashion_mnist'}:
         from .image_data import prepare_image_dataset
         return prepare_image_dataset(task, seed)
+    if 'augmentation' in task:
+        from .image_data import augmentation_config
+        if augmentation_config(task.get('augmentation')) is not None:
+            raise EducationError('Affine training augmentation is available for MNIST and Fashion-MNIST 28x28 images only.', 'dataset_error')
+        task = {key: value for key, value in task.items() if key != 'augmentation'}
     if dataset not in {'digits', 'circles'}:
         raise EducationError('Choose digits or circles.', 'dataset_error')
     normalization = _required(task, 'normalization')
@@ -257,7 +262,8 @@ def _dataset_summary(task, data):
                 class_counts=data['class_counts'], total_examples=len(data['targets']), examples=[], image=image,
                 class_labels=data.get('class_labels', [str(value) for value in range(data['classes'])]),
                 protocol=data.get('protocol', 'stratified_three_way_split_v1'),
-                official_splits=data.get('official_splits'), split_scope=data.get('split_scope'))
+                official_splits=data.get('official_splits'), split_scope=data.get('split_scope'),
+                augmentation=data.get('augmentation'))
 
 
 def _image_metadata(task):
@@ -308,7 +314,7 @@ def _atomic_json(path, value):
     os.replace(temporary, path)
 
 
-def _save_checkpoint(path, model, optimizer, request, fingerprint, epoch, batch, step):
+def _save_checkpoint(path, model, optimizer, request, fingerprint, epoch, batch, step, augmentation=None):
     safe_task = {key: copy.deepcopy(value) for key, value in request['task'].items() if key != 'personal_samples'}
     value = dict(schema_version=SCHEMA_VERSION, graph=model.graph, task=safe_task,
                  **_image_metadata(request['task']),
@@ -316,6 +322,8 @@ def _save_checkpoint(path, model, optimizer, request, fingerprint, epoch, batch,
                  model_state={key: item.detach().cpu() for key, item in model.state_dict().items()},
                  optimizer_state=optimizer.state_dict(), epoch=epoch, next_batch=batch, step=step,
                  rng_state=torch.get_rng_state(), cuda_rng_state=torch.cuda.get_rng_state_all() if request['training']['device'] == 'cuda' and torch.cuda.is_available() else [])
+    if augmentation is not None:
+        value['augmentation'] = copy.deepcopy(augmentation)
     temporary = path.with_suffix('.tmp')
     torch.save(value, temporary)
     os.replace(temporary, path)
@@ -382,7 +390,7 @@ def _json_tensor(tensor):
     return [_json_tensor(item) for item in tensor]
 
 
-def _snapshot(model, captures, before, batch_inputs, batch_raw, batch_targets, batch_indices, epoch, step, gradient_scope='batch', update_applied=True):
+def _snapshot(model, captures, before, batch_inputs, batch_raw, batch_targets, batch_indices, epoch, step, gradient_scope='batch', update_applied=True, original_inputs=None, augmentation=None):
     layers = []
     for offset, ((spec, output), module) in enumerate(zip(captures, model.layers)):
         layer = dict(node_id=spec['id'], kind=spec['kind'], activations=_view(output[0]),
@@ -396,7 +404,7 @@ def _snapshot(model, captures, before, batch_inputs, batch_raw, batch_targets, b
                          bias_gradients=_view(module.bias.grad if module.bias is not None else None))
         layer['display_limit_per_axis'] = 64
         layers.append(layer)
-    return dict(epoch=epoch, step=step, phase='training', gradient_scope=gradient_scope,
+    result = dict(epoch=epoch, step=step, phase='training', gradient_scope=gradient_scope,
                 loss_reduction='mean', batch_size=len(batch_inputs), update_applied=update_applied,
                 batch_loss=float(F.cross_entropy(captures[-1][1].detach(), batch_targets)),
                 batch_indices=batch_indices.tolist(), batch_labels=batch_targets.detach().cpu().tolist(),
@@ -407,6 +415,15 @@ def _snapshot(model, captures, before, batch_inputs, batch_raw, batch_targets, b
                             predicted_label=int(captures[-1][1][0].detach().argmax()),
                             loss=float(F.cross_entropy(captures[-1][1][0].detach().unsqueeze(0), batch_targets[:1]))),
                 layers=layers, note=('Activations and gradients describe the forward/backward pass before this optimizer update. Weights show this update before and after. ' if update_applied else 'Activations and gradients describe the failed backward pass. The optimizer update was not applied. ') + 'Tensor views show at most 64 entries per axis; complete model weights are in the checkpoint.')
+    if original_inputs is not None:
+        result['sample']['original_inputs'] = original_inputs[0].tolist()
+    if augmentation is not None:
+        metadata = {key: copy.deepcopy(value) for key, value in augmentation.items() if key not in {'applied', 'sample_parameters'}}
+        result['augmentation'] = metadata
+        result['sample']['augmentation'] = dict(applied=augmentation['applied'][0], parameters=augmentation['sample_parameters'][0],
+                                              parameter_order=augmentation['parameter_order'], epoch=augmentation['epoch'],
+                                              protocol=augmentation['protocol'])
+    return result
 
 
 def _decision_boundary(model, task, device):
@@ -476,7 +493,7 @@ def run_training(request: dict, output_dir: Path, emit: Callable, should_stop: C
             torch.cuda.set_rng_state_all(saved['cuda_rng_state'])
         emit(dict(type='resumed', epoch=epoch, next_batch=next_batch, step=step))
     checkpoint_path = output_dir / 'checkpoint.pt'
-    _save_checkpoint(checkpoint_path, model, optimizer, request, data['fingerprint'], epoch, next_batch, step)
+    _save_checkpoint(checkpoint_path, model, optimizer, request, data['fingerprint'], epoch, next_batch, step, data.get('augmentation'))
     emit(dict(type='checkpoint', artifact='checkpoint.pt', epoch=epoch, step=step))
 
     def emit_evaluation_metrics(stage):
@@ -504,7 +521,8 @@ def run_training(request: dict, output_dir: Path, emit: Callable, should_stop: C
                 stopped = True
                 break
             indexes = batches[batch_number]
-            batch_inputs = data['inputs'][indexes].to(device)
+            augmented = data['inputs'].training_batch(indexes, epoch, device=device) if data.get('augmentation') is not None else None
+            batch_inputs = augmented['inputs'] if augmented is not None else data['inputs'][indexes].to(device)
             batch_targets = data['targets'][indexes].to(device)
             optimizer.zero_grad(set_to_none=True)
             capture = batch_number == observation_batch
@@ -520,7 +538,9 @@ def run_training(request: dict, output_dir: Path, emit: Callable, should_stop: C
             if any(parameter.grad is not None and not torch.isfinite(parameter.grad).all() for parameter in model.parameters()):
                 if capture:
                     artifact = f'observations/nonfinite-{step}.json'
-                    observation = _snapshot(model, captures, before, batch_inputs, data['raw'][indexes], batch_targets, indexes, epoch+1, step, update_applied=False)
+                    observation = _snapshot(model, captures, before, batch_inputs, augmented['raw_inputs'] if augmented is not None else data['raw'][indexes], batch_targets, indexes, epoch+1, step, update_applied=False,
+                                            original_inputs=augmented['original_inputs'] if augmented is not None else None,
+                                            augmentation=augmented['augmentation'] if augmented is not None else None)
                     _atomic_json(output_dir / artifact, observation)
                     emit(dict(type='observation', artifact=artifact, epoch=epoch+1, step=step, nonfinite=True))
                 emit(dict(type='nonfinite', step=step, epoch=epoch+1, stage='gradients'))
@@ -538,7 +558,9 @@ def run_training(request: dict, output_dir: Path, emit: Callable, should_stop: C
                 raise EducationError('The optimizer produced non-finite weights. The previous checkpoint remains available.', 'nonfinite')
             if capture:
                 artifact = f'observations/epoch-{epoch+1}-step-{step}.json'
-                observation = _snapshot(model, captures, before, batch_inputs, data['raw'][indexes], batch_targets, indexes, epoch+1, step)
+                observation = _snapshot(model, captures, before, batch_inputs, augmented['raw_inputs'] if augmented is not None else data['raw'][indexes], batch_targets, indexes, epoch+1, step,
+                                        original_inputs=augmented['original_inputs'] if augmented is not None else None,
+                                        augmentation=augmented['augmentation'] if augmented is not None else None)
                 _atomic_json(output_dir / artifact, observation)
                 emit(dict(type='observation', artifact=artifact, epoch=epoch+1, step=step, gradient_scope='batch', batch_size=len(indexes)))
             # Keep the latest successful update, including optimizer and RNG state.
@@ -547,13 +569,13 @@ def run_training(request: dict, output_dir: Path, emit: Callable, should_stop: C
                 stopped = True
                 break
         if stopped:
-            _save_checkpoint(checkpoint_path, model, optimizer, request, data['fingerprint'], epoch, next_batch, step)
+            _save_checkpoint(checkpoint_path, model, optimizer, request, data['fingerprint'], epoch, next_batch, step, data.get('augmentation'))
             emit(dict(type='checkpoint', artifact='checkpoint.pt', epoch=epoch, step=step))
             break
         epoch += 1
         next_batch = 0
         last_evaluation = emit_evaluation_metrics('epoch_end')
-        _save_checkpoint(checkpoint_path, model, optimizer, request, data['fingerprint'], epoch, next_batch, step)
+        _save_checkpoint(checkpoint_path, model, optimizer, request, data['fingerprint'], epoch, next_batch, step, data.get('augmentation'))
         emit(dict(type='checkpoint', artifact='checkpoint.pt', epoch=epoch, step=step))
     evaluation = _evaluate(model, data, device)
     boundary = _decision_boundary(model, task, device)
@@ -561,6 +583,7 @@ def run_training(request: dict, output_dir: Path, emit: Callable, should_stop: C
                   **_image_metadata(task),
                   epoch=epoch, next_batch=next_batch, step=step, parameter_count=spec['parameter_count'],
                   dataset_fingerprint=data['fingerprint'], evaluation=evaluation, decision_boundary=boundary,
+                  augmentation=data.get('augmentation'),
                   metric_definitions=dict(loss='Mean cross-entropy over examples in this split.', accuracy='Fraction of correctly classified examples.',
                                           confusion_matrix='Rows are actual labels; columns are predicted labels.'))
     _atomic_json(output_dir / 'evaluation.json', result)

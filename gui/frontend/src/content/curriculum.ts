@@ -66,12 +66,12 @@ const firstChapters: Chapter[] = [
     ]),
     experiments: lines([
       'Avec Adam, comparer des taux d’apprentissage de 0,0001, 0,001 et 0,01 en gardant les autres réglages. Observer l’évolution des pertes d’entraînement et de validation.',
-      'Remplacer les 128 neurones de la première couche Linéaire par 32. Dans la couche Linéaire suivante, régler aussi « Dimension d’entrée » sur 32. Comparer le nombre de paramètres et l’exactitude en validation.',
+      'Remplacer les 256 neurones de la première couche Linéaire par 32. Dans la couche Linéaire suivante, régler aussi « Dimension d’entrée » sur 32. Comparer le nombre de paramètres et l’exactitude en validation.',
       'Refaire la même expérience avec une graine de 43 au lieu de 42. Comparer le découpage des données et les résultats pour observer l’effet des tirages aléatoires.',
       'En extension, choisir Fashion-MNIST et garder le réseau à 784 entrées et 10 sorties. Préparer les données, puis lancer une nouvelle expérience pour apprendre de nouveaux poids. Examiner les noms des catégories et les erreurs par classe.',
     ], [
       'With Adam, compare learning rates of 0.0001, 0.001 and 0.01 while keeping other settings fixed. Observe how training and validation losses change.',
-      'Replace the first Linear layer’s 128 neurons with 32. In the next Linear layer, also set “Input dimension” to 32. Compare parameter count and validation accuracy.',
+      'Replace the first Linear layer’s 256 neurons with 32. In the next Linear layer, also set “Input dimension” to 32. Compare parameter count and validation accuracy.',
       'Repeat the same experiment with seed 43 instead of 42. Compare the data split and results to observe the effect of random draws.',
       'As an extension, choose Fashion-MNIST and keep the 784-input, 10-output network. Prepare the data, then start a new experiment to learn new weights. Inspect category names and errors per class.',
     ]),
@@ -95,7 +95,7 @@ const firstChapters: Chapter[] = [
       {
         title: text('Calculer toute une couche', 'Compute a whole layer'), expression: 'z = xWᵀ + b',
         code: 'z = torch.nn.functional.linear(x, weight, bias)',
-        explanation: text('À la première couche, chaque ligne de x décrit une image avec 784 valeurs. Une couche de 128 neurones possède 128 lignes de poids et produit 128 valeurs par image. Cette écriture regroupe les sommes de tous les neurones.', 'At the first layer, each row of x describes an image with 784 values. A layer with 128 neurons has 128 weight rows and produces 128 values per image. This notation groups every neuron’s sums.'),
+        explanation: text('À la première couche, chaque ligne de x décrit une image avec 784 valeurs. Une couche de 256 neurones possède 256 lignes de poids et produit 256 valeurs par image. Cette écriture regroupe les sommes de tous les neurones.', 'At the first layer, each row of x describes an image with 784 values. A layer with 256 neurons has 256 weight rows and produces 256 values per image. This notation groups every neuron’s sums.'),
       },
       {
         title: text('Lire une réponse et mesurer son erreur', 'Read an answer and measure its error'), expression: 'pₖ = exp(zₖ) / Σⱼ exp(zⱼ) ; L = −log(pᵧ)',
@@ -225,11 +225,11 @@ const firstChapters: Chapter[] = [
     experiments: lines([
       'Recharger la configuration de référence. Ajouter « + Dropout » et saisir 0,2 dans « Probabilité de dropout ». Supprimer avec × la connexion entre la première Activation relu et la couche Linéaire suivante, puis relier Activation → Dropout → Linéaire. Cliquer sur « Lancer l’expérience » avec les autres réglages inchangés.',
       'Recharger de nouveau la référence sans dropout avec « Charger cette configuration dans l’atelier ». Saisir 0,01 dans « Régularisation des poids », puis « Lancer l’expérience ». Comparer cette seule modification à la référence de valeur 0.',
-      'Recharger la référence, remplacer les 128 neurones de la première couche Linéaire par 32 et régler la dimension d’entrée de la couche Linéaire suivante sur 32. Lancer une nouvelle expérience ; comparer le nombre de paramètres et les résultats de validation.',
+      'Recharger la référence, remplacer les 256 neurones de la première couche Linéaire par 32 et régler la dimension d’entrée de la couche Linéaire suivante sur 32. Lancer une nouvelle expérience ; comparer le nombre de paramètres et les résultats de validation.',
     ], [
       'Reload the baseline configuration. Add “+ Dropout” and enter 0.2 in “Dropout probability”. Delete the connection between the first Activation relu and the next Linear layer using ×, then connect Activation → Dropout → Linear. Click “Run the experiment” with other settings unchanged.',
       'Reload the baseline without dropout again using “Load this configuration into the workshop”. Enter 0.01 in “Weight decay”, then “Run the experiment”. Compare this single change with the baseline value 0.',
-      'Reload the baseline, replace the first Linear layer’s 128 neurons with 32 and set the next Linear layer’s input dimension to 32. Run a new experiment; compare parameter count and validation results.',
+      'Reload the baseline, replace the first Linear layer’s 256 neurons with 32 and set the next Linear layer’s input dimension to 32. Run a new experiment; compare parameter count and validation results.',
     ]),
     usage: lines([
       'Choisir une variante à partir de la validation, puis relever sa perte et son pourcentage de bonnes réponses sur le test. Si le test sert à choisir encore des variantes, il devient lui aussi un groupe de sélection.',

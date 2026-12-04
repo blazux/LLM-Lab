@@ -1,6 +1,7 @@
 import type { EducationProject } from '../services/education'
+import { imageAugmentationIssue } from './image-augmentation'
 
-export type NumericSettingField = 'dataset' | 'normalization' | 'noise' | 'train_fraction' | 'validation_fraction' | 'seed' | 'epochs' | 'batch_size' | 'learning_rate' | 'weight_decay' | 'optimizer' | 'device'
+export type NumericSettingField = 'dataset' | 'normalization' | 'noise' | 'augmentation' | 'train_fraction' | 'validation_fraction' | 'seed' | 'epochs' | 'batch_size' | 'learning_rate' | 'weight_decay' | 'optimizer' | 'device'
 export interface NumericSettingIssue {
   field: NumericSettingField
   message: { fr: string; en: string }
@@ -19,6 +20,8 @@ export function numericSettingsIssues(project: EducationProject, scope: 'data' |
   if (!['digits','circles','mnist','fashion_mnist'].includes(String(task.dataset))) issue('dataset', 'Choisir un jeu de données.', 'Choose a dataset.')
   if (task.normalization !== 'unit' && task.normalization !== 'none') issue('normalization', 'Choisir une normalisation.', 'Choose a normalization.')
   if (!nonnegative(task.noise)) issue('noise', 'Saisir un bruit positif ou nul.', 'Enter a noise level greater than or equal to zero.')
+  const augmentationIssue=imageAugmentationIssue(task.dataset,task.augmentation)
+  if (augmentationIssue) issues.push({field:'augmentation',message:augmentationIssue})
   const mnist = ['mnist','fashion_mnist'].includes(String(task.dataset))
   const trainValid = finite(task.train_fraction) && task.train_fraction > 0 && (mnist?task.train_fraction<=1:task.train_fraction<1)
   const validationValid = finite(task.validation_fraction) && task.validation_fraction >= 0 && task.validation_fraction < 1

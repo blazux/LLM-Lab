@@ -9,7 +9,7 @@ function MLPExplanation({ locale }: { locale: Locale }) {
   const [view, setView] = useState<'neuron' | 'network'>('neuron')
   const unique = useId().replace(/:/g, '')
   const arrow = `mlp-explanation-${unique}`
-  const layers = [784, 128, 64, 16, 10]
+  const layers = [784, 256, 128, 64, 10]
   const names = [t('Entrées', 'Inputs'), t('Cachée 1', 'Hidden 1'), t('Cachée 2', 'Hidden 2'), t('Cachée 3', 'Hidden 3'), t('Sorties', 'Outputs')]
   return <figure className="mt-4 rounded-xl border border-cyan-800/60 bg-slate-950 p-3 sm:p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -38,7 +38,7 @@ function MLPExplanation({ locale }: { locale: Locale }) {
         <circle cx="560" cy="105" r="25" fill="#422006" stroke="#fcd34d" strokeWidth="1.5"/>
         <text x="560" y="110" fill="#fef3c7" fontSize="17" textAnchor="middle">h</text>
         <text x="320" y="202" fill="#cbd5e1" fontSize="13" textAnchor="middle">z = w₁x₁ + w₂x₂ + w₃x₃ + b</text>
-      </svg> : <svg viewBox="0 0 720 245" className="min-w-[590px] w-full" role="img" aria-label={t('Exemple de MLP : 784 entrées, couches cachées de 128, 64 et 16 neurones, puis 10 sorties', 'Example MLP: 784 inputs, hidden layers of 128, 64 and 16 neurons, then 10 outputs')}>
+      </svg> : <svg viewBox="0 0 720 245" className="min-w-[590px] w-full" role="img" aria-label={t('Exemple de MLP : 784 entrées, couches cachées de 256, 128 et 64 neurones, puis 10 sorties', 'Example MLP: 784 inputs, hidden layers of 256, 128 and 64 neurons, then 10 outputs')}>
         {[0, 1, 2, 3].flatMap(layer => [75, 120, 165].flatMap((from, i) => [75, 120, 165].map((to, j) => <line key={`${layer}-${i}-${j}`} x1={80 + layer * 140 + 15} y1={from} x2={80 + (layer + 1) * 140 - 15} y2={to} stroke={i === 1 && j === 1 ? '#22d3ee' : '#475569'} strokeWidth={i === 1 && j === 1 ? '2' : '1'} opacity={i === 1 && j === 1 ? '1' : '.55'}/>)))}
         {layers.map((count, layer) => <g key={layer}>
           <text x={80 + layer * 140} y="20" textAnchor="middle" fill="#cbd5e1" fontSize="12">{names[layer]}</text>

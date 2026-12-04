@@ -17,10 +17,12 @@ import tempfile
 from urllib.request import urlopen
 
 import torch
+from torch.nn import functional as F
 
 from .engine import EducationError, _float, _int, _required, _hash
 
 IMAGE_DATASETS = {'mnist', 'fashion_mnist'}
+AFFINE_PROTOCOL = 'image-affine-training-v1'
 FILES = ('train-images-idx3-ubyte.gz', 'train-labels-idx1-ubyte.gz',
          't10k-images-idx3-ubyte.gz', 't10k-labels-idx1-ubyte.gz')
 RESOURCES = {
@@ -122,18 +124,49 @@ def read_corpus(dataset):
     return torch.cat((train_images.flatten(1), test_images.flatten(1))), torch.cat((train_labels, test_labels)).long(), 60000
 
 
+def augmentation_config(value):
+    """Resolve an explicitly selected affine policy without changing its request."""
+    if value is None or value == {}:
+        return None
+    keys = {'translate_pixels', 'rotation_degrees', 'scale_min', 'scale_max'}
+    if not isinstance(value, dict) or set(value) != keys:
+        raise EducationError('augmentation needs translate_pixels, rotation_degrees, scale_min and scale_max.', 'dataset_error')
+    result = {key: _float(value[key], 'augmentation.'+key, 0) for key in sorted(keys)}
+    if result['scale_min'] <= 0 or result['scale_max'] <= 0 or result['scale_min'] > result['scale_max']:
+        raise EducationError('Augmentation scales must be positive, with scale_min <= scale_max.', 'dataset_error')
+    if result == dict(translate_pixels=0, rotation_degrees=0, scale_min=1, scale_max=1):
+        return None
+    return result
+
+
+def augmentation_policy(config):
+    if config is None:
+        return None
+    return dict(protocol=AFFINE_PROTOCOL, parameters=copy.deepcopy(config), scope='training_updates_only',
+                interpolation='bilinear', padding='zeros', align_corners=False,
+                image_shape=[28, 28], random_stream='local_cpu_per_image_per_epoch_v1',
+                parameter_order=['rotation_degrees', 'scale', 'translate_x_pixels', 'translate_y_pixels'],
+                epoch_origin=0, order='configured_training_noise_then_affine_then_normalization',
+                evaluation='No affine augmentation in training/validation/test evaluation or dataset example pages.',
+                inference='Raw prediction pixels receive only the saved normalization; affine augmentation is never applied.')
+
+
 class ImageValues:
     """Materialize float values for a requested minibatch, not the whole corpus."""
-    def __init__(self, raw, assignments, seed, noise, normalization):
+    def __init__(self, raw, assignments, seed, noise, normalization, augmentation=None):
         self.raw, self.assignments = raw, assignments
         self.seed, self.noise, self.normalization = seed, noise, normalization
         self.shape, self.dtype = raw.shape, torch.float32
+        self.augmentation = copy.deepcopy(augmentation)
+        self._parameter_epoch, self._parameter_table = None, None
 
     def __len__(self):
         return len(self.raw)
 
-    def __getitem__(self, index):
-        values = self.raw[index].float()
+    def _raw_values(self, index):
+        # A scalar or slice of a float32 personal image may be a view. Never
+        # normalize, add noise or transform the underlying source in place.
+        values = self.raw[index].to(dtype=torch.float32, copy=True)
         if self.noise:
             indexes = torch.arange(len(self.raw))[index].reshape(-1).tolist()
             flat = values.reshape(-1, self.shape[1])
@@ -144,11 +177,65 @@ class ImageValues:
                     generator = torch.Generator().manual_seed((self.seed+source*1_000_003) % (2**63-1))
                     flat[position].add_(torch.randn(self.shape[1], generator=generator)*self.noise)
             values.clamp_(0, 255)
+        return values
+
+    def __getitem__(self, index):
+        values = self._raw_values(index)
         return values.div_(255) if self.normalization == 'unit' else values
+
+    def _parameters(self, epoch):
+        _int(epoch, 'augmentation epoch', 0)
+        if self._parameter_epoch != epoch:
+            generator = torch.Generator(device='cpu').manual_seed((self.seed+(epoch+1)*1_000_000_007+974_711) % (2**63-1))
+            # One small table per epoch, addressed by immutable source index.
+            # Batching and example inspection do not advance a random stream.
+            values = torch.rand((len(self.raw), 4), generator=generator, dtype=torch.float32)
+            config = self.augmentation
+            values[:, 0] = (values[:, 0]*2-1)*config['rotation_degrees']
+            values[:, 1] = values[:, 1]*(config['scale_max']-config['scale_min'])+config['scale_min']
+            values[:, 2:] = (values[:, 2:]*2-1)*config['translate_pixels']
+            self._parameter_epoch, self._parameter_table = epoch, values
+        return self._parameter_table
+
+    def training_batch(self, indexes, epoch, device=None):
+        """Materialize this update's inputs; ordinary indexing stays unaugmented."""
+        _int(epoch, 'augmentation epoch', 0)
+        original = self._raw_values(indexes)
+        values = original.to(device=device) if device is not None else original
+        if self.augmentation is None:
+            normalized = values/255 if self.normalization == 'unit' else values
+            return dict(inputs=normalized, raw_inputs=values, original_inputs=original, augmentation=None)
+        ids = torch.arange(len(self.raw))[indexes].reshape(-1)
+        active = torch.tensor([self.assignments[int(index)] == 'train' for index in ids], dtype=torch.bool)
+        parameters = self._parameters(epoch)[ids].clone()
+        parameters[~active] = torch.tensor([0., 1., 0., 0.])
+        flat = values.reshape(-1, self.shape[1]).clone()
+        if bool(active.any()):
+            chosen = parameters[active].to(device=values.device)
+            angle, scale, tx, ty = chosen.unbind(1)
+            angle = angle*(math.pi/180)
+            a, b = torch.cos(angle)/scale, torch.sin(angle)/scale
+            theta = torch.zeros((len(chosen), 2, 3), dtype=values.dtype, device=values.device)
+            theta[:, 0, 0], theta[:, 0, 1] = a, b
+            theta[:, 1, 0], theta[:, 1, 1] = -b, a
+            # Desired object translation follows rotation/scaling. affine_grid
+            # maps output coordinates back into the original image.
+            theta[:, 0, 2] = -(a*tx+b*ty)*2/28
+            theta[:, 1, 2] = -(-b*tx+a*ty)*2/28
+            mask = active.to(device=values.device)
+            image = flat[mask].reshape(-1, 1, 28, 28)
+            grid = F.affine_grid(theta, image.shape, align_corners=False)
+            flat[mask] = F.grid_sample(image, grid, mode='bilinear', padding_mode='zeros', align_corners=False).flatten(1)
+        augmented = flat.reshape(values.shape)
+        normalized = augmented/255 if self.normalization == 'unit' else augmented
+        return dict(inputs=normalized, raw_inputs=augmented, original_inputs=original,
+                    augmentation={**augmentation_policy(self.augmentation), 'epoch': epoch,
+                                  'applied': active.tolist(), 'sample_parameters': parameters.tolist()})
 
 
 def prepare_image_dataset(task, seed):
     dataset = _required(task, 'dataset')
+    augmentation = augmentation_config(task.get('augmentation'))
     normalization = _required(task, 'normalization')
     if normalization not in {'unit', 'none'}:
         raise EducationError('Choose unit or none for normalization.', 'dataset_error')
@@ -208,14 +295,22 @@ def prepare_image_dataset(task, seed):
         raise EducationError('The training split is empty.', 'dataset_error')
     counts = {split: {str(label): int((targets[index] == label).sum()) for label in range(10)} for split, index in indices.items()}
     assignment_digest = hashlib.sha256(bytes({'train': 0, 'validation': 1, 'test': 2}[value] for value in assignments)).hexdigest()
-    fingerprint = _hash(dict(task=task, seed=seed, data_version='official-idx-byte-v1', dataset=dataset,
-                             resources=list(zip(FILES, RESOURCES[dataset]['md5'])), assignments=assignment_digest))
+    identity_task = copy.deepcopy(task)
+    if augmentation is None:
+        identity_task.pop('augmentation', None)
+    else:
+        identity_task['augmentation'] = augmentation
+    identity = dict(task=identity_task, seed=seed, data_version='official-idx-byte-v1', dataset=dataset,
+                    resources=list(zip(FILES, RESOURCES[dataset]['md5'])), assignments=assignment_digest)
+    if augmentation is not None:
+        identity['augmentation_protocol'] = augmentation_policy(augmentation)
+    fingerprint = _hash(identity)
     metadata = dict(image=dict(width=28, height=28, pixel_max=255),
                     class_labels=copy.deepcopy(RESOURCES[dataset]['class_labels']),
                     official_splits=dict(train=official_training, test=official_test),
                     protocol='personal_explicit_splits_v1' if task.get('only_personal') else 'official_test_held_out_stratified_training_validation_v1',
                     split_scope='Personal examples keep their explicitly assigned splits. Unassigned personal examples are divided between training and validation.' if task.get('only_personal') else 'Training and validation divide the official 60,000-image training pool; the original 10,000-image test is held out. Personal examples keep their separately assigned splits.')
     return dict(raw=ImageValues(raw, assignments, seed, noise, 'none') if noise else raw,
-        inputs=ImageValues(raw, assignments, seed, noise, normalization), targets=targets, indices=indices,
+        inputs=ImageValues(raw, assignments, seed, noise, normalization, augmentation), targets=targets, indices=indices,
         assignments=assignments, classes=10, features=784, class_counts=counts, fingerprint=fingerprint,
-        source=RESOURCES[dataset]['source'], **metadata)
+        source=RESOURCES[dataset]['source'], augmentation=augmentation_policy(augmentation), **metadata)

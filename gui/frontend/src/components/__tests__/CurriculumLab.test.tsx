@@ -5,6 +5,7 @@ import * as api from '../../services/education'
 import * as achievements from '../../services/achievements'
 import type { EducationProject, EducationRun } from '../../services/education'
 import { grayscaleImageUrl, imageMetadata } from '../../utils/image-datasets'
+import { RECOMMENDED_IMAGE_AUGMENTATION } from '../../utils/image-augmentation'
 
 vi.mock('../../services/education', () => ({
   listEducationProjects: vi.fn(), saveEducationProject: vi.fn(), listEducationRuns: vi.fn(), getEducationRun: vi.fn(), startEducationRun: vi.fn(),
@@ -639,6 +640,24 @@ describe('numeric training failure visibility',{timeout:15_000},()=>{
 
 describe('MNIST and Fashion-MNIST integration',{timeout:15_000},()=>{
   const metadata={dataset:'fashion_mnist',fingerprint:'fashion-real-splits',image:{width:28,height:28,pixel_max:255},classes:10,total_examples:70000,examples:[],splits:{train:54000,validation:6000,test:10000}}
+  it('submits explicitly enabled variations while preserving the chosen graph and training settings',async()=>{
+    const project=configuredProject();project.task={...project.task,dataset:'mnist',train_fraction:.9,validation_fraction:.1}
+    project.graph.nodes[0].params.features=784;project.graph.nodes[1].params.in_features=784
+    localStorage.setItem('llmlab-education-draft:01',JSON.stringify(project))
+    vi.mocked(api.startEducationRun).mockImplementation(async submitted=>({id:'augmented-model',status:'completed',events:[],request:{graph:submitted.graph,task:submitted.task,training:submitted.training}}))
+    render(<CurriculumLab chapterId="01"/>)
+    expect(api.startEducationRun).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('checkbox',{name:'Varier les images pendant l’entraînement'}))
+    fireEvent.change(screen.getByLabelText('Échelle minimale'),{target:{value:'.8'}})
+    expect(api.startEducationRun).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button',{name:'Lancer l’expérience'}))
+    await waitFor(()=>expect(api.startEducationRun).toHaveBeenCalledTimes(1))
+    const submitted=vi.mocked(api.startEducationRun).mock.calls[0][0]
+    expect(submitted.task).toEqual({...project.task,augmentation:{...RECOMMENDED_IMAGE_AUGMENTATION,scale_min:.8}})
+    expect(submitted.graph).toEqual(project.graph)
+    expect(submitted.training).toEqual(project.training)
+    expect(api.predictEducationRun).not.toHaveBeenCalled()
+  })
   it('tests a held-out MNIST image without transforming its pixels or passing the expected answer to the model',async()=>{
     const project=predictionProject();project.task={dataset:'mnist',normalization:'unit',noise:0,train_fraction:.9,validation_fraction:.1}
     project.graph.nodes[0].params.features=784;project.graph.nodes[1].params.in_features=784
@@ -673,7 +692,7 @@ describe('MNIST and Fashion-MNIST integration',{timeout:15_000},()=>{
   })
 
   it('sends a freehand MNIST drawing unchanged and uses its manual label only to read the result',async()=>{
-    const project=predictionProject();project.task={...project.task,dataset:'mnist',train_fraction:.9,validation_fraction:.1}
+    const project=predictionProject();project.task={...project.task,dataset:'mnist',train_fraction:.9,validation_fraction:.1,augmentation:{...RECOMMENDED_IMAGE_AUGMENTATION}}
     project.graph.nodes[0].params.features=784;project.graph.nodes[1].params.in_features=784
     vi.mocked(api.predictEducationRun).mockImplementation(async(_id,inputs)=>predicted(inputs[0],9))
     const {record}=await openCheckpointStudy(project)

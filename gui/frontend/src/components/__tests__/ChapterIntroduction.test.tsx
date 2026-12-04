@@ -16,7 +16,7 @@ describe('Explain mechanisms before building', () => {
     expect(screen.getByText(/Illustration du mécanisme, sans poids ni prédictions calculés/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', {name:'Un réseau'}))
     expect(screen.getByRole('button', {name:'Un réseau'}).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('img', {name:'Exemple de MLP : 784 entrées, couches cachées de 128, 64 et 16 neurones, puis 10 sorties'})).toBeTruthy()
+    expect(screen.getByRole('img', {name:'Exemple de MLP : 784 entrées, couches cachées de 256, 128 et 64 neurones, puis 10 sorties'})).toBeTruthy()
     expect(JSON.stringify(chapter)).toBe(original)
   })
 

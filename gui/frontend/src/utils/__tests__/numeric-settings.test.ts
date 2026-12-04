@@ -10,6 +10,23 @@ const project = (): EducationProject => ({
 const fields = (draft: EducationProject, scope: 'data' | 'training' = 'training') => numericSettingsIssues(draft, scope).map(issue => issue.field)
 
 describe('numeric workshop settings', () => {
+  it('validates explicit image variations without coercing or changing the draft',()=>{
+    const draft=project();draft.task={dataset:'mnist',normalization:'unit',noise:0,train_fraction:.9,validation_fraction:.1,
+      augmentation:{translate_pixels:4,rotation_degrees:15,scale_min:.7,scale_max:1.2}}
+    const before=structuredClone(draft)
+    expect(fields(draft)).toEqual([])
+    expect(draft).toEqual(before)
+    for (const augmentation of [true,{translate_pixels:4},
+      {translate_pixels:4,rotation_degrees:15,scale_min:0,scale_max:1.2},
+      {translate_pixels:4,rotation_degrees:15,scale_min:.7,scale_max:''},
+      {translate_pixels:4,rotation_degrees:15,scale_min:.7,scale_max:Infinity}]) {
+      draft.task.augmentation=augmentation
+      expect(fields(draft)).toEqual(['augmentation'])
+    }
+    draft.task.augmentation={translate_pixels:4,rotation_degrees:15,scale_min:.7,scale_max:1.2};draft.task.dataset='circles'
+    expect(fields(draft)).toEqual(['augmentation','validation_fraction'])
+  })
+
   it('identifies the missing normalization from an otherwise complete chapter-one request', () => {
     const draft = project()
     delete draft.task.normalization
