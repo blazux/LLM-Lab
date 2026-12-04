@@ -88,6 +88,8 @@ export function neuronStructure(graph: EducationGraph) {
 
 export default function NeuronNetwork({ graph, locale, selectedNode, onSelectNode, onConnect, dataset, observation, prediction, neuronInspection, inspectionBusy, onInspectNeuron, onNeuronSelect, defaultView = 'neurons' }: NeuronNetworkProps) {
   const t = (fr: string, en: string) => locale === 'fr' ? fr : en
+  const image = imageMetadata(dataset)
+  const imageFeatures = image.width * image.height
   const [view, setView] = useState(defaultView)
   const [indices, setIndices] = useState<Record<string, number>>({})
   const [windows, setWindows] = useState<Record<string, number>>({})
@@ -167,18 +169,21 @@ export default function NeuronNetwork({ graph, locale, selectedNode, onSelectNod
   }
   const displayed = structure.nodes.map((node, index) => {
     const width = structure.widths[node.id]
-    const digitInput = isImageDataset(dataset) && node.kind === 'input' && (width === 64 || width === 784)
+    const imageInput = isImageDataset(dataset) && node.kind === 'input'
+    const digitInput = imageInput && width === imageFeatures
+    const largeImage = digitInput && width > 64
     const digitOutput = isImageDataset(dataset) && width === 10 && structure.outgoing.get(node.id)!.length === 0
-    const window = width ? Math.min(Math.max(0, windows[node.id] || 0), Math.max(0, width - 1)) : 0
-    const start = digitInput && width === 64 || digitOutput ? 0 : window
-    const length = width ? Math.min(digitInput && width === 64 ? 64 : digitOutput ? 10 : PREVIEW, width - start) : 0
+    const window = width ? Math.min(Math.max(0, windows[node.id] || 0), Math.floor((width - 1)/PREVIEW)*PREVIEW) : 0
+    const start = digitInput && !largeImage || digitOutput ? 0 : window
+    const length = width ? Math.min(digitInput && !largeImage ? width : digitOutput ? 10 : PREVIEW, width - start) : 0
     const entries = Array.from({ length }, (_, offset) => {
       const neuron = start + offset
-      return { index: neuron, x: index * COLUMN + COLUMN / 2 + (digitInput ? (neuron % imageMetadata(dataset).width - (imageMetadata(dataset).width-1)/2) * (width===784?4.5:17) : 0),
-        y: digitInput ? 123 + Math.floor(neuron / imageMetadata(dataset).width) * (width===784?4.5:17) : 106 + offset * (digitOutput ? 22 : 27), value: activation(node.id, neuron) }
+      return { index: neuron, x: index * COLUMN + (largeImage ? COLUMN - 30 : COLUMN / 2 + (digitInput ? (neuron % image.width - (image.width-1)/2) * 17 : 0)),
+        y: largeImage || imageInput && !digitInput ? 123 + offset * 24 : digitInput ? 123 + Math.floor(neuron / image.width) * 17 : 106 + offset * (digitOutput ? 22 : 27), value: activation(node.id, neuron) }
     })
-    return { node, index, width, digitInput, digitOutput, start, entries }
+    return { node, index, width, imageInput, digitInput, largeImage, digitOutput, start, entries }
   })
+  const imageMismatches = displayed.filter(column => column.imageInput && column.width !== undefined && column.width !== imageFeatures)
   const displayById = new Map(displayed.map(column => [column.node.id, column]))
   const totalInputs = selected?.kind === 'linear' ? dimension(selected.params.in_features) : selected ? 1 : undefined
   const offset = totalInputs ? Math.min(inputStart, Math.max(0, totalInputs - 1)) : 0
@@ -212,6 +217,7 @@ export default function NeuronNetwork({ graph, locale, selectedNode, onSelectNod
       <p role="status" aria-live="polite" className="min-w-0 flex-1">{connectionSource && structure.byId.has(connectionSource) ? <>{t('Sortie choisie', 'Selected output')}: <strong>{layerTitle(structure.byId.get(connectionSource)!,structure.nodes.findIndex(node=>node.id===connectionSource))}</strong>. {t('Cliquer sur « ← Entrée » de la couche à relier.', 'Click “← Input” on the layer to connect.')}</> : t('Pour relier deux couches : cliquer sur « Sortie → » de la première, puis sur « ← Entrée » de la suivante.', 'To connect two layers: click “Output →” on the first, then “← Input” on the next.')}</p>
       {connectionSource && <button type="button" className={button} onClick={cancelConnection}>{t('Annuler la connexion', 'Cancel connection')}</button>}
     </div>}
+    {imageMismatches.map(({node,index,width}) => <div key={node.id} role="status" className="mt-3 rounded-lg border border-amber-700 bg-amber-950/30 p-3 text-sm text-amber-200"><p>{dataset === 'fashion_mnist' ? 'Fashion-MNIST' : dataset === 'mnist' ? 'MNIST' : t('Chiffres 8 × 8', '8 × 8 digits')} : {image.width} × {image.height} pixels → {imageFeatures} {t('valeurs', 'values')}. {t('L’entrée du réseau est configurée pour', 'The network input is configured for')} {width} {t('valeurs', 'values')}.</p><p className="mt-1 text-xs">{t('Vérifier « Nombre d’entrées » et la dimension d’entrée de la couche reliée.', 'Check “Input features” and the input dimension of the connected layer.')}</p><button className={`${button} mt-2`} onClick={() => onSelectNode(node.id)}>{t('Sélectionner l’entrée à corriger', 'Select the input to correct')} · {index+1}</button></div>)}
     {!structure.nodes.length ? <div className="mt-4 rounded-xl border border-dashed border-slate-700 p-5"><p className="text-sm text-slate-300">{t('Le réseau est vide. Ajouter une entrée, puis une couche pour afficher ses neurones.', 'The network is empty. Add an input, then a layer to display its neurons.')}</p><p className="mt-2 text-xs text-slate-500">{t('L’entrée fournit des valeurs. Une couche linéaire combine ces valeurs avec ses poids ; une activation transforme ensuite le résultat.', 'The input supplies values. A linear layer combines them using its weights; an activation then transforms the result.')}</p></div> : view === 'compact' ? <div className="mt-4 rounded-xl border border-cyan-800/60 bg-slate-900 p-4"><p className="font-semibold text-cyan-100">{structure.chain ? structure.nodes.filter(node=>node.kind==='linear').length>=2&&structure.nodes.some(node=>node.kind==='activation')?t('MLP · perceptron multicouche', 'MLP · multilayer perceptron'):t('Réseau feed-forward', 'Feed-forward network') : t('Réseau à assembler', 'Network under construction')}</p><p className="mt-2 text-sm text-slate-300">{structure.nodes.length} {t('opérations', 'operations')} · {structure.edges.length} {t('connexions entre opérations', 'connections between operations')}</p><div className="mt-3 flex flex-wrap gap-3">{displayed.map(({node,index,width}) => <div key={`${node.id}-${index}`} className="min-w-0 max-w-full space-y-2"><button className={button} onClick={() => { onSelectNode(node.id); setView('neurons') }}>{layerTitle(node,index)}{width ? ` · ${width.toLocaleString(locale)}` : ''}</button>{connectionPorts(node,index)}</div>)}</div><button className={`${button} mt-4 border-cyan-700 text-cyan-100`} onClick={() => setView('neurons')}>{t('Déplier le réseau', 'Expand the network')}</button></div> : <>
       <p className="mt-3 text-xs text-slate-400">{t('Un rond représente une valeur à une position de la couche. Cliquer sur un neurone pour suivre ses entrées. Les traits suivent les connexions du graphe ; une couche linéaire relie chaque entrée à chaque neurone de sortie.', 'A circle represents a value at one position in a layer. Select a neuron to inspect its inputs. Lines follow the graph connections; a linear layer connects each input to each output neuron.')}</p>
       <div className="mt-3 overflow-x-auto rounded-xl border border-slate-800 bg-slate-950" tabIndex={0} aria-label={t('Schéma du réseau construit', 'Diagram of the constructed network')}>
@@ -229,27 +235,44 @@ export default function NeuronNetwork({ graph, locale, selectedNode, onSelectNod
               return <path key={`${edgeIndex}-${index}`} data-network-edge={`${edge.source}:${edge.target}`} d={`M${source.x+10} ${source.y}C${source.x+70} ${source.y},${target.x-70} ${target.y},${target.x-10} ${target.y}`} stroke={mismatch ? '#fb923c' : valueColor(weight)} strokeWidth={active ? 1.7 : .7} strokeOpacity={active ? .8 : .17} strokeDasharray={mismatch ? '4 3' : undefined} fill="none"><title>{`${source.index} → ${target.index}${finite(weight) ? ` · ${t('poids', 'weight')} ${format(weight,locale)}` : ''}${mismatch ? ` · ${t('dimensions incompatibles', 'incompatible dimensions')}` : ''}`}</title></path>
             })
           })}
-          {displayed.map(({node,index,width,digitInput,digitOutput,start,entries}) => <g key={`${node.id}-${index}`}>
+          {displayed.map(({node,index,width,imageInput,digitInput,largeImage,digitOutput,start,entries}) => <g key={`${node.id}-${index}`}>
             <g role="button" tabIndex={0} aria-label={`${t('Sélectionner la couche', 'Select layer')} ${layerTitle(node,index)}`} onClick={() => onSelectNode(node.id)} onKeyDown={event => { if (['Enter',' '].includes(event.key)) {event.preventDefault();onSelectNode(node.id)} }} className="cursor-pointer"><rect x={index*COLUMN+13} y={12} width={COLUMN-26} height={45} rx={10} fill={selected?.id===node.id?'#164e63':'#0f172a'} stroke={selected?.id===node.id?'#22d3ee':'#475569'}/><text x={index*COLUMN+COLUMN/2} y={31} textAnchor="middle" fill="#e2e8f0" fontSize="11">{layerTitle(node,index)}</text><text x={index*COLUMN+COLUMN/2} y={47} textAnchor="middle" fill="#94a3b8" fontSize="10">{width ? `${width.toLocaleString(locale)} ${t('valeurs', 'values')}` : t('Dimensions à renseigner', 'Enter dimensions')}</text></g>
             {node.kind==='linear' && <text x={index*COLUMN+COLUMN/2} y={76} textAnchor="middle" fill="#94a3b8" fontSize="10">{t('Entrée attendue', 'Expected input')}: {dimension(node.params.in_features)?.toLocaleString(locale) || '?'}</text>}
-            {digitInput && <text x={index*COLUMN+COLUMN/2} y={100} textAnchor="middle" fill="#cbd5e1" fontSize="10">{imageMetadata(dataset).width} × {imageMetadata(dataset).height} pixels → {width} {t('valeurs', 'values')}</text>}
+            {imageInput && <text x={index*COLUMN+COLUMN/2} y={100} textAnchor="middle" fill="#cbd5e1" fontSize="10">{image.width} × {image.height} pixels → {imageFeatures} {t('valeurs', 'values')}</text>}
             {!width && <><circle cx={index*COLUMN+COLUMN/2} cy={180} r={22} fill="#0f172a" stroke="#64748b" strokeDasharray="3 4"/><text x={index*COLUMN+COLUMN/2} y={185} fill="#94a3b8" textAnchor="middle">?</text></>}
-            {digitInput&&width===784&&sample.inputs?.length===784&&<image href={grayscaleImageUrl(sample.inputs,imageMetadata(dataset))} x={index*COLUMN+COLUMN/2-63} y={121} width={126} height={126} style={{imageRendering:'pixelated'}}/>}
+            {largeImage && <g role="button" tabIndex={0} aria-label={t('Sélectionner un pixel dans l’image', 'Select a pixel in the image')} className="cursor-crosshair" onClick={event => {
+              const bounds = event.currentTarget.getBoundingClientRect()
+              if (!bounds.width || !bounds.height) return
+              const column = Math.max(0, Math.min(image.width-1, Math.floor((event.clientX-bounds.left)/bounds.width*image.width)))
+              const row = Math.max(0, Math.min(image.height-1, Math.floor((event.clientY-bounds.top)/bounds.height*image.height)))
+              chooseNeuron(node.id, row*image.width+column)
+            }} onKeyDown={event => {
+              const current = Math.min(indices[node.id] || 0, imageFeatures-1)
+              const delta = ({ArrowLeft:-1, ArrowRight:1, ArrowUp:-image.width, ArrowDown:image.width} as Record<string,number>)[event.key]
+              if (delta !== undefined || event.key === 'Enter' || event.key === ' ') {event.preventDefault();chooseNeuron(node.id,Math.max(0,Math.min(imageFeatures-1,current+(delta||0))))}
+            }}>
+              <title>{t('Cliquer sur un pixel ou utiliser les flèches du clavier pour le sélectionner.', 'Click a pixel or use the keyboard arrows to select it.')}</title>
+              <rect data-input-image-grid={node.id} x={index*COLUMN+14} y={123} width={112} height={112} fill="#0f172a" stroke="#64748b"/>
+              {sample.inputs?.length===imageFeatures ? <image href={grayscaleImageUrl(sample.inputs,image)} x={index*COLUMN+14} y={123} width={112} height={112} style={{imageRendering:'pixelated'}}/> : <path d={Array.from({length:image.width-1},(_,i)=>`M${index*COLUMN+14+(i+1)*112/image.width} 123v112`).concat(Array.from({length:image.height-1},(_,i)=>`M${index*COLUMN+14} ${123+(i+1)*112/image.height}h112`)).join('')} stroke="#334155" strokeWidth={.4}/>}
+              {selected?.id===node.id && <rect data-selected-image-pixel={neuronIndex} x={index*COLUMN+14+(neuronIndex%image.width)*112/image.width} y={123+Math.floor(neuronIndex/image.width)*112/image.height} width={112/image.width} height={112/image.height} fill="none" stroke="#f8fafc" strokeWidth={1.5}/>}
+            </g>}
+            {largeImage && <text x={index*COLUMN+70} y={252} textAnchor="middle" fill="#94a3b8" fontSize="9">{sample.inputs?.length===imageFeatures ? t('Image de l’exemple', 'Example image') : t('Grille des pixels', 'Pixel grid')}</text>}
             {entries.map(entry => {
               const chosen = node.id===selected?.id && entry.index===neuronIndex
               const raw = digitInput ? at(sample.inputs,entry.index) : undefined
-              const shade = finite(raw) ? Math.round(Math.max(0,Math.min(imageMetadata(dataset).pixel_max,raw))/imageMetadata(dataset).pixel_max*255) : undefined
+              const shade = finite(raw) ? Math.round(Math.max(0,Math.min(image.pixel_max,raw))/image.pixel_max*255) : undefined
               const name = digitInput ? `${t('Pixel', 'Pixel')} ${entry.index}` : digitOutput ? `${dataset==='fashion_mnist'?t('Sortie vêtement','Garment output'):t('Sortie chiffre', 'Digit output')} ${imageClassLabel(dataset,entry.index,locale)}` : `${t('Neurone', 'Neuron')} ${entry.index}`
               return <g role="button" tabIndex={0} aria-label={`${name} · ${layerTitle(node,index)}`} data-neuron-node={node.id} data-neuron-index={entry.index} key={entry.index} className="cursor-pointer" onClick={() => chooseNeuron(node.id,entry.index)} onKeyDown={event => {if(['Enter',' '].includes(event.key)){event.preventDefault();chooseNeuron(node.id,entry.index)}}}>
                 <title>{`${name} · ${entry.value === undefined ? t('valeur non capturée', 'value not captured') : format(entry.value,locale)}`}</title>
-                {digitInput ? <rect x={entry.x-(width===784?2:7)} y={entry.y-(width===784?2:7)} width={width===784?4:14} height={width===784?4:14} rx={width===784?0:2} fill={shade!==undefined?`rgb(${shade},${shade},${shade})`:'#1e293b'} stroke={chosen?'#f8fafc':'#475569'} strokeWidth={chosen?2:1}/> : node.kind==='activation'||node.kind==='dropout' ? <rect x={entry.x-13} y={entry.y-10} width={26} height={20} rx={5} fill="#0f172a" stroke={chosen?'#f8fafc':valueColor(entry.value)} strokeWidth={chosen?2:1.2}/> : <circle cx={entry.x} cy={entry.y} r={digitOutput?9:12} fill={finite(entry.value)?`${valueColor(entry.value)}22`:'#0f172a'} stroke={chosen?'#f8fafc':valueColor(entry.value)} strokeWidth={chosen?2.5:1.2}/>}
+                {digitInput ? <rect x={entry.x-7} y={entry.y-7} width={14} height={14} rx={2} fill={shade!==undefined?`rgb(${shade},${shade},${shade})`:'#1e293b'} stroke={chosen?'#f8fafc':'#475569'} strokeWidth={chosen?2:1}/> : node.kind==='activation'||node.kind==='dropout' ? <rect x={entry.x-13} y={entry.y-10} width={26} height={20} rx={5} fill="#0f172a" stroke={chosen?'#f8fafc':valueColor(entry.value)} strokeWidth={chosen?2:1.2}/> : <circle cx={entry.x} cy={entry.y} r={digitOutput?9:12} fill={finite(entry.value)?`${valueColor(entry.value)}22`:'#0f172a'} stroke={chosen?'#f8fafc':valueColor(entry.value)} strokeWidth={chosen?2.5:1.2}/>}
+                {largeImage && <text x={entry.x-12} y={entry.y+3} textAnchor="end" fontSize="8" fill="#cbd5e1">{entry.index}</text>}
                 {!digitInput && <><text x={entry.x} y={entry.y+3} textAnchor="middle" fontSize="9" fill="#e2e8f0">{entry.index}</text><text x={entry.x+18} y={entry.y+3} fontSize="9" fill={valueColor(entry.value)}>{format(entry.value,locale)}</text></>}
               </g>
             })}
             {width && <text x={index*COLUMN+COLUMN/2} y={338} textAnchor="middle" fill="#94a3b8" fontSize="10">{entries.length === width ? `${width.toLocaleString(locale)} ${t('affichés', 'shown')}` : `${start}–${start+entries.length-1} · ${entries.length} ${t('sur', 'of')} ${width.toLocaleString(locale)}`}</text>}
           </g>)}
         </svg>
-        <div className="mt-2 flex pb-3" style={{minWidth:structure.nodes.length*COLUMN}}>{displayed.map(({node,index,width,digitInput,digitOutput,start,entries})=><div key={`${node.id}-${index}`} className="flex shrink-0 justify-center gap-2" style={{width:COLUMN}}>{width && (!digitInput||width===784) && !digitOutput && width>PREVIEW && <><button className={button} disabled={start===0} aria-label={`${t('Neurones précédents', 'Previous neurons')} · ${layerTitle(node,index)}`} onClick={()=>chooseNeuron(node.id,Math.max(0,start-PREVIEW))}>←</button><button className={button} disabled={start+entries.length>=width} aria-label={`${t('Neurones suivants', 'Next neurons')} · ${layerTitle(node,index)}`} onClick={()=>chooseNeuron(node.id,Math.min(width-1,start+PREVIEW))}>→</button></>}</div>)}</div>
+        <div className="mt-2 flex pb-3" style={{minWidth:structure.nodes.length*COLUMN}}>{displayed.map(({node,index,width,digitInput,largeImage,digitOutput,start,entries})=><div key={`${node.id}-${index}`} className="flex shrink-0 justify-center gap-2" style={{width:COLUMN}}>{width && (!digitInput||largeImage) && !digitOutput && width>PREVIEW && <><button className={button} disabled={start===0} aria-label={`${t('Neurones précédents', 'Previous neurons')} · ${layerTitle(node,index)}`} onClick={()=>chooseNeuron(node.id,Math.max(0,start-PREVIEW))}>←</button><button className={button} disabled={start+entries.length>=width} aria-label={`${t('Neurones suivants', 'Next neurons')} · ${layerTitle(node,index)}`} onClick={()=>chooseNeuron(node.id,Math.min(width-1,start+PREVIEW))}>→</button></>}</div>)}</div>
       </div>
       <p className="mt-3 text-xs text-slate-500">{t('Aperçu des connexions entre les valeurs affichées. Cyan : valeur ou poids positif ; ambre : négatif ; gris : pas de valeur capturée. Les dimensions complètes restent celles du réseau.', 'Preview of connections between displayed values. Cyan: positive value or weight; amber: negative; gray: no captured value. Full dimensions remain those of the network.')}</p>
       {structure.mismatches.length>0&&<p role="status" className="mt-2 text-xs text-amber-300">{t('Les connexions orange signalent des dimensions à vérifier. Les valeurs des briques restent inchangées.', 'Orange connections mark dimensions to check. Brick values remain unchanged.')}</p>}

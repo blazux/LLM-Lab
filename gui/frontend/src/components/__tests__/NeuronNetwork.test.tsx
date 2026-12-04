@@ -80,6 +80,54 @@ describe('NeuronNetwork',()=>{
     expect(screen.getByText('8 × 8 pixels → 64 values')).toBeTruthy()
   })
 
+  it.each([['mnist',64,784],['fashion_mnist',64,784],['digits',784,64]])('keeps %s image dimensions separate from an incompatible input of %s values',(dataset,features,expected)=>{
+    const value:EducationGraph={nodes:[{id:'pixels',kind:'input',params:{features}},{id:'out',kind:'linear',params:{in_features:features,out_features:10}}],edges:[{source:'pixels',target:'out'}]}
+    const original=JSON.stringify(value),select=vi.fn()
+    const {container}=renderNetwork({graph:value,dataset,locale:'fr',onSelectNode:select})
+    expect(screen.getByRole('status').textContent).toContain(`pixels → ${expected} valeurs`)
+    expect(screen.getByRole('status').textContent).toContain(`configurée pour ${features} valeurs`)
+    expect(screen.queryByText(`28 × 28 pixels → ${features} valeurs`)).toBeNull()
+    expect(container.querySelector('[data-input-image-grid]')).toBeNull()
+    expect(container.querySelectorAll('[data-neuron-node="pixels"]')).toHaveLength(8)
+    fireEvent.click(screen.getByRole('button',{name:'Sélectionner l’entrée à corriger · 1'}))
+    expect(select).toHaveBeenLastCalledWith('pixels')
+    expect(JSON.stringify(value)).toBe(original)
+  })
+
+  it('shows the full MNIST grid with a readable bounded input preview and selects pixels in row order',()=>{
+    const value:EducationGraph={nodes:[{id:'pixels',kind:'input',params:{features:784}},{id:'out',kind:'linear',params:{in_features:784,out_features:10}}],edges:[{source:'pixels',target:'out'}]}
+    const select=vi.fn()
+    const {container}=renderNetwork({graph:value,dataset:'mnist',selectedNode:'pixels',onSelectNode:select})
+    const grid=screen.getByRole('button',{name:'Select a pixel in the image'})
+    expect(container.querySelector('[data-input-image-grid="pixels"]')?.getAttribute('width')).toBe('112')
+    expect(container.querySelectorAll('[data-neuron-node="pixels"]')).toHaveLength(8)
+    expect(container.querySelectorAll('[data-network-edge]')).toHaveLength(80)
+    expect(screen.getByText('Pixel grid')).toBeTruthy()
+    const first=container.querySelector('[data-neuron-node="pixels"] rect')!
+    expect(first.getAttribute('width')).toBe('14')
+    fireEvent.keyDown(grid,{key:'ArrowDown'})
+    expect((screen.getByLabelText('Neuron index') as HTMLInputElement).value).toBe('28')
+    expect(container.querySelector('[data-selected-image-pixel="28"]')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Neuron index'),{target:{value:'783'}})
+    expect(container.querySelector('[data-selected-image-pixel="783"]')).toBeTruthy()
+    expect(screen.getByRole('button',{name:'Pixel 783 · 1. Input'})).toBeTruthy()
+    fireEvent.keyDown(grid,{key:'ArrowRight'})
+    expect((screen.getByLabelText('Neuron index') as HTMLInputElement).value).toBe('783')
+  })
+
+  it('keeps eight readable values after shrinking an image input and leaves room for the image dimensions',()=>{
+    const make=(features:number):EducationGraph=>({nodes:[{id:'pixels',kind:'input',params:{features}}],edges:[]})
+    const props={locale:'en' as const,dataset:'mnist',selectedNode:'pixels',onSelectNode:vi.fn()}
+    const {container,rerender}=render(<NeuronNetwork {...props} graph={make(784)}/>)
+    fireEvent.change(screen.getByLabelText('Neuron index'),{target:{value:'783'}})
+    rerender(<NeuronNetwork {...props} graph={make(64)}/>)
+    const entries=container.querySelectorAll('[data-neuron-node="pixels"]')
+    expect(entries).toHaveLength(8)
+    expect(entries[0].getAttribute('data-neuron-index')).toBe('56')
+    expect(Number(entries[0].querySelector('circle')?.getAttribute('cy'))).toBeGreaterThanOrEqual(123)
+    expect(screen.getByText('28 × 28 pixels → 784 values')).toBeTruthy()
+  })
+
   it('uses a bounded preview for a billion neurons and can select the final actual index',()=>{
     const value:EducationGraph={nodes:[{id:'input',kind:'input',params:{features:64}},{id:'hidden',kind:'linear',params:{in_features:64,out_features:1_000_000_000}}],edges:[{source:'input',target:'hidden'}]}
     const inspect=vi.fn(),select=vi.fn()
