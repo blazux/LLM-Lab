@@ -44,6 +44,13 @@ const observation = { phase:'training',batch_size:2,update_applied:true,output_m
   {node_id:'q',kind:'linear',activation_shape:[2,2,4],activations:[[.1,.2,.3,.4],[.4,.3,.2,.1]],gradients:[[.01,.02]],weights_before:[[.2]],weights_after:[[.19]],weight_gradients:[[.1]],gradient_norm:.1},
  ] }
 
+
+function openDisclosure(name: string | RegExp) {
+  const summary=screen.getByText(name,{exact:true}).closest('summary')
+  const details=summary?.closest('details')
+  if(summary&&details&&!details.open)fireEvent.click(summary)
+}
+
 beforeEach(() => {
   localStorage.clear();vi.clearAllMocks();canvas.callbacks=[]
   window.history.replaceState(null,'','/')
@@ -76,6 +83,7 @@ describe('Open language workshops', () => {
     fireEvent.click(screen.getByRole('button',{name:'+ Causal mask'}))
     fireEvent.change(screen.getByLabelText('Local window (optional)'),{target:{value:'17'}})
     fireEvent.change(screen.getByLabelText('Block size (optional)'),{target:{value:'8'}})
+    openDisclosure('Project')
     fireEvent.click(screen.getByRole('button',{name:'Save'}))
     await waitFor(()=>expect(api.saveLanguageProject).toHaveBeenCalledTimes(1))
     let saved=vi.mocked(api.saveLanguageProject).mock.calls[0][0]
@@ -93,6 +101,7 @@ describe('Open language workshops', () => {
     fireEvent.change(screen.getByLabelText('Language connection source'),{target:{value:rope.id}})
     fireEvent.change(screen.getByLabelText('Target port'),{target:{value:'b'}})
     fireEvent.click(screen.getByRole('button',{name:'Connect'}))
+    openDisclosure('Project')
     fireEvent.click(screen.getByRole('button',{name:'Save'}))
     await waitFor(()=>expect(api.saveLanguageProject).toHaveBeenCalledTimes(2))
     saved=vi.mocked(api.saveLanguageProject).mock.calls[1][0]
@@ -102,6 +111,7 @@ describe('Open language workshops', () => {
   it('sends explicit corpus metadata, filters and blocks and displays the actual preparation counts', async () => {
     vi.mocked(api.previewLanguageDataset).mockResolvedValue({vocab_size:23,example_mode:'blocks',corpus_analysis:{document_count:3,characters:42,sources:{local:3},languages:{fr:3},licenses:{'CC0':3},length_histogram:[{minimum:0,maximum:16,count:3}],exact_duplicates:[{document_ids:['d1','d2'],splits:['train','test'],cross_split:true}],normalized_duplicates:[],cross_split_duplicates:{exact:[{document_ids:['d1','d2'],cross_split:true}],normalized:[]}},preparation_report:{input_count:3,retained_count:2,removed:[{document_id:'d2',reason:'duplicate',duplicate_of:'d1'}]},mixture:{enabled:false,observed_train_documents:{local:1},observed_train_examples:{local:7}}})
     render(<LanguageWorkshop chapterId="12" locale="fr"/>)
+    openDisclosure('Documents et préparation avancée (facultatif)')
     fireEvent.change(screen.getByLabelText('Nouveau document'),{target:{value:'Bonjour corpus'}})
     for(const [label,value] of [['Source du document','local'],['Langue du document','fr'],['Licence du document','CC0'],['Poids du document (facultatif)','2']])fireEvent.change(screen.getByLabelText(label),{target:{value}})
     fireEvent.click(screen.getByRole('button',{name:'Ajouter au corpus'}))
@@ -171,6 +181,7 @@ describe('Open language workshops', () => {
     fireEvent.change(screen.getByLabelText('Generation seed'),{target:{value:'7'}})
     fireEvent.change(screen.getByLabelText('Position protocol'),{target:{value:'compact_causal'}})
     fireEvent.change(screen.getByLabelText('Inference device'),{target:{value:'cpu'}})
+    openDisclosure(/^Runtime options/)
     fireEvent.click(screen.getByText('Profile this model'))
     fireEvent.click(screen.getByRole('button',{name:'Add a scenario'}))
     fireEvent.change(screen.getByLabelText('Scenario name 1'),{target:{value:'cached'}})
@@ -186,6 +197,7 @@ describe('Open language workshops', () => {
     await screen.findByRole('option',{name:'language · completed'})
     fireEvent.change(screen.getByLabelText('Language attempt'),{target:{value:saved.id}})
     await screen.findByRole('heading',{name:'Use the generator'})
+    openDisclosure(/^Runtime options/)
     fireEvent.click(screen.getByText('Profile this model'))
     fireEvent.change(screen.getByLabelText('Saved profile'),{target:{value:'profiles/measured.json'}})
     expect(await screen.findByText('Replay of saved profiling, without new computation.')).toBeTruthy()
@@ -255,6 +267,7 @@ describe('Open language workshops', () => {
     await screen.findByRole('heading',{name:'Use the generator'})
     fireEvent.change(screen.getByLabelText('New tokens'),{target:{value:'3'}})
     fireEvent.change(screen.getByLabelText('Generation seed'),{target:{value:'7'}})
+    openDisclosure(/^Runtime options/)
     fireEvent.click(screen.getByText('Profile this model'))
     fireEvent.click(screen.getByRole('button',{name:'Add a scenario'}))
     fireEvent.click(screen.getByRole('button',{name:'Measure scenarios'}))
@@ -268,7 +281,7 @@ describe('Open language workshops', () => {
   })
   it('starts chapter 11 with no model, tokenizer or training configuration and keeps the full palette available', async () => {
     const {container}=render(<LanguageWorkshop chapterId="11" locale="fr"/>)
-    expect(Array.from(container.querySelectorAll('h2')).slice(0,3).map(heading=>heading.textContent)).toEqual(['Texte et tokenizer','Réseau de langage','Entraînement'])
+    expect(Array.from(container.querySelectorAll('h2')).slice(0,4).map(heading=>heading.textContent)).toEqual(['Étape 1 — Préparation des données et du tokenizer','Étape 2 — Préparation du modèle','Étape 3 — Entraînement','Étape 4 — Tests'])
     expect(screen.getByText('L’atelier est vide. Construire le chemin des tokens vers les logits.')).toBeTruthy()
     expect((screen.getByLabelText('Corpus') as HTMLSelectElement).value).toBe('')
     expect((screen.getByLabelText('Type de tokenizer') as HTMLSelectElement).value).toBe('')
@@ -298,6 +311,7 @@ describe('Open language workshops', () => {
     fireEvent.click(screen.getByRole('button',{name:'+ Linear'}))
     fireEvent.change(screen.getByLabelText('Input dimension'),{target:{value:'4096'}})
     fireEvent.change(screen.getByLabelText('Output dimension'),{target:{value:'8192'}})
+    openDisclosure('Project')
     fireEvent.click(screen.getByRole('button',{name:'Save'}))
     await waitFor(()=>expect(api.saveLanguageProject).toHaveBeenCalled())
     const saved=vi.mocked(api.saveLanguageProject).mock.calls[0][0]
@@ -405,9 +419,11 @@ describe('Open language workshops', () => {
     fireEvent.click(screen.getByRole('button',{name:'+ Embedding'}))
     fireEvent.change(screen.getByLabelText('Vocabulary size'),{target:{value:'25'}})
     fireEvent.change(screen.getByLabelText('Embedding dimension'),{target:{value:'16'}})
+    openDisclosure('Reusable blocks (optional)')
     fireEvent.change(screen.getByLabelText('Language block name'),{target:{value:'My representation'}})
     fireEvent.click(screen.getByRole('button',{name:'Save a version'}))
     fireEvent.click(screen.getByRole('button',{name:'Insert'}))
+    openDisclosure('Project')
     fireEvent.click(screen.getByRole('button',{name:'Save'}))
     await waitFor(()=>expect(api.saveLanguageProject).toHaveBeenCalled())
     const saved=vi.mocked(api.saveLanguageProject).mock.calls[0][0]
@@ -422,6 +438,7 @@ describe('Open language workshops', () => {
     vi.mocked(api.saveLanguageProject).mockImplementation(()=>new Promise(value=>{resolve=value}))
     render(<LanguageWorkshop chapterId="05" locale="en"/>)
     fireEvent.change(screen.getByLabelText('Language project name'),{target:{value:'Before request'}})
+    openDisclosure('Project')
     fireEvent.click(screen.getByRole('button',{name:'Save'}))
     fireEvent.change(screen.getByLabelText('Language project name'),{target:{value:'Edited while saving'}})
     await act(async()=>resolve({...emptyFixture(),id:'server-id',revision:2,name:'Before request'}))
@@ -437,8 +454,10 @@ describe('Open language workshops', () => {
     render(<LanguageWorkshop chapterId="05" locale="en"/>)
     const previousCanvas=canvas.callbacks[0]
     fireEvent.click(screen.getByRole('button',{name:'+ Dropout'}))
+    openDisclosure('Saved connections')
     fireEvent.click(screen.getByRole('button',{name:'Delete language connection 1'}))
     act(()=>previousCanvas.onNodesChange([{id:'mask',type:'position',position:{x:120,y:180}}]))
+    openDisclosure('Project')
     fireEvent.click(screen.getByRole('button',{name:'Save'}))
     await waitFor(()=>expect(api.saveLanguageProject).toHaveBeenCalled())
     const saved=vi.mocked(api.saveLanguageProject).mock.calls[0][0]

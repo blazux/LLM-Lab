@@ -64,29 +64,51 @@ export default function ChapterIntroduction({ chapter, locale, section = 'all' }
   if (!learning) return null
   const t = (fr: string, en: string) => locale === 'fr' ? fr : en
   const concepts = new Map(LEARNING_CONCEPTS.map(concept => [concept.id, concept]))
-  if (chapter.number === 1 && section === 'all') return <section className="mb-5 rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5" aria-label={t('Comprendre le chapitre', 'Understand this chapter')}>
-    <div className="grid items-start gap-5 lg:grid-cols-2">
+  const mechanismTitle = chapter.number === 1 ? t('Comprendre le MLP', 'Understand the MLP') : t('Comprendre le mécanisme', 'Understand the mechanism')
+  const discovered = learning.discovers.flatMap(id => { const concept = concepts.get(id); return concept ? [concept] : [] })
+  const reused = learning.reuses.flatMap(id => { const concept = concepts.get(id); return concept ? [concept] : [] })
+  if (section === 'all') return <section className="mb-5 rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5" aria-label={t('Comprendre le chapitre', 'Understand this chapter')}>
+    <div className={`grid items-start gap-5 ${discovered.length ? 'lg:grid-cols-2' : ''}`}>
       <div className="min-w-0">
         <h3 className="text-lg font-semibold text-slate-100">{t('Le problème', 'The problem')}</h3>
         <p className="mt-2 text-sm leading-relaxed text-slate-300">{learning.problem[locale]}</p>
         <div className="mt-3 border-l-2 border-amber-400 pl-3"><h4 className="text-sm font-semibold text-amber-200">{t('Objectif du chapitre', 'Chapter objective')}</h4><p className="mt-1 text-sm leading-relaxed text-slate-200">{chapter.objective[locale]}</p></div>
-        <ChapterImageExamples locale={locale} compact/>
+        {chapter.number === 1 && <ChapterImageExamples locale={locale} compact/>}
       </div>
-      <div className="min-w-0">
-        <h3 className="text-lg font-semibold text-cyan-200">{t('Comprendre le MLP', 'Understand the MLP')}</h3>
-        <p className="mt-2 text-sm leading-relaxed text-slate-300">{concepts.get('mlp')?.summary[locale]}</p>
-        <MLPExplanation locale={locale}/>
-      </div>
+      {discovered.length > 0 && <div className="min-w-0">
+        <h3 className="text-lg font-semibold text-cyan-200">{mechanismTitle}</h3>
+        <div className="mt-2 space-y-3">{discovered.map((concept,index) => <article key={concept.id}>
+          {!(chapter.number === 1 && concept.id === 'mlp') && <h4 className="text-sm font-semibold text-slate-100">{concept.title[locale]}</h4>}
+          <p className={`${index ? 'mt-1' : ''} text-sm leading-relaxed text-slate-300`}>{concept.summary[locale]}</p>
+          {chapter.number === 1 && concept.id === 'mlp' && <MLPExplanation locale={locale}/>}
+        </article>)}</div>
+      </div>}
     </div>
-    <details className="mt-4 rounded-lg border border-slate-800 p-3">
-      <summary className="cursor-pointer text-sm text-cyan-200">{t('Approfondir : couches, poids et ReLU', 'Explore further: layers, weights and ReLU')}</summary>
-      <div className="mt-3 grid gap-4 md:grid-cols-3">{learning.discovers.map(id => {
-        const concept = concepts.get(id)
-        return concept && <article key={id}><h3 className="text-sm font-semibold text-slate-100">{concept.title[locale]}</h3>{concept.details[locale].map((paragraph,index) => <p key={index} className="mt-2 text-sm leading-relaxed text-slate-300">{paragraph}</p>)}</article>
-      })}</div>
-    </details>
+    <div className="mt-4 grid items-start gap-3 md:grid-cols-2">
+      {discovered.some(concept => concept.details[locale].length > 0) && <details className="min-w-0 rounded-lg border border-slate-800 p-3">
+        <summary className="cursor-pointer text-sm text-cyan-200">{chapter.number === 1 ? t('Approfondir : couches, poids et ReLU', 'Explore further: layers, weights and ReLU') : t('Approfondir les calculs', 'Explore the computations')}</summary>
+        <div className="mt-3 space-y-4">{discovered.map(concept => <article key={concept.id}><h4 className="text-sm font-semibold text-slate-100">{concept.title[locale]}</h4>{concept.details[locale].map((paragraph,index) => <p key={index} className="mt-2 text-sm leading-relaxed text-slate-300">{paragraph}</p>)}</article>)}</div>
+      </details>}
+      {reused.length > 0 && <details className="min-w-0 rounded-lg border border-slate-800 p-3">
+        <summary className="cursor-pointer text-sm text-cyan-200">{t('Rappels : mécanismes déjà rencontrés', 'Review: previously explored mechanisms')}</summary>
+        <div className="mt-3 space-y-2">{reused.map(concept => <details key={concept.id} className="rounded-lg border border-slate-800 p-3">
+          <summary className="cursor-pointer text-sm text-slate-200">{concept.title[locale]}</summary>
+          <p className="mt-2 text-sm text-slate-300">{concept.summary[locale]}</p>
+          {concept.details[locale].map((paragraph,index) => <p key={index} className="mt-2 text-sm text-slate-400">{paragraph}</p>)}
+          <a className="mt-3 inline-block text-xs text-cyan-200 underline underline-offset-2" href={`#view=curriculum&chapter=${String(concept.firstChapter).padStart(2,'0')}`}>{t('Revoir au chapitre', 'Review in chapter')} {concept.firstChapter}</a>
+        </details>)}</div>
+      </details>}
+      {!!chapter.formula?.length && <details className="min-w-0 rounded-lg border border-slate-800 p-3">
+        <summary className="cursor-pointer text-sm text-cyan-200">{t('Formules et code du chapitre', 'Chapter formulas and code')}</summary>
+        <div className="mt-3 space-y-4">{chapter.formula.map((formula,index) => <article key={index}>
+          <h4 className="text-sm font-semibold text-slate-100">{formula.title[locale]}</h4>
+          <p className="mt-2 overflow-auto font-mono text-xs text-cyan-100">{formula.expression}</p>
+          <p className="mt-2 text-sm text-slate-300">{formula.explanation[locale]}</p>
+          <pre className="mt-2 overflow-auto rounded bg-slate-950 p-2 text-xs text-slate-400">{formula.code}</pre>
+        </article>)}</div>
+      </details>}
+    </div>
   </section>
-  const mechanismTitle = chapter.number === 1 ? t('Comprendre le MLP', 'Understand the MLP') : t('Comprendre le mécanisme', 'Understand the mechanism')
   const mechanisms = <>
     <div className="mt-3 space-y-3">{learning.discovers.map((id, index) => {
       const concept = concepts.get(id)
@@ -113,9 +135,5 @@ export default function ChapterIntroduction({ chapter, locale, section = 'all' }
       <summary className="cursor-pointer font-semibold text-cyan-200">{mechanismTitle}</summary>
       {mechanisms}
     </details>}
-    {section === 'all' && <>
-      <h3 className="mt-6 font-semibold text-cyan-200">{t('Comprendre le mécanisme', 'Understand the mechanism')}</h3>
-      {mechanisms}
-    </>}
   </section>
 }

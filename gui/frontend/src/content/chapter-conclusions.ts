@@ -1,0 +1,181 @@
+import type { Localized } from './curriculum'
+import { CHAPTER_ONE_CONCLUSION } from './numeric-tutorial'
+
+const text = (fr: string, en: string): Localized => ({ fr, en })
+const conclusion = (...paragraphs: Localized[]) => ({ paragraphs })
+
+export const CHAPTER_CONCLUSIONS: Record<string, { paragraphs: Localized[] }> = {
+  '01': { paragraphs: CHAPTER_ONE_CONCLUSION.paragraphs },
+  '02': conclusion(
+    text('La perte mesure l’erreur des prédictions. Ses gradients indiquent comment une variation des poids modifie cette perte ; l’optimiseur en déduit une correction.', 'Loss measures prediction error. Its gradients indicate how changing weights affects that loss; the optimizer uses them to calculate an update.'),
+    text('Comparer les poids avant et après une mise à jour permet de vérifier le calcul. Avec SGD sans régularisation, la correction va dans le sens opposé au gradient. La validation suit les effets de ces corrections sur des exemples réservés.', 'Comparing weights before and after an update checks the calculation. With SGD and no weight decay, the update goes against the gradient. Validation tracks the effects of these updates on held-out examples.'),
+  ),
+  '03': conclusion(
+    text('Un jeu de données associe chaque dessin à une étiquette et à un groupe : entraînement, validation ou test. Le contenu, la préparation et la répartition des exemples déterminent ce que le reconnaisseur peut apprendre et ce qui peut être évalué.', 'A dataset associates each drawing with a label and a split: training, validation or test. The content, preparation and distribution of examples determine what the recognizer can learn and what can be evaluated.'),
+    text('Examiner les effectifs et les confusions par chiffre permet de repérer des classes peu représentées. Avec quelques dessins seulement, une seule erreur peut fortement changer l’exactitude mesurée.', 'Inspecting counts and confusions by digit helps identify underrepresented classes. With only a few drawings, a single error can substantially change measured accuracy.'),
+  ),
+  '04': conclusion(
+    text('La capacité du réseau et la régularisation influencent la façon dont les poids s’ajustent aux exemples d’entraînement. La généralisation se mesure sur des exemples réservés.', 'Network capacity and regularization affect how weights fit the training examples. Generalization is measured on held-out examples.'),
+    text('Comparer les courbes d’entraînement et de validation, puis les erreurs par classe, permet d’évaluer une variante. Le dropout modifie le calcul pendant l’entraînement ; les évaluations le désactivent.', 'Comparing training and validation curves, then errors by class, helps evaluate a variant. Dropout changes the training computation; evaluations disable it.'),
+  ),
+  '05': conclusion(
+    text('Le modèle reçoit un contexte de caractères et produit des scores pour le caractère suivant. La génération répète cette prédiction en ajoutant chaque caractère choisi au contexte.', 'The model receives a character context and produces scores for the next character. Generation repeats this prediction, adding each chosen character to the context.'),
+    text('La perte et la perplexité se comparent avec le même tokenizer et les mêmes cibles. Examiner aussi les textes générés permet de relever répétitions, terminaisons et erreurs sur des préfixes réservés.', 'Loss and perplexity are comparable with the same tokenizer and targets. Inspecting generated text also reveals repetitions, endings and errors on held-out prefixes.'),
+  ),
+  '06': conclusion(
+    text('Une table d’embeddings associe à chaque identifiant de token un vecteur appris. Ces vecteurs deviennent les entrées du réseau qui calcule les scores de continuation.', 'An embedding table associates each token ID with a learned vector. These vectors become the inputs to the network that computes continuation scores.'),
+    text('Suivre un token dans la table et les couches suivantes relie sa représentation aux calculs effectués. La proximité de deux vecteurs se mesure dans cet espace appris ; elle ne suffit pas à établir une signification commune.', 'Following a token through the table and subsequent layers connects its representation to the computation. Two vectors can be close in this learned space without establishing that they share a meaning.'),
+  ),
+  '07': conclusion(
+    text('Le tokenizer convertit le texte en identifiants et reconstruit du texte à partir de ces identifiants. Caractères, octets et fusions BPE produisent des vocabulaires et des longueurs de séquence différents.', 'The tokenizer converts text into IDs and reconstructs text from those IDs. Characters, bytes and BPE merges produce different vocabularies and sequence lengths.'),
+    text('Vérifier la reconstruction du texte et les fusions apprises sur l’entraînement permet d’examiner ce découpage. Une perplexité calculée par caractère, par octet ou par token BPE ne mesure pas la même unité.', 'Checking text reconstruction and merges learned from training data helps inspect this segmentation. Perplexity per character, byte or BPE token uses different units.'),
+  ),
+  '08': conclusion(
+    text('L’attention utilise les requêtes Q et les clés K pour calculer des coefficients, puis mélange les valeurs V. Le masque causal limite ce mélange au présent et au passé.', 'Attention uses queries Q and keys K to calculate coefficients, then mixes values V. The causal mask limits this mixture to the present and past.'),
+    text('Vérifier les positions autorisées et la somme des coefficients aide à contrôler le calcul. Une carte d’attention décrit un mélange interne ; les probabilités des tokens de sortie sont calculées plus loin dans le réseau.', 'Checking allowed positions and coefficient sums helps verify the computation. An attention map describes an internal mixture; output-token probabilities are calculated later in the network.'),
+  ),
+  '09': conclusion(
+    text('Plusieurs têtes calculent des mélanges d’attention en parallèle. Leurs sorties sont réunies, tandis que les représentations positionnelles donnent au modèle une information sur l’ordre des tokens.', 'Multiple heads compute attention mixtures in parallel. Their outputs are joined, while positional representations give the model information about token order.'),
+    text('Vérifier les dimensions par tête et la réunion des sorties permet de suivre le calcul. Une table positionnelle apprise possède un nombre limité de positions utilisables.', 'Checking per-head dimensions and joined outputs helps trace the computation. A learned positional table has a limited number of usable positions.'),
+  ),
+  '10': conclusion(
+    text('Un bloc transformer combine l’attention entre positions et un FFN appliqué à chaque position. Les connexions résiduelles ajoutent les transformations à leurs entrées ; les normalisations règlent l’échelle des représentations.', 'A transformer block combines attention across positions with an FFN applied at each position. Residual connections add transformations to their inputs; normalization controls representation scale.'),
+    text('Suivre ces chemins dans une capture permet de relier le graphe aux activations et aux gradients. La validation et les générations réservées servent à évaluer le comportement du modèle assemblé.', 'Tracing these paths in a capture connects the graph to activations and gradients. Validation and held-out generations help evaluate the assembled model’s behavior.'),
+  ),
+  '11': conclusion(
+    text('Ajouter des couches allonge le trajet des représentations et des gradients. L’initialisation, les résidus et les normalisations influencent la stabilité de l’apprentissage.', 'Adding layers lengthens the path of representations and gradients. Initialization, residuals and normalization affect learning stability.'),
+    text('Comparer plusieurs couches et étapes, leurs normes et la perte, permet de diagnostiquer une évolution. Une norme isolée ne démontre ni disparition ni explosion des gradients ; les valeurs non finies signalent un calcul à examiner.', 'Comparing layers and steps, their norms and loss helps diagnose a trend. One norm alone does not establish vanishing or exploding gradients; nonfinite values signal a computation to inspect.'),
+  ),
+  '12': conclusion(
+    text('Le corpus et sa préparation définissent les exemples de préentraînement. Les frontières documentaires, les doublons et le découpage en groupes influencent ce que le modèle voit et ce que les mesures évaluent.', 'The corpus and its preparation define pretraining examples. Document boundaries, duplicates and split assignments affect what the model sees and what the measurements evaluate.'),
+    text('Le rapport de corpus permet de vérifier sources, licences, langues et effectifs. Les résultats décrivent les documents évalués ; une baisse de perte sur ce corpus ne démontre pas une compétence générale.', 'The corpus report helps check sources, licenses, languages and counts. Results describe the evaluated documents; lower loss on this corpus does not establish general capability.'),
+  ),
+  '13': conclusion(
+    text('Un entraînement à budget explicite distingue microbatches, mises à jour des poids et cibles consommées. L’accumulation regroupe plusieurs calculs de gradients avant une mise à jour.', 'Training with an explicit budget distinguishes microbatches, weight updates and consumed targets. Accumulation combines several gradient computations before one update.'),
+    text('Vérifier le taux réellement appliqué et les compteurs permet de suivre ce budget. Une reprise compatible conserve les poids, l’optimiseur, la progression et les états aléatoires enregistrés.', 'Checking the actual learning rate and counters helps track this budget. A compatible resume preserves saved weights, optimizer state, progress and random states.'),
+  ),
+  '14': conclusion(
+    text('Une ablation compare une modification à une référence en conservant les conditions qui donnent un sens à la mesure. Les différences de configuration et les différences de résultats se lisent séparément.', 'An ablation compares one change with a baseline while preserving conditions that make the measurement meaningful. Configuration differences and result differences are read separately.'),
+    text('Comparer données, tokenizer, cibles, budget et graines, puis examiner les cas d’échec, permet d’interpréter un écart. L’absence de doublon détecté ne garantit pas l’absence de toute contamination.', 'Comparing data, tokenizer, targets, budget and seeds, then inspecting failures, helps interpret a difference. Finding no duplicates does not guarantee that all contamination is absent.'),
+  ),
+  '15': conclusion(
+    text('RMSNorm ajuste une représentation à partir de sa moyenne quadratique et d’une échelle apprise. Dans SwiGLU, une branche passée par SiLU module une autre branche par multiplication.', 'RMSNorm rescales a representation using its root mean square and a learned scale. In SwiGLU, a SiLU-transformed branch modulates another branch through multiplication.'),
+    text('Comparer les valeurs avant et après normalisation, puis les deux branches de la porte, permet de suivre leurs effets. Les facteurs produits par SiLU peuvent être négatifs : ce ne sont pas des probabilités.', 'Comparing values before and after normalization, then the two gate branches, helps trace their effects. SiLU factors can be negative: they are not probabilities.'),
+  ),
+  '16': conclusion(
+    text('RoPE fait tourner les composantes de Q et K par paires selon leur position. Ces rotations introduisent une information positionnelle dans les scores d’attention.', 'RoPE rotates Q and K components in pairs according to their position. These rotations introduce positional information into attention scores.'),
+    text('Examiner une paire avant et après rotation permet de vérifier son angle et sa norme, aux arrondis près. Les scores et coefficients d’attention montrent ensuite l’effet sur le mélange des positions.', 'Inspecting a pair before and after rotation helps check its angle and norm, allowing for rounding. Attention scores and coefficients then show the effect on the mixture of positions.'),
+  ),
+  '17': conclusion(
+    text('MHA, MQA et GQA diffèrent par le partage des têtes de clés et de valeurs entre les têtes de requêtes. Le nombre de têtes Q et le nombre de têtes K/V se règlent séparément.', 'MHA, MQA and GQA differ in how key and value heads are shared among query heads. Query-head and K/V-head counts are configured separately.'),
+    text('Suivre la répétition de K/V et mesurer les tenseurs conservés dans le cache permet de vérifier le partage. Comparer aussi les paramètres et les prédictions ; un cache plus petit ne garantit pas une réduction de tous les coûts.', 'Tracing K/V repetition and measuring cached tensors helps verify sharing. Also compare parameters and predictions; a smaller cache does not guarantee that every cost decreases.'),
+  ),
+  '18': conclusion(
+    text('Le masque d’attention définit les positions accessibles à chaque requête. Alterner des champs locaux, globaux ou par blocs change la circulation des informations entre couches.', 'The attention mask defines which positions each query can access. Alternating local, global or block-based ranges changes information flow between layers.'),
+    text('Examiner le masque puis les coefficients distingue les accès autorisés du mélange réellement calculé. Une restriction locale appliquée à une matrice dense ne garantit pas un calcul plus rapide.', 'Inspecting the mask and then the coefficients distinguishes allowed access from the computed mixture. A local restriction applied to a dense matrix does not guarantee faster computation.'),
+  ),
+  '19': conclusion(
+    text('Le cache KV conserve des clés et valeurs déjà calculées pour la génération suivante. Le préremplissage traite le contexte initial ; le décodage ajoute ensuite les nouveaux tokens.', 'The KV cache retains computed keys and values for subsequent generation. Prefill processes the initial context; decoding then adds new tokens.'),
+    text('Comparer les logits à la référence sans cache vérifie la fidélité du calcul. Lire aussi les positions et les octets conservés, ainsi que les reconstructions du cache quand la fenêtre de contexte glisse.', 'Comparing logits with the uncached reference checks computational fidelity. Also inspect stored positions and bytes, and cache rebuilds when the context window slides.'),
+  ),
+  '20': conclusion(
+    text('Le coût d’une génération dépend du travail effectué, du chemin de calcul et du matériel. Chargement, préremplissage, décodage, débit et mémoire décrivent des aspects différents de cette exécution.', 'Generation cost depends on the work, computation path and hardware. Loading, prefill, decoding, throughput and memory describe different aspects of the execution.'),
+    text('Comparer les mêmes contextes et les logits bruts permet de mesurer les écarts de précision. Les répétitions chronométrées et le périmètre des compteurs mémoire doivent accompagner toute comparaison de performance.', 'Comparing the same contexts and raw logits helps measure numerical differences. Timed repetitions and the scope of memory counters should accompany any performance comparison.'),
+  ),
+  '21': conclusion(
+    text('Un MoE utilise un routeur pour sélectionner des experts à chaque position. Les poids de routage combinent les sorties des experts retenus.', 'An MoE uses a router to select experts at each position. Routing weights combine the selected experts’ outputs.'),
+    text('Comparer affectations, poids Top-k et calculs exécutés permet de suivre cette sélection. Le nombre total de paramètres inclut les experts qui ne sont pas activés pour un token donné.', 'Comparing assignments, Top-k weights and executed computations helps trace selection. Total parameter count includes experts that are not activated for a given token.'),
+  ),
+  '22': conclusion(
+    text('Les pertes auxiliaires modifient l’objectif du routeur pour agir sur la répartition des tokens entre experts. Une branche partagée apporte un calcul commun aux routes sélectionnées.', 'Auxiliary losses modify the router objective to influence token distribution among experts. A shared branch adds a computation common to the selected routes.'),
+    text('Lire séparément perte principale, équilibrage, perte z et coefficients permet d’interpréter l’objectif. Les compteurs par expert indiquent la répartition observée ; l’équilibrage ne suffit pas à établir la qualité des prédictions.', 'Reading main loss, balance loss, z-loss and coefficients separately helps interpret the objective. Per-expert counters show the observed distribution; balance alone does not establish prediction quality.'),
+  ),
+  '23': conclusion(
+    text('Une mémoire récurrente met à jour un état au fil des positions et en extrait une sortie. Ses portes règlent l’écriture et la rétention ; la convolution causale utilise le présent et le passé.', 'A recurrent memory updates a state across positions and reads an output from it. Its gates control writing and retention; the causal convolution uses the present and past.'),
+    text('Suivre l’état, les portes et les sorties permet de relier chaque réponse aux mises à jour précédentes. Les normes décrivent les valeurs enregistrées à ces positions ; elles ne mesurent pas à elles seules la qualité de la mémoire.', 'Tracing the state, gates and outputs connects each response to preceding updates. Norms describe recorded values at those positions; they do not measure memory quality on their own.'),
+  ),
+  '24': conclusion(
+    text('Un réseau hybride combine des états récurrents et des mélanges d’attention. La sortie d’un étage de mémoire devient une représentation utilisée par l’étage suivant.', 'A hybrid network combines recurrent states and attention mixtures. The output of a memory stage becomes a representation used by the next stage.'),
+    text('Suivre cette représentation jusqu’aux requêtes d’attention permet de vérifier leur articulation. Les frontières des documents délimitent les exemples ; les états ne sont pas transmis d’un document à l’autre.', 'Tracing this representation into attention queries helps verify how the stages connect. Document boundaries delimit examples; states are not carried from one document to another.'),
+  ),
+  '25': conclusion(
+    text('Un goulot latent produit une représentation compacte commune, à partir de laquelle les clés et valeurs sont reconstruites. Le cache peut conserver ces latents partagés.', 'A latent bottleneck produces a shared compact representation from which keys and values are reconstructed. The cache can retain these shared latents.'),
+    text('Examiner les tenseurs réellement stockés et leurs octets dédupliqués permet de mesurer la compression du cache. La validation et les prédictions indiquent l’effet de cette contrainte sur le modèle.', 'Inspecting the actual stored tensors and deduplicated bytes measures cache compression. Validation and predictions show how this constraint affects the model.'),
+  ),
+  '26': conclusion(
+    text('Plusieurs couches peuvent utiliser les mêmes producteurs de clés et de valeurs. Dans le graphe, ce partage correspond à plusieurs consommateurs reliés aux mêmes nœuds et paramètres.', 'Several layers can use the same key and value producers. In the graph, sharing means multiple consumers connected to the same nodes and parameters.'),
+    text('Identifier producteurs et consommateurs permet de vérifier le partage effectif. Comparer les paramètres, le cache et les prédictions avec une référence sans partage en mesure les effets.', 'Identifying producers and consumers helps verify actual sharing. Comparing parameters, cache and predictions with an unshared baseline measures its effects.'),
+  ),
+  '27': conclusion(
+    text('Une table propre à chaque couche fournit une représentation du token d’origine. Une projection et une porte règlent l’injection ajoutée au flux résiduel.', 'A layer-specific table provides a representation of the original token. A projection and gate control the injection added to the residual stream.'),
+    text('Examiner séparément l’embedding, la projection, la porte et la somme résiduelle permet de suivre cette contribution. Son effet sur les prédictions se mesure par comparaison avec la même construction sans injection.', 'Inspecting the embedding, projection, gate and residual sum separately helps trace this contribution. Its effect on predictions is measured against the same construction without injection.'),
+  ),
+  '28': conclusion(
+    text('Deux flux résiduels conservent des représentations entre les blocs. Des portes apprises contrôlent leur lecture et l’écriture des nouvelles contributions.', 'Two residual streams retain representations between blocks. Learned gates control reading from them and writing new contributions.'),
+    text('Suivre chaque lecture et chaque flux mis à jour permet de vérifier les échanges du graphe. Les activations et gradients doivent être rattachés au flux et à l’étape observés.', 'Tracing each read and updated stream helps verify exchanges in the graph. Activations and gradients must be associated with the observed stream and step.'),
+  ),
+  '29': conclusion(
+    text('Des motifs locaux de tokens, ou n-grammes, adressent une table de vecteurs appris par hachage. La représentation récupérée enrichit les calculs du réseau.', 'Local token patterns, or n-grams, address a table of learned vectors through hashing. The retrieved representation enriches the network computation.'),
+    text('Examiner les indices et les vecteurs permet de suivre ces accès. Deux motifs peuvent partager une case par collision ; la taille de la table influence son stockage et les motifs qu’elle peut distinguer.', 'Inspecting indices and vectors helps trace these lookups. Two patterns can collide in one slot; table size affects storage and the patterns it can distinguish.'),
+  ),
+  '30': conclusion(
+    text('Un indexeur sélectionne des blocs du passé, puis l’attention calcule les scores des clés retenues. Une perte auxiliaire entraîne l’indexeur à partir d’une attention dense de référence détachée du gradient.', 'An indexer selects past blocks, then attention computes scores for the retained keys. An auxiliary loss trains the indexer using a detached dense attention reference.'),
+    text('Lire les blocs retenus et les clés calculées permet de vérifier la sélection. Le bilan de coût doit inclure le calcul auxiliaire d’entraînement, en plus de l’attention sélectionnée.', 'Reading selected blocks and computed keys helps verify selection. The cost assessment must include auxiliary training computation as well as the selected attention.'),
+  ),
+  '31': conclusion(
+    text('Muon transforme par itérations la direction de mise à jour des paramètres matriciels. Les paramètres vectoriels suivent le traitement AdamW associé.', 'Muon iteratively transforms the update direction of matrix parameters. Vector parameters use the associated AdamW treatment.'),
+    text('Comparer directions, normes et poids avant et après mise à jour permet d’examiner ce traitement. Les comparaisons avec AdamW doivent conserver une référence explicite, en relevant aussi le taux d’apprentissage et la durée.', 'Comparing directions, norms and weights before and after updates helps inspect this treatment. Comparisons with AdamW need an explicit baseline, including learning rate and elapsed time.'),
+  ),
+  '32': conclusion(
+    text('La tête principale prédit le prochain token. Les têtes auxiliaires demandent à la même représentation de prédire des horizons supplémentaires et ajoutent leurs pertes à l’objectif d’entraînement.', 'The main head predicts the next token. Auxiliary heads ask the same representation to predict additional horizons and add their losses to the training objective.'),
+    text('Examiner les cibles actives et les pertes par horizon permet de vérifier cette supervision. Les positions sans cible future et les cibles PAD sont ignorées ; le coefficient règle la contribution auxiliaire.', 'Inspecting active targets and loss by horizon helps verify this supervision. Positions without a future target and PAD targets are ignored; the coefficient controls the auxiliary contribution.'),
+  ),
+  '33': conclusion(
+    text('Le brouillon propose plusieurs tokens, puis la cible les vérifie. Dans le protocole glouton, une proposition est acceptée si elle correspond au choix de la cible ; au premier désaccord, la cible fournit son token.', 'The draft proposes several tokens, then the target checks them. In the greedy protocol, a proposal is accepted when it matches the target choice; at the first disagreement, the target supplies its token.'),
+    text('Comparer la continuation à celle de la cible seule vérifie la fidélité. Le nombre de propositions acceptées, les appels exécutés et la durée mesurent le coût ; ajouter un brouillon ne garantit pas une accélération.', 'Comparing the continuation with the target-only continuation checks fidelity. Accepted proposals, executed calls and elapsed time measure cost; adding a draft does not guarantee a speedup.'),
+  ),
+  '34': conclusion(
+    text('Le GPT-2 réduit combine positions apprises, attention causale, FFN, résidus et LayerNorm. Les dossiers d’architecture rattachent ces mécanismes à une variante et à une révision précises.', 'The reduced GPT-2 combines learned positions, causal attention, FFNs, residuals and LayerNorm. Architecture dossiers connect these mechanisms to a specific variant and revision.'),
+    text('Comparer le graphe exécuté aux configurations permet de repérer les conventions communes et les différences avec gpt-oss. Les résultats de la petite construction évaluent ses propres poids, données et dimensions.', 'Comparing the executed graph with configurations reveals shared conventions and differences with gpt-oss. Results from the small construction evaluate its own weights, data and dimensions.'),
+  ),
+  '35': conclusion(
+    text('La variante dense associe RMSNorm, RoPE, GQA et SwiGLU. Une variante à experts ajoute un routage et une branche partagée selon la construction choisie.', 'The dense variant combines RMSNorm, RoPE, GQA and SwiGLU. An expert variant adds routing and a shared branch according to the chosen construction.'),
+    text('Lire les formes Q/K/V, les sorties du FFN et les paramètres sélectionnés permet de comparer ces calculs. La variante et la révision du dossier Llama déterminent les conventions de référence.', 'Reading Q/K/V shapes, FFN outputs and selected parameters helps compare these computations. The Llama dossier’s variant and revision determine the reference conventions.'),
+  ),
+  '36': conclusion(
+    text('Un calendrier d’attention indique quelles couches lisent une fenêtre locale ou le passé entier. Les variantes d’injection par couche et de partage K/V changent les représentations ou les producteurs utilisés.', 'An attention schedule specifies which layers read a local window or the entire past. Layer-specific injection and K/V-sharing variants change the representations or producers used.'),
+    text('Vérifier les masques et les liens entre producteurs et consommateurs permet de suivre ces choix. La configuration Gemma référencée fournit le calendrier et les partages à comparer aux mécanismes construits.', 'Checking masks and links between producers and consumers helps trace these choices. The referenced Gemma configuration provides the schedule and sharing to compare with the constructed mechanisms.'),
+  ),
+  '37': conclusion(
+    text('Les variantes dense, hybride et à experts combinent différemment FFN, mémoire récurrente, attention et routage. Leur graphe détermine quelles transformations sont exécutées à chaque étage.', 'Dense, hybrid and expert variants combine FFNs, recurrent memory, attention and routing differently. Their graph determines which transformations execute at each stage.'),
+    text('Comparer les connexions, les états et les experts sélectionnés permet de distinguer ces variantes. Les dossiers Qwen précisent les références et leur portée ; les mesures décrivent la construction effectivement entraînée.', 'Comparing connections, states and selected experts helps distinguish these variants. Qwen dossiers specify the references and their scope; measurements describe the construction actually trained.'),
+  ),
+  '38': conclusion(
+    text('Le SFT ajuste un modèle à partir de démonstrations de conversations. Le masque de perte supervise les tokens de réponse assistant et de fin, en laissant les questions et les en-têtes hors de la perte.', 'SFT adapts a model using conversation demonstrations. The loss mask supervises assistant-response and end tokens, excluding questions and headers from the loss.'),
+    text('Vérifier le format des messages et les cibles actives permet de contrôler cette adaptation. Les réponses à des questions réservées complètent la perte pour évaluer ce que le modèle produit.', 'Checking message format and active targets helps verify this adaptation. Answers to held-out questions complement loss when evaluating what the model produces.'),
+  ),
+  '39': conclusion(
+    text('LoRA apprend une correction de faible rang sur les projections choisies, tandis que la base reste gelée. QLoRA conserve une base quantifiée sur 4 bits et des adaptateurs en virgule flottante.', 'LoRA learns a low-rank correction on selected projections while the base stays frozen. QLoRA keeps a 4-bit quantized base and floating-point adapters.'),
+    text('Comparer paramètres entraînables, stockage et réponses depuis la même base permet de mesurer l’adaptation. Le format de quantification et les métadonnées des adaptateurs font partie du modèle à conserver.', 'Comparing trainable parameters, storage and answers from the same base helps measure adaptation. Quantization format and adapter metadata are part of the model that must be retained.'),
+  ),
+  '40': conclusion(
+    text('DPO compare une réponse préférée et une réponse rejetée pour une même question, relativement à une référence gelée. L’objectif modifie leur marge de log-probabilités selon le coefficient beta.', 'DPO compares preferred and rejected answers to the same question relative to a frozen reference. The objective changes their log-probability margin according to the beta coefficient.'),
+    text('Examiner les deux réponses et leurs scores permet de suivre cette préférence. Une préférence du jeu de données ne prouve pas la vérité d’une réponse ; l’évaluation doit aussi porter sur les résultats attendus.', 'Inspecting both answers and their scores helps trace the preference. A dataset preference does not establish an answer’s truth; evaluation must also consider expected results.'),
+  ),
+  '41': conclusion(
+    text('GRPO échantillonne des réponses en groupe et utilise leurs récompenses relatives pour ajuster le modèle. La récompense vérifie ici le résultat d’un calcul arithmétique.', 'GRPO samples answers in groups and uses their relative rewards to update the model. Here, the reward checks an arithmetic result.'),
+    text('Lire réponses, récompenses et avantages ensemble permet d’interpréter la mise à jour. Des récompenses toutes identiques donnent des avantages nuls ; la réussite sur des questions réservées reste la mesure du comportement recherché.', 'Reading answers, rewards and advantages together helps interpret the update. Identical rewards produce zero advantages; success on held-out questions remains the measure of the intended behavior.'),
+  ),
+  '42': conclusion(
+    text('La distillation combine les cibles supervisées et les distributions d’un professeur gelé pour entraîner un étudiant. La température règle l’adoucissement des distributions comparées.', 'Distillation combines supervised targets and distributions from a frozen teacher to train a student. Temperature controls how much the compared distributions are softened.'),
+    text('Vérifier la correspondance des identifiants du tokenizer et les contributions de perte permet de contrôler le transfert. Comparer aussi étudiant et professeur sur les mêmes exemples réservés, avec leurs coûts respectifs.', 'Checking tokenizer-ID correspondence and loss contributions helps verify the transfer. Also compare student and teacher on the same held-out examples, along with their respective costs.'),
+  ),
+  '43': conclusion(
+    text('Un modèle rechargeable réunit construction, poids, tokenizer et règles de préparation. Les adaptateurs et la quantification exigent aussi les métadonnées qui permettent de reconstruire leurs calculs.', 'A reloadable model includes its construction, weights, tokenizer and preparation rules. Adapters and quantization also require metadata to reconstruct their computations.'),
+    text('Recharger l’archive puis comparer logits et continuation avec le même préfixe, la même graine et les mêmes options permet de vérifier l’export.', 'Reloading the archive and comparing logits and continuation with the same prefix, seed and options helps verify the export.'),
+  ),
+  '44': conclusion(
+    text('Un démonstrateur relie un usage précis à un modèle et à des essais enregistrés. La construction, les données et le protocole d’évaluation rendent ses résultats vérifiables.', 'A demonstrator connects a specific use to a model and recorded trials. Its construction, data and evaluation protocol make its results verifiable.'),
+    text('Présenter ensemble réussites, erreurs, coût et limites des mesures permet d’en préciser le périmètre. Un export rechargeable conserve le modèle utilisé pour ces essais.', 'Presenting successes, errors, cost and measurement limits together clarifies their scope. A reloadable export preserves the model used for those trials.'),
+  ),
+}

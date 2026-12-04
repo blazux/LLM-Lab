@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { CHAPTERS } from '../../content/curriculum'
+import { LEARNING_CONCEPTS } from '../../content/learning-concepts'
 import ChapterIntroduction from '../ChapterIntroduction'
 
 describe('Explain mechanisms before building', () => {
@@ -53,13 +54,18 @@ describe('Explain mechanisms before building', () => {
   it('summarizes reused MLP and attention mechanisms in the transformer lesson while allowing them to reopen', () => {
     const chapter = CHAPTERS.find(chapter => chapter.id === '10')!
     const { container } = render(<ChapterIntroduction chapter={chapter} locale="en"/>)
-    expect(screen.getByText('Reuse the MLP: the FFN')).toBeTruthy()
+    expect(screen.getAllByText('Reuse the MLP: the FFN').some(element => !element.closest('details'))).toBe(true)
+    const review = screen.getByText('Review: previously explored mechanisms').closest('details')!
+    expect(review.open).toBe(false)
+    fireEvent.click(review.querySelector('summary')!)
+    expect(review.open).toBe(true)
     const mlp = screen.getByText('An MLP: a multilayer perceptron').closest('details')!
     const attention = screen.getByText('Mix positions with attention').closest('details')!
     expect(mlp.open).toBe(false)
     expect(attention.open).toBe(false)
     fireEvent.click(screen.getByText('An MLP: a multilayer perceptron'))
     // The accessible summary remains a native disclosure, rather than a locked prerequisite.
+    expect(mlp.open).toBe(true)
     expect(mlp.querySelector('summary')).toBeTruthy()
     expect(mlp.querySelector('a')?.getAttribute('href')).toBe('#view=curriculum&chapter=01')
     expect(attention.querySelector('a')?.getAttribute('href')).toBe('#view=curriculum&chapter=08')
@@ -120,7 +126,7 @@ describe('Explain mechanisms before building', () => {
     const completeIntroduction = container.innerHTML
     expect(screen.getByText(chapter.learning!.problem[locale])).toBeTruthy()
     expect(screen.getByText(chapter.objective[locale])).toBeTruthy()
-    expect(screen.getByText(locale === 'fr' ? 'Réutiliser le MLP : le FFN' : 'Reuse the MLP: the FFN')).toBeTruthy()
+    expect(screen.getAllByText(locale === 'fr' ? 'Réutiliser le MLP : le FFN' : 'Reuse the MLP: the FFN').some(element => !element.closest('details'))).toBe(true)
     rerender(<ChapterIntroduction chapter={chapter} locale={locale} section="all"/>)
     expect(container.innerHTML).toBe(completeIntroduction)
 
@@ -146,5 +152,40 @@ describe('Explain mechanisms before building', () => {
     expect(screen.getByText(title).closest('details')!.open).toBe(false)
     expect(screen.queryByText(locale === 'fr' ? 'Apprendre en corrigeant les poids' : 'Learn by adjusting weights')).toBeNull()
     expect(screen.getByText(locale === 'fr' ? 'Un MLP : un perceptron multicouche' : 'An MLP: a multilayer perceptron').closest('details')!.open).toBe(false)
+  })
+
+  it.each(['fr', 'en'] as const)('shows discovered definitions directly and keeps computations, formulas and reminders optional throughout the %s curriculum', locale => {
+    const concepts = new Map(LEARNING_CONCEPTS.map(concept => [concept.id, concept]))
+    for (const chapter of CHAPTERS.filter(chapter => chapter.learning)) {
+      const { container, unmount } = render(<ChapterIntroduction chapter={chapter} locale={locale} section="all"/>)
+      expect(container.querySelector('h2')).toBeNull()
+      expect(screen.getByRole('heading', {name:locale === 'fr'?'Le problème':'The problem',level:3})).toBeTruthy()
+      expect(screen.getByRole('heading', {name:locale === 'fr'?'Objectif du chapitre':'Chapter objective',level:4})).toBeTruthy()
+      expect(screen.getAllByText(chapter.learning!.problem[locale]).some(element => !element.closest('details'))).toBe(true)
+      expect(screen.getAllByText(chapter.objective[locale]).some(element => !element.closest('details'))).toBe(true)
+      for (const id of chapter.learning!.discovers) {
+        const concept = concepts.get(id)!
+        expect(concept).toBeDefined()
+        expect(screen.getAllByText(concept.summary[locale]).some(element => !element.closest('details'))).toBe(true)
+        for (const paragraph of concept.details[locale]) {
+          expect(screen.getAllByText(paragraph).some(element => !!element.closest('details'))).toBe(true)
+        }
+      }
+      for (const id of chapter.learning!.reuses) {
+        const concept = concepts.get(id)!
+        expect(screen.getAllByText(concept.summary[locale]).some(element => !!element.closest('details'))).toBe(true)
+      }
+      for (const details of container.querySelectorAll('details')) expect(details.open).toBe(false)
+      if (chapter.formula?.length) {
+        const formulas = screen.getByText(locale === 'fr'?'Formules et code du chapitre':'Chapter formulas and code').closest('details')!
+        expect(formulas.open).toBe(false)
+        fireEvent.click(formulas.querySelector('summary')!)
+        expect(formulas.open).toBe(true)
+        const code = Array.from(formulas.querySelectorAll('pre')).map(element => element.textContent)
+        for (const formula of chapter.formula) expect(code).toContain(formula.code)
+      }
+      expect(container.querySelectorAll('svg')).toHaveLength(chapter.number === 1 ? 1 : 0)
+      unmount()
+    }
   })
 })
