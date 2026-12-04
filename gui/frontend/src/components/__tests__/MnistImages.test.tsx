@@ -56,6 +56,26 @@ describe('MNIST image workflows',()=>{
     await waitFor(()=>expect(load).toHaveBeenLastCalledWith({offset:0,limit:12,split:'test',label:7}))
   })
 
+  it('jumps to added images without retaining class or split filters and keeps the fixed test gallery separate',async()=>{
+    const added=examples(70000,3).map((sample,index)=>({...sample,split:['train','validation','test'][index]}))
+    const load=vi.fn().mockResolvedValue({examples:added,offset:70000,limit:12,total:70003,image:summary.image})
+    const choose=vi.fn()
+    const data={...summary,dataset:'mnist',total_examples:70003,official_splits:{train:60000,test:10000}}
+    const {rerender}=render(<DatasetInspector data={data} t={t} locale="en" defaultSplit="train" loadExamples={load} onSelectExample={choose}/>)
+    fireEvent.change(screen.getByLabelText('Class to inspect'),{target:{value:'7'}})
+    fireEvent.click(screen.getByRole('button',{name:'View added examples'}))
+    await screen.findByText('Example 70001 of 70003')
+    expect(load).toHaveBeenLastCalledWith({offset:70000,limit:12})
+    expect((screen.getByLabelText('Split to inspect') as HTMLSelectElement).value).toBe('')
+    expect((screen.getByLabelText('Class to inspect') as HTMLSelectElement).value).toBe('')
+    fireEvent.click(screen.getByRole('button',{name:'Next example'}))
+    fireEvent.click(screen.getByRole('button',{name:'Load this example for prediction'}))
+    expect(choose).toHaveBeenLastCalledWith(added[1])
+    expect(choose.mock.calls[0][0].inputs).toHaveLength(784)
+    rerender(<DatasetInspector data={data} t={t} locale="en" fixedSplit="test" loadExamples={load} onSelectExample={choose}/>)
+    expect(screen.queryByRole('button',{name:'View added examples'})).toBeNull()
+  })
+
   it('discards a late image page when filters change',async()=>{
     let first:(page:ExamplePage)=>void=()=>{}
     const load=vi.fn().mockImplementationOnce(()=>new Promise<ExamplePage>(resolve=>{first=resolve})).mockResolvedValue({examples:examples(9,1),offset:0,limit:12,total:1})
