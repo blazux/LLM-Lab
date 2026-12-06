@@ -115,15 +115,15 @@ async function openCheckpointStudy(project=predictionProject(),record=checkpoint
 // Full-page neuron interactions measured about 6.5 s of synchronous DOM work.
 // Allow that total integration budget; individual async query limits stay unchanged.
 describe('Open classification workshops', {timeout:10_000}, () => {
-  it('keeps the MNIST drawing format in an empty chapter-two workshop without choosing settings or rewriting an explicit 8x8 dataset',async()=>{
-    render(<CurriculumLab chapterId="02"/>)
+  it('keeps the MNIST drawing format in an empty chapter-three workshop without choosing settings or rewriting an explicit 8x8 dataset',async()=>{
+    render(<CurriculumLab chapterId="03"/>)
     const drawingElement=()=>screen.getByRole('group',{name:'Exemple à prédire'})
     const drawing=()=>within(drawingElement())
     const pixelCount=()=>drawingElement().querySelectorAll('button[aria-label^="Exemple à prédire "]').length
     expect(pixelCount()).toBe(784)
     expect((screen.getByLabelText('Jeu de données') as HTMLSelectElement).value).toBe('')
-    expect(JSON.parse(localStorage.getItem('llmlab-education-draft:02')!).task).toEqual({})
-    expect(JSON.parse(localStorage.getItem('llmlab-education-draft:02')!).training).toEqual({})
+    expect(JSON.parse(localStorage.getItem('llmlab-education-draft:03')!).task).toEqual({})
+    expect(JSON.parse(localStorage.getItem('llmlab-education-draft:03')!).training).toEqual({})
     fireEvent.change(screen.getByLabelText('Jeu de données'),{target:{value:'digits'}})
     expect(pixelCount()).toBe(64)
     fireEvent.change(screen.getByLabelText('Jeu de données'),{target:{value:'mnist'}})
@@ -527,7 +527,7 @@ describe('Open classification workshops', {timeout:10_000}, () => {
     fireEvent.click(within(conclusion).getByRole('button',{name:/^(Chapitre|Chapter) 2 —/}))
     expect(onChapter).toHaveBeenLastCalledWith('02')
     expect(document.getElementById('chapter-step-1')).toBeTruthy()
-    expect(screen.getByRole('heading',{name:label('Étape 3 — Entraînement','Step 3 — Training')})).toBeTruthy()
+    expect(screen.getByRole('heading',{name:label('Étape 2 — Entraînement','Step 2 — Training')})).toBeTruthy()
     expect(document.getElementById('chapter-conclusion')).toBeTruthy()
     expect(api.startEducationRun).not.toHaveBeenCalled()
   })

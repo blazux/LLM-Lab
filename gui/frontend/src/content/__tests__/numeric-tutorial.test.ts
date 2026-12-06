@@ -15,7 +15,8 @@ describe('numeric tutorials beside workshop controls', () => {
       const stepIds: string[] = []
       for (const stage of NUMERIC_TUTORIAL_STAGES) {
         const section = tutorial.sections[stage]
-        expect(section.steps.length).toBeGreaterThan(0)
+        if (id === '02' && stage === 'try') expect(section.steps).toEqual([])
+        else expect(section.steps.length).toBeGreaterThan(0)
         for (const locale of locales) {
           expect(section.title[locale].trim()).not.toBe('')
           for (const step of section.steps) {
@@ -136,8 +137,8 @@ describe('numeric tutorials beside workshop controls', () => {
     expect(NUMERIC_TUTORIALS['02'].fields.normalization.fr).toContain('diviser par 255')
     expect(NUMERIC_TUTORIALS['02'].fields.batch_size.fr).toContain('64')
     for (const id of ['02','03','04']) {
-      expect(NUMERIC_TUTORIALS[id].sections.network.steps[0].body.fr).toContain('784')
-      expect(NUMERIC_TUTORIALS[id].sections.network.steps[0].body.en).toContain('784')
+      expect(NUMERIC_TUTORIALS[id].sections.network.steps.map(step => step.body.fr).join(' ')).toContain('784')
+      expect(NUMERIC_TUTORIALS[id].sections.network.steps.map(step => step.body.en).join(' ')).toContain('784')
       expect(NUMERIC_TUTORIALS[id].fields.test_fraction.en).toContain('10,000')
     }
   })
@@ -149,7 +150,7 @@ describe('numeric tutorials beside workshop controls', () => {
       expect(first[2].body[locale]).toContain('256 → 128')
       expect(first[2].body[locale]).toContain('128 → 64')
       expect(first[3].body[locale]).toContain('64 → 10')
-      const second = NUMERIC_TUTORIALS['02'].sections.network.steps[0].body[locale]
+      const second = NUMERIC_TUTORIALS['02'].sections.network.steps.map(step => step.body[locale]).join(' ')
       for (const dimensions of ['784 → 256', '256 → 128', '128 → 64', '64 → 10']) expect(second).toContain(dimensions)
       for (const id of ['03', '04']) {
         expect(NUMERIC_TUTORIALS[id].sections.network.steps[0].body[locale]).toContain('784 → 256 → 128 → 64 → 10')

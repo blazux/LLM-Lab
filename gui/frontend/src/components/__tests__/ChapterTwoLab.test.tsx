@@ -85,14 +85,14 @@ async function openStudy(records: EducationRun[]) {
   vi.mocked(api.listEducationRuns).mockResolvedValue(records)
   vi.mocked(api.getEducationRun).mockImplementation(async id => records.find(record => record.id === id)!)
   render(<CurriculumLab chapterId="02" />)
-  await within(screen.getByLabelText('Tentative')).findByRole('option', { name: new RegExp(`^${records[0].id.slice(0, 8)} ·`) })
-  fireEvent.change(screen.getByLabelText('Tentative'), { target: { value: records[0].id } })
+  await within(screen.getByLabelText('Entraînement enregistré')).findByRole('option', { name: new RegExp(`^${records[0].id.slice(0, 8)} ·`) })
+  fireEvent.change(screen.getByLabelText('Entraînement enregistré'), { target: { value: records[0].id } })
   await screen.findByText(`État: terminé · ${records[0].id}`)
 }
 
 function chooseComparison(id: string) {
   fireEvent.click(screen.getByText('Comparer des entraînements (facultatif)', { selector: 'summary' }))
-  fireEvent.change(screen.getByLabelText('Tentative de comparaison'), { target: { value: id } })
+  fireEvent.change(screen.getByLabelText('Entraînement de comparaison'), { target: { value: id } })
   fireEvent.click(screen.getByRole('button', { name: 'Superposer et comparer' }))
 }
 
@@ -156,15 +156,15 @@ describe('Chapter two numerical learning integration', { timeout: 10_000 }, () =
     chooseComparison(b.id)
     await waitFor(() => expect(api.compareEducationRuns).toHaveBeenCalledWith(a.id, b.id))
     if (changed === 'attempt') {
-      fireEvent.change(screen.getByLabelText('Tentative'), { target: { value: c.id } })
+      fireEvent.change(screen.getByLabelText('Entraînement enregistré'), { target: { value: c.id } })
       await screen.findByText(`État: terminé · ${c.id}`)
     } else {
-      fireEvent.change(screen.getByLabelText('Tentative de comparaison'), { target: { value: c.id } })
+      fireEvent.change(screen.getByLabelText('Entraînement de comparaison'), { target: { value: c.id } })
     }
     await act(async () => { finish(comparison(a, b)) })
     expect(screen.queryByRole('region', { name: 'Comparaison des entraînements numériques' })).toBeNull()
-    expect((screen.getByLabelText('Tentative') as HTMLSelectElement).value).toBe(changed === 'attempt' ? c.id : a.id)
-    expect((screen.getByLabelText('Tentative de comparaison') as HTMLSelectElement).value).toBe(changed === 'attempt' ? '' : c.id)
+    expect((screen.getByLabelText('Entraînement enregistré') as HTMLSelectElement).value).toBe(changed === 'attempt' ? c.id : a.id)
+    expect((screen.getByLabelText('Entraînement de comparaison') as HTMLSelectElement).value).toBe(changed === 'attempt' ? '' : c.id)
     expect(api.compareEducationRuns).toHaveBeenCalledTimes(1)
     expect(api.startEducationRun).not.toHaveBeenCalled()
   })

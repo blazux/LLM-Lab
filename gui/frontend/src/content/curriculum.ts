@@ -106,37 +106,37 @@ const firstChapters: Chapter[] = [
   },
   {
     id: '02', number: 2, title: text('Comment les poids apprennent', 'How weights learn'), prerequisites: ['01'], availability: 'available',
-    objective: text('Observer comment l’erreur des prédictions guide la correction des poids, puis vérifier une correction enregistrée.', 'Observe how prediction error guides weight corrections, then verify one recorded update.'),
+    objective: text('Comprendre comment les batchs font évoluer les poids, lire les courbes de perte et vérifier comment un gradient devient une correction.', 'Understand how batches change weights, read loss curves and check how a gradient becomes an update.'),
     instructions: numericTutorialInstructions('02'),
     data: lines([
-      'Utiliser MNIST et « Échelle unité (0 à 1) ». Dans l’aperçu, examiner une image et son chiffre attendu avant de lancer l’entraînement.',
-      'Garder les mêmes données, fractions et graine pour les expériences comparées. Ces choix déterminent les exemples présents dans chaque groupe.',
+      'Reprendre la configuration du chapitre 1 pour conserver le réseau et la préparation des données. Vérifier MNIST et « Échelle unité (0 à 1) » dans les réglages.',
+      'Garder les mêmes données, fractions, variations d’images et graine pour les entraînements comparés. La validation suit la progression sur des images réservées, sans modifier les poids.',
     ], [
-      'Use MNIST and “Unit scale (0 to 1)”. In the preview, inspect an image and its expected digit before starting training.',
-      'Keep the same data, fractions and seed for compared experiments. These choices determine which examples belong to each split.',
+      'Reuse the chapter 1 configuration to retain the network and data preparation. Check MNIST and “Unit scale (0 to 1)” in the settings.',
+      'Keep the same data, fractions, image variations and seed for compared training runs. Validation tracks progress on held-out images without changing weights.',
     ]),
     observations: lines([
       'Dans « Suivre une mise à jour », examiner un gradient négatif puis un gradient positif. Avec SGD et une régularisation des poids de 0, vérifier que les corrections vont dans les sens opposés à ces gradients.',
       'Examiner aussi un poids dont le gradient est nul. Avec ce réglage SGD, sa correction est nulle. Comparer les poids avant et après enregistrés pour vérifier le calcul.',
-      'Observer la perte sur plusieurs mises à jour : chaque batch contient des images différentes et peut être plus ou moins difficile. Comparer aussi la progression sur la validation.',
+      'Comparer des captures de plusieurs époques et lire les courbes d’entraînement et de validation. Les captures détaillent certaines mises à jour ; les courbes montrent la progression globale.',
     ], [
       'In “Follow one update”, inspect a negative gradient and a positive gradient. With SGD and weight decay 0, check that corrections move in the opposite directions to those gradients.',
       'Also inspect a weight with a zero gradient. With this SGD setting, its correction is zero. Compare recorded weights before and after the update to check the calculation.',
-      'Inspect loss across several updates: each batch contains different images and can be easier or harder. Also compare progress on validation data.',
+      'Compare captures from several epochs and read training and validation curves. Captures detail selected updates; curves show overall progress.',
     ]),
     experiments: lines([
-      'Avec SGD, créer une nouvelle tentative au taux de 0,005 au lieu de 0,05, en gardant les autres réglages. Cliquer sur « Lancer l’expérience ». Comparer les corrections de la première mise à jour et les courbes des deux tentatives.',
-      'Pour comparer deux réglages d’optimisation, sélectionner la référence SGD à 0,05. Dans « Configuration enregistrée de cette tentative », cliquer sur « Charger cette configuration dans l’atelier ». Choisir Adam et un taux de 0,001, puis « Lancer l’expérience ». Garder le même réseau, les mêmes données, la même graine, 3 époques et un batch de 64.',
+      'Avec SGD, lancer un nouvel entraînement au taux de 0,005 au lieu de 0,05, en gardant les autres réglages. Cliquer sur « Lancer l’entraînement ». Comparer les corrections de la première mise à jour et les courbes des deux entraînements.',
+      'Pour comparer deux réglages d’optimisation, sélectionner la référence SGD à 0,05. Dans « Configuration de cet entraînement », cliquer sur « Charger cette configuration dans l’atelier ». Choisir Adam et un taux de 0,001, puis « Lancer l’entraînement ». Garder le même réseau, les mêmes données, les mêmes variations d’images, la même graine, 3 époques et un batch de 64.',
     ], [
-      'With SGD, create a new attempt at rate 0.005 instead of 0.05, keeping other settings fixed. Click “Run the experiment”. Compare the first update’s corrections and the two attempts’ curves.',
-      'To compare two optimization settings, select the SGD reference at 0.05. In “Saved configuration of this attempt”, click “Load this configuration into the workshop”. Choose Adam and rate 0.001, then “Run the experiment”. Keep the same network, data and seed, 3 epochs and batch size 64.',
+      'With SGD, start a new training run at rate 0.005 instead of 0.05, keeping other settings fixed. Click “Start training”. Compare the first update’s corrections and the two training runs’ curves.',
+      'To compare two optimization settings, select the SGD reference at 0.05. In “Configuration for this training run”, click “Load this configuration into the workshop”. Choose Adam and rate 0.001, then “Start training”. Keep the same network, data, image variations and seed, 3 epochs and batch size 64.',
     ]),
     usage: lines([
-      'Dans « Comparer des entraînements (facultatif) », choisir l’autre tentative et cliquer sur « Superposer et comparer ». Comparer les pertes de validation et le nombre de mises à jour ; les taux 0,05 et 0,001 font partie des deux réglages comparés.',
-      'Dans Test du modèle, proposer les mêmes dessins aux tentatives comparées. Relever les chiffres reconnus et les erreurs avec les réglages et les résultats de chaque tentative.',
+      'Dans « Comparer des entraînements (facultatif) », choisir l’autre entraînement et cliquer sur « Superposer et comparer ». Comparer les pertes de validation et le nombre de mises à jour ; les taux 0,05 et 0,001 font partie des deux réglages comparés.',
+      'Sélectionner un entraînement enregistré pour relire ses courbes et ses captures. Le numéro de mise à jour situe le batch dans l’apprentissage ; les poids avant et après montrent la correction réellement appliquée.',
     ], [
-      'In “Compare training attempts (optional)”, select the other attempt and click “Overlay and compare”. Compare validation losses and update counts; rates 0.05 and 0.001 are part of the two settings being compared.',
-      'In Test the model, give the same drawings to the compared attempts. Record recognized digits and errors with each attempt’s settings and results.',
+      'In “Compare training runs (optional)”, select the other training run and click “Overlay and compare”. Compare validation losses and update counts; rates 0.05 and 0.001 are part of the two settings being compared.',
+      'Select a saved training run to replay its curves and captures. The update number locates the batch within training; weights before and after show the update that was actually applied.',
     ]),
     formula: [
       {

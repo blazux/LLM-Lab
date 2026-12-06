@@ -9,7 +9,7 @@ const graph: EducationGraph = { nodes: [
 ], edges: [{ source: 'pixels', target: 'hidden' }] }
 const training = { optimizer: 'sgd', learning_rate: 0.1, weight_decay: 0 }
 const layer = (overrides: Record<string, unknown> = {}) => ({ node_id: 'hidden', kind: 'linear', weight_shape: [2, 3],
-  weights_before: [[0, 0, 0], [1, 2, -3]], weight_gradients: [[0, 0, 0], [0, 0.5, -1]], weights_after: [[0, 0, 0], [1, 1.95, -2.9]], ...overrides })
+  weights_before: [[0, 0, 0], [1, 2, -3]], weight_gradients: [[0, 0, 0], [0, 0.5, -0.25]], weights_after: [[0, 0, 0], [1, 1.95, -2.975]], ...overrides })
 const observation = (overrides: Record<string, unknown> = {}) => ({ phase: 'training', step: 41, epoch: 2, update_applied: true,
   gradient_scope: 'batch', loss_reduction: 'mean', batch_size: 32, sample: { loss: 0.2 }, batch_loss: 0.7, layers: [layer()], ...overrides })
 function renderUpdate(extra: Partial<WeightUpdateInspectorProps> = {}) {
@@ -19,6 +19,44 @@ function renderUpdate(extra: Partial<WeightUpdateInspectorProps> = {}) {
 const number = (label: string) => Number(screen.getByLabelText(label).textContent)
 
 describe('Trace a saved weight update', () => {
+  it('starts on the strongest captured gradient in a selected linear layer, with stable ties and zero-valued weights allowed', () => {
+    const graphWithOutput: EducationGraph = { nodes: [...graph.nodes, { id: 'output', kind: 'linear', params: { in_features: 2, out_features: 1 } }], edges: [...graph.edges, { source: 'hidden', target: 'output' }] }
+    renderUpdate({ graph: graphWithOutput, observation: observation({ layers: [
+      layer({ weights_before: [[1, 0, 2]], weight_gradients: [[0.000000265, -3, 3]], weights_after: [[0.9999999735, 0.3, 1.7]] }),
+      layer({ node_id: 'output', weights_before: [[4]], weight_gradients: [[10]], weights_after: [[3]] }),
+    ] }) })
+    expect(screen.getByText('w[0, 1]')).toBeTruthy()
+    expect(number('Recorded weight before')).toBe(0)
+    expect(number('Captured gradient')).toBe(-3)
+    expect(number('Recorded weight after')).toBe(0.3)
+    expect((screen.getByRole('combobox', { name: 'Captured linear layer' }) as HTMLSelectElement).value).toBe('hidden')
+  })
+
+  it('chooses the strongest gradient across captured linear layers when no linear layer is selected', () => {
+    const graphWithOutput: EducationGraph = { nodes: [...graph.nodes, { id: 'output', kind: 'linear', params: { in_features: 2, out_features: 1 } }], edges: [...graph.edges, { source: 'hidden', target: 'output' }] }
+    const select = vi.fn()
+    renderUpdate({ graph: graphWithOutput, selectedNode: 'pixels', onSelectNode: select, observation: observation({ layers: [
+      layer(),
+      layer({ node_id: 'output', weights_before: [[4]], weight_gradients: [[-5]], weights_after: [[4.5]] }),
+    ] }) })
+    expect((screen.getByRole('combobox', { name: 'Captured linear layer' }) as HTMLSelectElement).value).toBe('output')
+    expect(number('Captured gradient')).toBe(-5)
+    expect(number('Recorded weight before')).toBe(4)
+    expect(select).toHaveBeenLastCalledWith('output')
+  })
+
+  it('skips larger gradients whose before, gradient or after values are missing or nonfinite', () => {
+    renderUpdate({ observation: observation({ layers: [layer({
+      weights_before: [[1, NaN, 2, 3, 0]],
+      weight_gradients: [[1e9, 1e9, Infinity, -20, 0.5]],
+      weights_after: [[undefined, 1, 1, NaN, -0.05]],
+    })] }) })
+    expect(screen.getByText('w[0, 4]')).toBeTruthy()
+    expect(number('Captured gradient')).toBe(0.5)
+    expect(number('Recorded weight before')).toBe(0)
+    expect(number('Recorded weight after')).toBe(-0.05)
+  })
+
   it('starts on an informative two-dimensional weight and reconstructs plain SGD from its recorded inputs', () => {
     const snapshot = observation()
     const original = JSON.stringify(snapshot)
@@ -118,7 +156,7 @@ describe('Trace a saved weight update', () => {
   })
 
   it('uses captured row/column coordinates, preserves a manual choice on rerender and never uses full model widths as bounds', () => {
-    const snapshot = observation({ layers: [layer({ weight_shape: [1_000_000_000, 1_000_000_000], weights_before: [[5], [1, 2, -3]], weight_gradients: [[0], [0, 0.5, -1]], weights_after: [[5], [1, 1.95, -2.9]] })] })
+    const snapshot = observation({ layers: [layer({ weight_shape: [1_000_000_000, 1_000_000_000], weights_before: [[5], [1, 2, -3]], weight_gradients: [[0], [0, 0.5, -0.25]], weights_after: [[5], [1, 1.95, -2.975]] })] })
     const { rerender, props } = renderUpdate({ observation: snapshot })
     const neuron = screen.getByRole('spinbutton', { name: 'Output neuron index' }) as HTMLInputElement
     const input = screen.getByRole('spinbutton', { name: 'Input index' }) as HTMLInputElement
@@ -126,9 +164,9 @@ describe('Trace a saved weight update', () => {
     expect(input.max).toBe('2')
     fireEvent.change(input, { target: { value: '2' } })
     expect(number('Recorded weight before')).toBe(-3)
-    expect(number('Captured gradient')).toBe(-1)
-    expect(number('Calculated SGD change')).toBe(0.1)
-    expect(number('Calculated weight after')).toBe(-2.9)
+    expect(number('Captured gradient')).toBe(-0.25)
+    expect(number('Calculated SGD change')).toBe(0.025)
+    expect(number('Calculated weight after')).toBe(-2.975)
     rerender(<WeightUpdateInspector {...props} observation={JSON.parse(JSON.stringify(snapshot))}/>)
     expect(input.value).toBe('2')
     expect(screen.getByText('w[1, 2]')).toBeTruthy()

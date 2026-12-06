@@ -8,7 +8,7 @@ const tutorial = NUMERIC_TUTORIALS['02']
 const trainingConcept = LEARNING_CONCEPTS.find(item => item.id === 'training')!
 
 describe('chapter 02: from loss to a recorded update', () => {
-  it('keeps the first SGD run as entered settings and uses the update viewer at observation time', () => {
+  it('reuses chapter-one configuration explicitly and focuses the SGD exercise on curves and recorded updates', () => {
     expect(tutorial.fields.optimizer.fr).toContain('SGD')
     expect(tutorial.fields.learning_rate.fr).toContain('0,05')
     expect(tutorial.fields.learning_rate.en).toContain('0.05')
@@ -16,14 +16,18 @@ describe('chapter 02: from loss to a recorded update', () => {
     expect(tutorial.fields.seed.fr).toContain('42')
     expect(tutorial.fields.batch_size.fr).toContain('64')
     expect(tutorial.fields.epochs.fr).toContain('3')
-    expect(tutorial.sections.network.steps[0].body.fr).toContain('Réseau vide')
-    expect(tutorial.sections.network.steps[0].body.en).toContain('empty Network')
+    expect(tutorial.sections.network.steps[0].body.fr).toContain('Reprendre cette configuration')
+    expect(tutorial.sections.network.steps[0].body.en).toContain('Reuse this configuration')
+    expect(tutorial.sections.network.steps[0].body.fr).toContain('initialise de nouveaux poids')
+    expect(tutorial.sections.network.steps[0].body.en).toContain('initializes new weights')
+    expect(tutorial.sections.observation.steps.map(item => item.id)).toEqual(['curves', 'gradient', 'update'])
+    expect(tutorial.sections.try.steps).toEqual([])
     const update = tutorial.sections.observation.steps.find(item => item.id === 'update')!
     expect(update.body.fr).toContain('Suivre une mise à jour')
     expect(update.body.en).toContain('Follow one update')
     for (const locale of ['fr', 'en'] as const) {
-      expect(tutorial.sections.try.steps[0].body[locale]).not.toContain('Adam')
       expect(chapter.data[locale].join(' ')).not.toMatch(/cercles|circles/i)
+      expect(chapter.usage[locale].join(' ')).not.toMatch(/dessin|drawing|Test du modèle|Test the model/)
     }
     expect(tutorial).not.toHaveProperty('graph')
     expect(tutorial).not.toHaveProperty('training')
@@ -53,8 +57,8 @@ describe('chapter 02: from loss to a recorded update', () => {
     const en = chapter.experiments.en.join(' ')
     expect(fr).toContain('Charger cette configuration dans l’atelier')
     expect(en).toContain('Load this configuration into the workshop')
-    expect(fr).toContain('Lancer l’expérience')
-    expect(en).toContain('Run the experiment')
+    expect(fr).toContain('Lancer l’entraînement')
+    expect(en).toContain('Start training')
     expect(fr).not.toContain('Continuer l’entraînement')
     expect(en).not.toContain('Continue training')
     expect(fr).toContain('SGD à 0,05')
@@ -66,7 +70,7 @@ describe('chapter 02: from loss to a recorded update', () => {
       expect(en).toContain(value)
     }
     expect(chapter.usage.fr.join(' ')).toContain('Comparer des entraînements (facultatif)')
-    expect(chapter.usage.en.join(' ')).toContain('Compare training attempts (optional)')
+    expect(chapter.usage.en.join(' ')).toContain('Compare training runs (optional)')
     expect(chapter.usage.fr.join(' ')).toContain('Superposer et comparer')
     expect(chapter.usage.en.join(' ')).toContain('Overlay and compare')
   })

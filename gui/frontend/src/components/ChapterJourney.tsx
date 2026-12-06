@@ -22,6 +22,13 @@ export function chapterJourneySteps(chapter: Chapter, locale: Locale): JourneySt
         [t('Historique et vérifications', 'History and verification'), t('Vérifications', 'Verification')],
         [t('Tester le modèle', 'Test the model'), tests],
       ]
+    : chapter.id === '02'
+      ? [
+          [t('Configuration', 'Configuration'), t('Configuration', 'Configuration')],
+          [training, training],
+          [t('Lire les courbes', 'Read the curves'), t('Courbes', 'Curves')],
+          [t('Analyser les mises à jour', 'Inspect weight updates'), t('Mises à jour', 'Updates')],
+        ]
     : chapter.number < 5
       ? [[model, t('Modèle', 'Model')], [data, t('Données', 'Data')], [training, training], [tests, tests]]
       : [
@@ -64,7 +71,7 @@ export function ChapterConclusion({ chapter, locale, onNext }: { chapter: Chapte
       <p className="mt-2 text-sm leading-relaxed text-slate-400">{CHAPTER_ONE_CONCLUSION.extension.body[locale]}</p>
     </details>}
     {chapter.usage[locale].length > 0 && <details className="mt-4 rounded-lg border border-slate-700 p-3">
-      <summary className="cursor-pointer text-sm text-cyan-200">{t('Utiliser le modèle', 'Use the model')}</summary>
+      <summary className="cursor-pointer text-sm text-cyan-200">{chapter.id==='02'?t('Relire et comparer les entraînements','Review and compare training runs'):t('Utiliser le modèle', 'Use the model')}</summary>
       <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-400">{chapter.usage[locale].map((line, index) => <li key={index}>{line}</li>)}</ul>
     </details>}
     {chapter.experiments[locale].length > 0 && <details className="mt-4 rounded-lg border border-slate-700 p-3">

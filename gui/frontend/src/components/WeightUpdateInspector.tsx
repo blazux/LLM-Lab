@@ -34,22 +34,25 @@ function boundedMatrix(value: unknown): unknown {
 }
 function firstWeight(layers: CapturedLayer[], selectedNode?: string): Omit<Selection, 'capture'> {
   const preferred = layers.find(layer => layer.id === selectedNode)
-  const ordered = preferred ? [preferred, ...layers.filter(layer => layer !== preferred)] : layers
-  let useful: Omit<Selection, 'capture'> | undefined
-  for (const layer of ordered) {
-    for (let neuron = 0; neuron < rows(layer); neuron++) {
-      for (let input = 0; input < columns(layer, neuron); input++) {
-        const before = cell(layer, 'weights_before', neuron, input)
-        const gradient = cell(layer, 'weight_gradients', neuron, input)
-        if (finite(before) && finite(gradient) && gradient !== 0) {
-          const selection = { layerId: layer.id, neuron, input }
-          if (before !== 0) return selection
-          useful ??= selection
+  const strongest = (candidates: CapturedLayer[]) => {
+    let best: Omit<Selection, 'capture'> | undefined
+    let magnitude = 0
+    for (const layer of candidates) {
+      for (let neuron = 0; neuron < rows(layer); neuron++) {
+        for (let input = 0; input < columns(layer, neuron); input++) {
+          const before = cell(layer, 'weights_before', neuron, input)
+          const gradient = cell(layer, 'weight_gradients', neuron, input)
+          const after = cell(layer, 'weights_after', neuron, input)
+          if (finite(before) && finite(gradient) && finite(after) && Math.abs(gradient) > magnitude) {
+            best = { layerId: layer.id, neuron, input }
+            magnitude = Math.abs(gradient)
+          }
         }
       }
     }
+    return best
   }
-  return useful || { layerId: preferred?.id || layers[0]?.id || '', neuron: 0, input: 0 }
+  return (preferred && strongest([preferred])) || strongest(layers) || { layerId: preferred?.id || layers[0]?.id || '', neuron: 0, input: 0 }
 }
 
 /** Reads saved scalar values only. It never evaluates or updates a model. */
