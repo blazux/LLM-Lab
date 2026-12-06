@@ -12,6 +12,7 @@ export interface WeightUpdateInspectorProps {
   training: Record<string, unknown>
   locale: Locale
   selectedNode?: string
+  preserveSelection?: boolean
   onSelectNode: (id: string) => void
 }
 
@@ -56,7 +57,7 @@ function firstWeight(layers: CapturedLayer[], selectedNode?: string): Omit<Selec
 }
 
 /** Reads saved scalar values only. It never evaluates or updates a model. */
-export default function WeightUpdateInspector({ observation, graph, training, locale, selectedNode, onSelectNode }: WeightUpdateInspectorProps) {
+export default function WeightUpdateInspector({ observation, graph, training, locale, selectedNode, preserveSelection = false, onSelectNode }: WeightUpdateInspectorProps) {
   const t = (fr: string, en: string) => locale === 'fr' ? fr : en
   const snapshots: Record<string, any>[] = Array.isArray(observation.layers) ? observation.layers : []
   const layers: CapturedLayer[] = snapshots.flatMap(snapshot => {
@@ -74,23 +75,37 @@ export default function WeightUpdateInspector({ observation, graph, training, lo
   const callbacks = useRef(onSelectNode)
   callbacks.current = onSelectNode
   const requestedNode = useRef(selectedNode)
-  const effective = selection.capture === capture && layers.some(layer => layer.id === selection.layerId) ? selection : initial
+  const keepSelection = preserveSelection && !!selection.layerId || selection.capture === capture && layers.some(layer => layer.id === selection.layerId)
+  const effective = keepSelection ? selection : initial
   const layer = layers.find(candidate => candidate.id === effective.layerId)
   const neuronCount = layer ? rows(layer) : 0
-  const neuron = Math.max(0, Math.min(effective.neuron, neuronCount - 1))
+  const neuron = neuronCount > 0 ? Math.max(0, Math.min(effective.neuron, neuronCount - 1)) : preserveSelection ? effective.neuron : 0
   const inputCount = layer ? columns(layer, neuron) : 0
-  const input = Math.max(0, Math.min(effective.input, inputCount - 1))
+  const input = inputCount > 0 ? Math.max(0, Math.min(effective.input, inputCount - 1)) : preserveSelection ? effective.input : 0
   useEffect(() => {
+    if (preserveSelection && selection.layerId) {
+      // Loading an adjacent capture must not replace the coordinates being followed.
+      const retained = layers.find(candidate => candidate.id === selection.layerId)
+      if (!retained) return
+      const retainedRows = rows(retained)
+      const nextNeuron = retainedRows > 0 ? Math.max(0, Math.min(selection.neuron, retainedRows - 1)) : selection.neuron
+      const retainedColumns = columns(retained, nextNeuron)
+      const nextInput = retainedColumns > 0 ? Math.max(0, Math.min(selection.input, retainedColumns - 1)) : selection.input
+      setSelection({ ...selection, capture, neuron: nextNeuron, input: nextInput })
+      return
+    }
+    if (preserveSelection && !layers.length) return
     setSelection(initial)
     if (initial.layerId) callbacks.current(initial.layerId)
-  }, [capture])
+  }, [capture, preserveSelection])
   useEffect(() => {
     if (requestedNode.current === selectedNode) return
+    if (preserveSelection && selectedNode && !layers.some(candidate => candidate.id === selectedNode)) return
     requestedNode.current = selectedNode
     if (layers.some(candidate => candidate.id === selectedNode)) {
       setSelection(current => ({ ...current, capture, layerId: selectedNode! }))
     }
-  }, [selectedNode, capture])
+  }, [selectedNode, capture, preserveSelection])
 
   const format = (value: unknown) => finite(value)
     ? new Intl.NumberFormat(locale, { maximumSignificantDigits: 9 }).format(value === 0 ? 0 : value)

@@ -68,13 +68,13 @@ export default function ChapterIntroduction({ chapter, locale, section = 'all' }
   const mechanismTitle = chapter.number === 1 ? t('Comprendre le MLP', 'Understand the MLP') : t('Comprendre le mécanisme', 'Understand the mechanism')
   const discovered = learning.discovers.flatMap(id => { const concept = concepts.get(id); return concept ? [concept] : [] })
   const reused = learning.reuses.flatMap(id => { const concept = concepts.get(id); return concept ? [concept] : [] })
-  if (section === 'all') return <section className="mb-5 rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5" aria-label={t('Comprendre le chapitre', 'Understand this chapter')}>
+  if (section === 'all') return <section className={chapter.id==='02'?"mb-3 rounded-xl border border-slate-800 bg-slate-900/50 p-3":"mb-5 rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5"} aria-label={t('Comprendre le chapitre', 'Understand this chapter')}>
     <div className={`grid items-start gap-5 ${discovered.length ? 'lg:grid-cols-2' : ''}`}>
       <div className="min-w-0">
         <h3 className="text-lg font-semibold text-slate-100">{t('Le problème', 'The problem')}</h3>
         <p className="mt-2 text-sm leading-relaxed text-slate-300">{learning.problem[locale]}</p>
         <div className="mt-3 border-l-2 border-amber-400 pl-3"><h4 className="text-sm font-semibold text-amber-200">{t('Objectif du chapitre', 'Chapter objective')}</h4><p className="mt-1 text-sm leading-relaxed text-slate-200">{chapter.objective[locale]}</p></div>
-        {showImageExamples && <ChapterImageExamples locale={locale} compact/>}
+        {showImageExamples && (chapter.id==='02'?<details className="mt-2"><summary className="cursor-pointer text-xs text-cyan-200">{t('Exemples MNIST','MNIST examples')}</summary><ChapterImageExamples locale={locale} compact/></details>:<ChapterImageExamples locale={locale} compact/>)}
       </div>
       {discovered.length > 0 && <div className="min-w-0">
         <h3 className="text-lg font-semibold text-cyan-200">{mechanismTitle}</h3>
@@ -85,7 +85,7 @@ export default function ChapterIntroduction({ chapter, locale, section = 'all' }
         </article>)}</div>
       </div>}
     </div>
-    <div className="mt-4 grid items-start gap-3 md:grid-cols-2">
+    <div className={chapter.id==='02'?"mt-3 grid grid-cols-3 items-start gap-2":"mt-4 grid items-start gap-3 md:grid-cols-2"}>
       {discovered.some(concept => concept.details[locale].length > 0) && <details className="min-w-0 rounded-lg border border-slate-800 p-3">
         <summary className="cursor-pointer text-sm text-cyan-200">{chapter.number === 1 ? t('Approfondir : couches, poids et ReLU', 'Explore further: layers, weights and ReLU') : t('Approfondir les calculs', 'Explore the computations')}</summary>
         <div className="mt-3 space-y-4">{discovered.map(concept => <article key={concept.id}><h4 className="text-sm font-semibold text-slate-100">{concept.title[locale]}</h4>{concept.details[locale].map((paragraph,index) => <p key={index} className="mt-2 text-sm leading-relaxed text-slate-300">{paragraph}</p>)}</article>)}</div>

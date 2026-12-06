@@ -116,13 +116,13 @@ const firstChapters: Chapter[] = [
       'Keep the same data, fractions, image variations and seed for compared training runs. Validation tracks progress on held-out images without changing weights.',
     ]),
     observations: lines([
-      'Dans « Suivre une mise à jour », examiner un gradient négatif puis un gradient positif. Avec SGD et une régularisation des poids de 0, vérifier que les corrections vont dans les sens opposés à ces gradients.',
-      'Examiner aussi un poids dont le gradient est nul. Avec ce réglage SGD, sa correction est nulle. Comparer les poids avant et après enregistrés pour vérifier le calcul.',
-      'Comparer des captures de plusieurs époques et lire les courbes d’entraînement et de validation. Les captures détaillent certaines mises à jour ; les courbes montrent la progression globale.',
+      'Déplacer « Capture d’entraînement » sous les cartes pour parcourir les captures. Lire l’époque et le numéro de mise à jour ; les captures ne représentent pas des batchs consécutifs.',
+      'Dans « Variations », lire les écarts entre la capture affichée et la précédente. Les batchs contiennent des exemples différents ; un gradient qui change ne prouve pas à lui seul une amélioration.',
+      'Déplier « Vérifier le calcul de mise à jour ». Avec SGD et une régularisation des poids de 0, vérifier que la correction va dans le sens opposé au gradient et qu’un gradient nul donne une correction nulle.',
     ], [
-      'In “Follow one update”, inspect a negative gradient and a positive gradient. With SGD and weight decay 0, check that corrections move in the opposite directions to those gradients.',
-      'Also inspect a weight with a zero gradient. With this SGD setting, its correction is zero. Compare recorded weights before and after the update to check the calculation.',
-      'Compare captures from several epochs and read training and validation curves. Captures detail selected updates; curves show overall progress.',
+      'Move “Training capture” below the maps to browse captures. Read the epoch and update number; captures do not represent consecutive batches.',
+      'In “Changes”, read the differences between the displayed capture and the previous one. Batches contain different examples; a changing gradient alone does not demonstrate improvement.',
+      'Expand “Check the weight update calculation”. With SGD and weight decay 0, check that changes go against the gradient and that a zero gradient gives a zero change.',
     ]),
     experiments: lines([
       'Avec SGD, lancer un nouvel entraînement au taux de 0,005 au lieu de 0,05, en gardant les autres réglages. Cliquer sur « Lancer l’entraînement ». Comparer les corrections de la première mise à jour et les courbes des deux entraînements.',
@@ -133,10 +133,10 @@ const firstChapters: Chapter[] = [
     ]),
     usage: lines([
       'Dans « Comparer des entraînements (facultatif) », choisir l’autre entraînement et cliquer sur « Superposer et comparer ». Comparer les pertes de validation et le nombre de mises à jour ; les taux 0,05 et 0,001 font partie des deux réglages comparés.',
-      'Sélectionner un entraînement enregistré pour relire ses courbes et ses captures. Le numéro de mise à jour situe le batch dans l’apprentissage ; les poids avant et après montrent la correction réellement appliquée.',
+      'Sélectionner un entraînement enregistré pour relire ses courbes, puis parcourir « Capture d’entraînement ». Le numéro de mise à jour situe le batch dans l’apprentissage ; « Vérifier le calcul de mise à jour » détaille la correction d’un poids.',
     ], [
       'In “Compare training runs (optional)”, select the other training run and click “Overlay and compare”. Compare validation losses and update counts; rates 0.05 and 0.001 are part of the two settings being compared.',
-      'Select a saved training run to replay its curves and captures. The update number locates the batch within training; weights before and after show the update that was actually applied.',
+      'Select a saved training run to replay its curves, then browse “Training capture”. The update number locates the batch within training; “Check the weight update calculation” details one weight change.',
     ]),
     formula: [
       {

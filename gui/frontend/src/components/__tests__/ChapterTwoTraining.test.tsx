@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import CurriculumLab from '../CurriculumLab'
 import * as api from '../../services/education'
 import * as achievements from '../../services/achievements'
@@ -35,10 +35,42 @@ const configuration = (chapter = '01'): EducationProject => ({
   training: { seed: 42, epochs: 2, batch_size: 4, learning_rate: .05, weight_decay: 0, optimizer: 'sgd', device: 'cpu' },
 })
 
+
+function captureValues(which: 1 | 2) {
+  const before = which === 1 ? .5 : .8
+  return {
+    phase: 'training', step: which === 1 ? 1 : 4, epoch: which, batch_size: 4, batch_loss: 1 / which,
+    gradient_scope: 'batch', loss_reduction: 'mean', update_applied: true,
+    batch_indices: [0, 1, 2, 3], batch_labels: [0, 1, 2, 3],
+    sample: { loss: 1.2 },
+    layers: [{ node_id: 'scores', kind: 'linear', weight_shape: [10, 64], weights_before: [[before]], weight_gradients: [[-.2]], weights_after: [[before + .01]] }],
+  }
+}
+function captureRun(id: string, events: EducationRun['events'] = [
+  { type: 'observation', artifact: 'first.json', step: 1, epoch: 1 },
+  { type: 'observation', artifact: 'second.json', step: 4, epoch: 2 },
+]): EducationRun {
+  const project = configuration('02')
+  return { id, chapter_id: '02', project_id: project.id, status: 'completed',
+    request: { graph: project.graph, task: project.task, training: project.training }, events }
+}
+async function openCaptureRun(record: EducationRun, records = [record]) {
+  localStorage.setItem(draftKey('02'), JSON.stringify(configuration('02')))
+  vi.mocked(api.listEducationRuns).mockResolvedValue(records)
+  vi.mocked(api.getEducationRun).mockImplementation(async id => records.find(item => item.id === id)!)
+  render(<CurriculumLab chapterId="02" />)
+  const selector = screen.getByLabelText('Entraînement enregistré')
+  await within(selector).findByRole('option', { name: new RegExp(`^${record.id.slice(0, 8)}`) })
+  fireEvent.change(selector, { target: { value: record.id } })
+  await screen.findByRole('slider', { name: 'Capture d’entraînement' })
+}
+
 beforeEach(() => {
   localStorage.clear()
   window.history.replaceState(null, '', '/')
   vi.clearAllMocks()
+  vi.mocked(api.getEducationArtifact).mockReset()
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   vi.mocked(achievements.getEducationAchievements).mockResolvedValue({ catalog_version: '1', achievements: [], totals: { unlocked: 0, total: 0, secret: 0 } })
   vi.mocked(achievements.acknowledgeEducationAchievements).mockResolvedValue()
   vi.mocked(api.listEducationProjects).mockResolvedValue([])
@@ -216,7 +248,7 @@ describe('chapter two training journey', () => {
     const curves = within(document.getElementById('chapter-step-3')!)
     expect(await curves.findByRole('img', { name: 'Courbes de perte' })).toBeTruthy()
     const updates = within(document.getElementById('chapter-step-4')!)
-    const captures = updates.getByLabelText('Observation enregistrée')
+    const captures = updates.getByRole('slider', { name: 'Capture d’entraînement' })
     fireEvent.change(captures, { target: { value: '1' } })
     expect(await updates.findByLabelText('Poids avant enregistré')).toHaveProperty('textContent', '0,5')
     expect(updates.getByLabelText('Gradient capturé')).toHaveProperty('textContent', '-0,2')
@@ -230,4 +262,135 @@ describe('chapter two training journey', () => {
     expect(api.startEducationRun).not.toHaveBeenCalled()
     expect(api.predictEducationRun).not.toHaveBeenCalled()
   })
+
+  it('disables capture navigation when no training computation has been recorded', async () => {
+    const record = captureRun('empty-captures', [])
+    await openCaptureRun(record)
+    const slider = screen.getByRole('slider', { name: 'Capture d’entraînement' }) as HTMLInputElement
+    expect(slider.disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Capture précédente' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Capture suivante' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(api.getEducationArtifact).not.toHaveBeenCalled()
+    expect(api.startEducationRun).not.toHaveBeenCalled()
+  })
+
+  it('ignores a slow first capture after the slider has moved to a newer update', async () => {
+    const record = captureRun('late-capture')
+    let finishFirst!: (value: Record<string, unknown>) => void
+    const first = new Promise<Record<string, unknown>>(resolve => { finishFirst = resolve })
+    vi.mocked(api.getEducationArtifact).mockImplementation(async (_id, name) => name === 'first.json' ? first : captureValues(2))
+    await openCaptureRun(record)
+    const slider = screen.getByRole('slider', { name: 'Capture d’entraînement' })
+    await waitFor(() => expect(api.getEducationArtifact).toHaveBeenCalledWith(record.id, 'first.json'))
+    const loading = within(screen.getByRole('region', { name: 'Parcourir l’entraînement' })).getByRole('status')
+    expect(loading.getAttribute('role')).toBe('status')
+    expect(screen.queryByLabelText('Poids avant enregistré')).toBeNull()
+    fireEvent.change(slider, { target: { value: '2' } })
+    await waitFor(() => expect(screen.getByLabelText('Poids avant enregistré').textContent).toBe('0,8'))
+    await act(async () => { finishFirst(captureValues(1)) })
+    expect(screen.getByLabelText('Poids avant enregistré').textContent).toBe('0,8')
+    expect((slider as HTMLInputElement).value).toBe('2')
+    expect(api.startEducationRun).not.toHaveBeenCalled()
+    expect(api.predictEducationRun).not.toHaveBeenCalled()
+  })
+
+  it('shows a capture loading failure locally and retries without restarting training', async () => {
+    const record = captureRun('retry-capture', [{ type: 'observation', artifact: 'first.json', step: 1, epoch: 1 }])
+    let unavailable = true
+    vi.mocked(api.getEducationArtifact).mockImplementation(async () => {
+      if (unavailable) throw new Error('Capture inaccessible')
+      return captureValues(1)
+    })
+    await openCaptureRun(record)
+    expect(await screen.findByText(/Capture inaccessible/)).toBeTruthy()
+    expect(screen.queryByLabelText('Poids avant enregistré')).toBeNull()
+    unavailable = false
+    fireEvent.click(screen.getByRole('button', { name: 'Réessayer le chargement' }))
+    await waitFor(() => expect(screen.getByLabelText('Poids avant enregistré').textContent).toBe('0,5'))
+    expect(screen.queryByText(/Capture inaccessible/)).toBeNull()
+    expect(api.startEducationRun).not.toHaveBeenCalled()
+    expect(api.predictEducationRun).not.toHaveBeenCalled()
+  })
+
+  it('does not display weights from a different run when its old capture request finishes late', async () => {
+    const old = captureRun('old-capture-run')
+    const current = captureRun('current-capture-run')
+    let finishOld!: (value: Record<string, unknown>) => void
+    const pending = new Promise<Record<string, unknown>>(resolve => { finishOld = resolve })
+    vi.mocked(api.getEducationArtifact).mockImplementation(async (id) => id === old.id ? pending : captureValues(2))
+    await openCaptureRun(old, [old, current])
+    await waitFor(() => expect(api.getEducationArtifact).toHaveBeenCalledWith(old.id, 'first.json'))
+    fireEvent.change(screen.getByLabelText('Entraînement enregistré'), { target: { value: current.id } })
+    await waitFor(() => expect(screen.getByLabelText('Poids avant enregistré').textContent).toBe('0,8'))
+    await act(async () => { finishOld(captureValues(1)) })
+    expect(screen.getByLabelText('Poids avant enregistré').textContent).toBe('0,8')
+    expect((screen.getByLabelText('Entraînement enregistré') as HTMLSelectElement).value).toBe(current.id)
+    expect(api.startEducationRun).not.toHaveBeenCalled()
+  })
+
+
+  it('loads the first capture when polling publishes it and retains the chosen frame as more arrive', async () => {
+    const project = configuration('02')
+    localStorage.setItem(draftKey('02'), JSON.stringify(project))
+    const record = { ...captureRun('live-captures', []), status: 'running' }
+    const polls: ((value: EducationRun) => void)[] = []
+    let reads = 0
+    vi.mocked(api.listEducationRuns).mockResolvedValue([record])
+    vi.mocked(api.getEducationRun).mockImplementation(async () => {
+      if (++reads === 1) return record
+      return new Promise<EducationRun>(resolve => { polls.push(resolve) })
+    })
+    vi.mocked(api.getEducationArtifact).mockImplementation(async (_id, name) => captureValues(name === 'first.json' ? 1 : 2))
+    render(<CurriculumLab chapterId="02" />)
+    const selector = screen.getByLabelText('Entraînement enregistré')
+    await within(selector).findByRole('option', { name: /^live-cap/ })
+    fireEvent.change(selector, { target: { value: record.id } })
+    const slider = await screen.findByRole('slider', { name: 'Capture d’entraînement' }) as HTMLInputElement
+    expect(slider.disabled).toBe(true)
+    await waitFor(() => expect(polls.length).toBeGreaterThan(0))
+    await act(async () => { polls.shift()!({ ...record, events: [{ type: 'observation', artifact: 'first.json', step: 1, epoch: 1 }] }) })
+    await waitFor(() => expect(screen.getByLabelText('Poids avant enregistré').textContent).toBe('0,5'))
+    expect(slider.disabled).toBe(false)
+    expect(slider.value).toBe('1')
+    await waitFor(() => expect(polls.length).toBeGreaterThan(0), { timeout: 1_500 })
+    await act(async () => { polls.shift()!({ ...captureRun(record.id), status: 'completed' }) })
+    await waitFor(() => expect(slider.max).toBe('2'))
+    expect(slider.value).toBe('1')
+    expect(screen.getByLabelText('Poids avant enregistré').textContent).toBe('0,5')
+    fireEvent.click(screen.getByRole('button', { name: 'Capture suivante' }))
+    await waitFor(() => expect(screen.getByLabelText('Poids avant enregistré').textContent).toBe('0,8'))
+    expect(slider.value).toBe('2')
+    expect(api.startEducationRun).not.toHaveBeenCalled()
+    expect(api.predictEducationRun).not.toHaveBeenCalled()
+  })
+
+
+  it('reloads a selected observation when polling publishes its artifact at the same slider position', async () => {
+    const project = configuration('02')
+    localStorage.setItem(draftKey('02'), JSON.stringify(project))
+    const record = { ...captureRun('published-artifact', [{ type: 'observation', step: 1, epoch: 1, observation: captureValues(1) }]), status: 'running' }
+    let publish!: (value: EducationRun) => void
+    let reads = 0
+    vi.mocked(api.listEducationRuns).mockResolvedValue([record])
+    vi.mocked(api.getEducationRun).mockImplementation(async () => {
+      if (++reads === 1) return record
+      return new Promise<EducationRun>(resolve => { publish = resolve })
+    })
+    vi.mocked(api.getEducationArtifact).mockResolvedValue({ ...captureValues(2), step: 1, epoch: 1 })
+    render(<CurriculumLab chapterId="02" />)
+    const selector = screen.getByLabelText('Entraînement enregistré')
+    await within(selector).findByRole('option', { name: /^publishe/ })
+    fireEvent.change(selector, { target: { value: record.id } })
+    await waitFor(() => expect(screen.getByLabelText('Poids avant enregistré').textContent).toBe('0,5'))
+    expect(api.getEducationArtifact).not.toHaveBeenCalled()
+    const slider = screen.getByRole('slider', { name: 'Capture d’entraînement' }) as HTMLInputElement
+    expect(slider.value).toBe('1')
+    await waitFor(() => expect(publish).toBeTypeOf('function'))
+    await act(async () => { publish({ ...record, status: 'completed', events: [{ type: 'observation', step: 1, epoch: 1, artifact: 'published-first.json' }] }) })
+    await waitFor(() => expect(screen.getByLabelText('Poids avant enregistré').textContent).toBe('0,8'))
+    expect(slider.value).toBe('1')
+    expect(api.getEducationArtifact).toHaveBeenCalledWith(record.id, 'published-first.json')
+    expect(api.startEducationRun).not.toHaveBeenCalled()
+  })
+
 })

@@ -194,6 +194,50 @@ describe('Trace a saved weight update', () => {
     expect(number('Recorded weight before')).toBe(2)
   })
 
+  it('can follow the same layer and coordinates across captures and empty loading frames', () => {
+    const graphWithOutput: EducationGraph = { nodes: [...graph.nodes, { id: 'output', kind: 'linear', params: { in_features: 3, out_features: 2 } }], edges: [...graph.edges, { source: 'hidden', target: 'output' }] }
+    const snapshot = observation({ layers: [layer(), layer({ node_id: 'output' })] })
+    const select = vi.fn()
+    const { rerender, props } = renderUpdate({ graph: graphWithOutput, observation: snapshot, preserveSelection: true, onSelectNode: select })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Captured linear layer' }), { target: { value: 'output' } })
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Input index' }), { target: { value: '2' } })
+    expect(screen.getByText('w[1, 2]')).toBeTruthy()
+    const next = observation({ step: 81, layers: [layer(), layer({ node_id: 'output', weights_before: [[10, 11, 12], [13, 14, 15]], weight_gradients: [[9, 0, 0], [0, 0, .1]], weights_after: [[9.1, 11, 12], [13, 14, 14.99]] })] })
+    rerender(<WeightUpdateInspector {...props} observation={next}/>)
+    expect((screen.getByRole('combobox', { name: 'Captured linear layer' }) as HTMLSelectElement).value).toBe('output')
+    expect(screen.getByText('w[1, 2]')).toBeTruthy()
+    expect(number('Recorded weight before')).toBe(15)
+    expect(number('Captured gradient')).toBe(.1)
+    const calls = select.mock.calls.length
+    rerender(<WeightUpdateInspector {...props} observation={{}}/>)
+    expect(screen.queryByRole('spinbutton', { name: 'Input index' })).toBeNull()
+    expect(select).toHaveBeenCalledTimes(calls)
+    rerender(<WeightUpdateInspector {...props} observation={{ ...next, step: 121 }}/>)
+    expect((screen.getByRole('combobox', { name: 'Captured linear layer' }) as HTMLSelectElement).value).toBe('output')
+    expect(screen.getByText('w[1, 2]')).toBeTruthy()
+    expect(number('Recorded weight before')).toBe(15)
+  })
+
+  it('only clamps followed coordinates when new captured dimensions are available', () => {
+    const { rerender, props } = renderUpdate({ preserveSelection: true })
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Input index' }), { target: { value: '2' } })
+    rerender(<WeightUpdateInspector {...props} observation={observation({ step: 82, layers: [layer({ weights_before: undefined, weight_gradients: undefined, weights_after: undefined })] })}/>)
+    expect((screen.getByRole('spinbutton', { name: 'Output neuron index' }) as HTMLInputElement).value).toBe('1')
+    expect((screen.getByRole('spinbutton', { name: 'Input index' }) as HTMLInputElement).value).toBe('2')
+    rerender(<WeightUpdateInspector {...props} observation={observation({ step: 83, layers: [layer({ weights_before: [[5, 6]], weight_gradients: [[.1, .2]], weights_after: [[4.99, 5.98]] })] })}/>)
+    expect(screen.getByText('w[0, 1]')).toBeTruthy()
+    expect(number('Recorded weight before')).toBe(6)
+  })
+
+  it('applies an external layer choice made while a followed capture is loading', () => {
+    const graphWithOutput: EducationGraph = { nodes: [...graph.nodes, { id: 'output', kind: 'linear', params: { in_features: 3, out_features: 2 } }], edges: [...graph.edges, { source: 'hidden', target: 'output' }] }
+    const { rerender, props } = renderUpdate({ graph: graphWithOutput, preserveSelection: true })
+    rerender(<WeightUpdateInspector {...props} observation={{}} selectedNode="output"/>)
+    rerender(<WeightUpdateInspector {...props} observation={observation({ step: 82, layers: [layer(), layer({ node_id: 'output' })] })} selectedNode="output"/>)
+    expect((screen.getByRole('combobox', { name: 'Captured linear layer' }) as HTMLSelectElement).value).toBe('output')
+    expect(screen.getByText('w[1, 1]')).toBeTruthy()
+  })
+
   it('limits retained coordinates to 64 per axis even if a payload contains more values', () => {
     const before = Array.from({ length: 70 }, () => Array(70).fill(1))
     const gradients = Array.from({ length: 70 }, () => Array(70).fill(0))

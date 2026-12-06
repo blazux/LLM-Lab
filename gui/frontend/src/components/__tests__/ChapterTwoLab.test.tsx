@@ -74,6 +74,7 @@ beforeEach(() => {
   localStorage.clear()
   window.history.replaceState(null, '', '/')
   vi.resetAllMocks()
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   vi.mocked(achievements.getEducationAchievements).mockResolvedValue({ catalog_version: '1', achievements: [], totals: { unlocked: 0, total: 0, secret: 0 } })
   vi.mocked(achievements.acknowledgeEducationAchievements).mockResolvedValue()
   vi.mocked(api.listEducationProjects).mockResolvedValue([])
@@ -87,7 +88,9 @@ async function openStudy(records: EducationRun[]) {
   render(<CurriculumLab chapterId="02" />)
   await within(screen.getByLabelText('Entraînement enregistré')).findByRole('option', { name: new RegExp(`^${records[0].id.slice(0, 8)} ·`) })
   fireEvent.change(screen.getByLabelText('Entraînement enregistré'), { target: { value: records[0].id } })
-  await screen.findByText(`État: terminé · ${records[0].id}`)
+  await screen.findByRole('slider', { name: 'Capture d’entraînement' })
+  const calculation = await screen.findByText('Vérifier le calcul de mise à jour', { selector: 'summary' })
+  if (!calculation.closest('details')!.open) fireEvent.click(calculation)
 }
 
 function chooseComparison(id: string) {
@@ -100,9 +103,9 @@ describe('Chapter two numerical learning integration', { timeout: 10_000 }, () =
   it('uses the captured attempt settings even while its editable draft has another optimizer and learning rate', async () => {
     const saved = savedRun('sgd-run-0001')
     await openStudy([saved])
-    expect((screen.getByLabelText('Taux d’apprentissage') as HTMLInputElement).value).toBe('0.9')
+    expect((screen.getByRole('spinbutton', { name: 'Taux d’apprentissage' }) as HTMLInputElement).value).toBe('0.9')
     expect((screen.getByLabelText('Optimiseur') as HTMLSelectElement).value).toBe('adam')
-    fireEvent.change(screen.getByLabelText('Observation enregistrée'), { target: { value: '1' } })
+    fireEvent.change(screen.getByRole('slider', { name: 'Capture d’entraînement' }), { target: { value: '1' } })
     const panel = within(await screen.findByRole('region', { name: 'Suivre une mise à jour' }))
     expect(panel.getByText('SGD sans momentum')).toBeTruthy()
     expect(panel.getByLabelText('Taux d’apprentissage').textContent).toBe('0,05')
@@ -122,12 +125,18 @@ describe('Chapter two numerical learning integration', { timeout: 10_000 }, () =
     observation.layers[0].weight_gradients = [[.4, null], [.2, -.3]] as any
     vi.mocked(api.getEducationArtifact).mockResolvedValue(observation)
     await openStudy([savedRun('sgd-run-0001')])
-    fireEvent.change(screen.getByLabelText('Observation enregistrée'), { target: { value: '1' } })
-    fireEvent.click(await screen.findByText('Explorer les valeurs et les gradients', { selector: 'summary' }))
-    fireEvent.change(screen.getByLabelText('Couche observée'), { target: { value: '0' } })
-    expect(await screen.findByRole('button', { name: 'Gradients des poids du batch 1: non fini' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Gradients des poids du batch 2: 0.2' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Gradients des poids du batch 3: -0.3' })).toBeTruthy()
+    fireEvent.change(screen.getByRole('slider', { name: 'Capture d’entraînement' }), { target: { value: '1' } })
+    await screen.findByLabelText('Valeur du gradient')
+    const row = screen.getByRole('spinbutton', { name: 'Ligne capturée' })
+    const column = screen.getByRole('spinbutton', { name: 'Colonne capturée' })
+    fireEvent.change(row, { target: { value: '0' } })
+    fireEvent.change(column, { target: { value: '1' } })
+    expect(screen.getByLabelText('Valeur du gradient').textContent).toBe('Non fini')
+    fireEvent.change(row, { target: { value: '1' } })
+    fireEvent.change(column, { target: { value: '0' } })
+    expect(screen.getByLabelText('Valeur du gradient').textContent).toBe('0,2')
+    fireEvent.change(column, { target: { value: '1' } })
+    expect(screen.getByLabelText('Valeur du gradient').textContent).toBe('-0,3')
     expect(api.startEducationRun).not.toHaveBeenCalled()
   })
 
@@ -157,7 +166,7 @@ describe('Chapter two numerical learning integration', { timeout: 10_000 }, () =
     await waitFor(() => expect(api.compareEducationRuns).toHaveBeenCalledWith(a.id, b.id))
     if (changed === 'attempt') {
       fireEvent.change(screen.getByLabelText('Entraînement enregistré'), { target: { value: c.id } })
-      await screen.findByText(`État: terminé · ${c.id}`)
+      await waitFor(() => expect((screen.getByLabelText('Entraînement enregistré') as HTMLSelectElement).value).toBe(c.id))
     } else {
       fireEvent.change(screen.getByLabelText('Entraînement de comparaison'), { target: { value: c.id } })
     }

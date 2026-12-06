@@ -15,5 +15,5 @@ export function NumericComponentGuide({node,locale,dataset}:{node:EducationNode;
 
 export function NumericTutorialSteps({section,locale,compact=false}:{compact?:boolean;section?:import('../content/numeric-tutorial').NumericTutorialSection;locale:Locale}) {
   if(!section)return null
-  return <ol aria-label={section.title[locale]} className={`mb-4 list-none pl-0 text-sm text-slate-300 ${compact?'grid gap-3 lg:grid-cols-2':'space-y-3'}`}>{section.steps.map(step=><li key={step.id} className="border-l-2 border-cyan-800 pl-3"><h3 className="font-medium text-cyan-100">{step.title[locale]}</h3><p className="mt-1 leading-relaxed text-slate-400">{step.body[locale]}</p></li>)}</ol>
+  return <ol aria-label={section.title[locale]} className={`mb-3 list-none pl-0 text-sm text-slate-300 ${compact&&section.steps.length>1?'grid gap-3 lg:grid-cols-2':'space-y-2'}`}>{section.steps.map(step=><li key={step.id} className="border-l-2 border-cyan-800 pl-3"><h3 className="font-medium text-cyan-100">{step.title[locale]}</h3><p className="mt-1 leading-relaxed text-slate-400">{step.body[locale]}</p></li>)}</ol>
 }

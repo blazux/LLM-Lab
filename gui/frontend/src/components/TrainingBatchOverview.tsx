@@ -39,17 +39,19 @@ export default function TrainingBatchOverview({ run, locale }: TrainingBatchOver
     [t('Dernière mise à jour suivie', 'Latest recorded update'), recordedUpdates],
   ]
 
-  return <section aria-label={t('Des batchs aux mises à jour', 'From batches to updates')} className="mb-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-    <h3 className="font-semibold text-slate-100">{t('Des batchs aux mises à jour', 'From batches to updates')}</h3>
-    <div className="mt-3 grid grid-cols-4 gap-3">
-      {stats.map(([label, value]) => <div key={label} className="min-w-0 rounded-lg bg-slate-900 p-3">
-        <p className="text-xs text-slate-400">{label}</p>
-        <output aria-label={label} className="mt-1 block font-mono text-lg text-cyan-100">{format(value)}</output>
+  return <section aria-label={t('Des batchs aux mises à jour', 'From batches to updates')} className="mb-3 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2">
+    <dl className="grid grid-cols-4 gap-x-4 gap-y-1">
+      {stats.map(([label, value]) => <div key={label} className="min-w-0">
+        <dt className="text-[11px] text-slate-400">{label}</dt>
+        <dd><output aria-label={label} className="font-mono text-base text-cyan-100">{format(value)}</output></dd>
       </div>)}
-    </div>
-    {planned !== undefined && <p className="mt-2 text-xs text-slate-400">{t('Objectif de l’entraînement', 'Training target')} : <output aria-label={t('Mises à jour prévues', 'Planned updates')}>{format(planned)}</output> {t('mises à jour sur', 'updates over')} {format(epochs)} {t('époques', 'epochs')}.</p>}
-    <p className="mt-2 text-xs text-slate-400">{t('Une époque correspond à un passage sur tous les exemples d’entraînement. Le dernier batch peut être plus petit.', 'One epoch is one pass through all training examples. The last batch can be smaller.')}</p>
-    <p className="mt-3 rounded-lg border border-cyan-900/60 bg-cyan-950/20 px-3 py-2 text-sm leading-relaxed text-cyan-100">{t('Prédictions du batch → perte moyenne → gradients → mise à jour des poids → batch suivant', 'Batch predictions → mean loss → gradients → weight update → next batch')}</p>
-    <p className="mt-2 text-xs text-slate-400">{t('Le compteur avance aux captures et aux bilans d’époque enregistrés. Une capture détaille le premier batch de chaque époque, ou le premier batch après une reprise.', 'The counter advances with recorded captures and epoch summaries. A capture details the first batch of each epoch, or the first batch after resuming.')}</p>
+    </dl>
+    {planned !== undefined && <p className="mt-1 text-[11px] text-slate-400">{t('Objectif de l’entraînement', 'Training target')} : <output aria-label={t('Mises à jour prévues', 'Planned updates')}>{format(planned)}</output> {t('mises à jour sur', 'updates over')} {format(epochs)} {t('époques', 'epochs')}.</p>}
+    <p className="mt-2 border-t border-slate-800 pt-2 text-xs text-cyan-100">{t('Prédictions du batch → perte moyenne → gradients → mise à jour des poids → batch suivant', 'Batch predictions → mean loss → gradients → weight update → next batch')}</p>
+    <details className="mt-1 text-[11px] text-slate-400">
+      <summary className="cursor-pointer text-cyan-200">{t('Époques et captures', 'Epochs and captures')}</summary>
+      <p className="mt-1">{t('Une époque correspond à un passage sur tous les exemples d’entraînement. Le dernier batch peut être plus petit.', 'One epoch is one pass through all training examples. The last batch can be smaller.')}</p>
+      <p className="mt-1">{t('Le compteur avance aux captures et aux bilans d’époque enregistrés. Une capture détaille le premier batch de chaque époque, ou le premier batch après une reprise.', 'The counter advances with recorded captures and epoch summaries. A capture details the first batch of each epoch, or the first batch after resuming.')}</p>
+    </details>
   </section>
 }
