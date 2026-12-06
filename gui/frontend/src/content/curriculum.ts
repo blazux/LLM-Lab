@@ -57,10 +57,8 @@ const firstChapters: Chapter[] = [
     ]),
     experiments: lines([
       'Modifier le nombre de neurones d’une couche et adapter la dimension d’entrée de la suivante, puis entraîner à nouveau.',
-      'Fashion-MNIST propose des vêtements avec le même format d’images et dix catégories. Le même réseau peut apprendre ce nouveau problème avec de nouveaux poids.',
     ], [
       'Change a layer’s number of neurons and adapt the next layer’s input dimension, then train again.',
-      'Fashion-MNIST supplies clothing with the same image format and ten categories. The same network can learn this new problem with new weights.',
     ]),
     usage: lines([
       'Dessiner un chiffre et demander une prédiction. Examiner les dix probabilités et comparer la réponse avec le chiffre dessiné.',

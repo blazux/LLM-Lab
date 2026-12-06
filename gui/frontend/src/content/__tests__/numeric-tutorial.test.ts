@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CHAPTERS, type Locale } from '../curriculum'
-import { CHAPTER_ONE_FASHION_EXTENSION, NUMERIC_NORMALIZATION_LABELS, NUMERIC_TUTORIAL_STAGES, NUMERIC_TUTORIALS, type NumericTutorialField } from '../numeric-tutorial'
+import { NUMERIC_NORMALIZATION_LABELS, NUMERIC_TUTORIAL_STAGES, NUMERIC_TUTORIALS, type NumericTutorialField } from '../numeric-tutorial'
 
 const locales: Locale[] = ['fr', 'en']
 const fields: NumericTutorialField[] = ['dataset', 'normalization', 'noise', 'train_fraction', 'validation_fraction', 'test_fraction', 'epochs', 'batch_size', 'learning_rate', 'seed', 'weight_decay', 'optimizer', 'device']
@@ -122,17 +122,14 @@ describe('numeric tutorials beside workshop controls', () => {
     }
   })
 
-  it('uses the official MNIST test and retrains the same image construction for clothing', () => {
+  it('focuses the first chapter on handwritten MNIST digits and its official test split', () => {
     const tutorial=NUMERIC_TUTORIALS['01']
     for(const locale of locales){
       expect(tutorial.fields.dataset[locale]).toContain('MNIST')
-      expect(tutorial.fields.dataset[locale]).toContain('Fashion-MNIST')
-      expect(tutorial.fields.epochs[locale]).toContain('20')
+      expect(tutorial.fields.dataset[locale]).not.toMatch(/fashion|vêtements|clothing/i)
       expect(tutorial.fields.train_fraction[locale]).toContain(locale==='fr'?'54 000':'54,000')
       expect(tutorial.fields.validation_fraction[locale]).toContain(locale==='fr'?'6 000':'6,000')
       expect(tutorial.fields.test_fraction[locale]).toContain(locale==='fr'?'10 000':'10,000')
-      expect(CHAPTER_ONE_FASHION_EXTENSION.body[locale]).toContain('784')
-      expect(CHAPTER_ONE_FASHION_EXTENSION.body[locale]).toContain(locale==='fr'?'nouveaux poids':'new weights')
     }
     expect(NUMERIC_TUTORIALS['02'].fields.normalization.fr).toContain('diviser par 255')
     expect(NUMERIC_TUTORIALS['02'].fields.batch_size.fr).toContain('64')

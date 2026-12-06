@@ -71,7 +71,6 @@ export function ChapterConclusion({ chapter, locale, onNext }: { chapter: Chapte
   return <section id="chapter-conclusion" aria-labelledby="chapter-conclusion-title" className="mt-6 min-w-0 scroll-mt-4 rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
     <h2 id="chapter-conclusion-title" className="text-lg font-semibold">Conclusion</h2>
     <div className="mt-3 space-y-2 text-sm leading-relaxed text-slate-300">{(conclusion?.paragraphs || []).map((paragraph, index) => <p key={index}>{paragraph[locale]}</p>)}</div>
-    {chapter.id === '01' && <p className="mt-3 text-sm leading-relaxed text-slate-400">{CHAPTER_ONE_CONCLUSION.extension.body[locale]}</p>}
     {next && onNext && <button className="mt-4 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 hover:border-cyan-400" onClick={() => onNext(next.id)}>{t('Chapitre', 'Chapter')} {next.number} — {next.title[locale]} →</button>}
   </section>
 }

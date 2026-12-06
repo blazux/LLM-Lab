@@ -55,12 +55,6 @@ const firstTraining = () => section('Faire apprendre les poids', 'Train the weig
   step('settings', 'Lancer une référence', 'Run a baseline', 'Choisir Adam et renseigner les réglages ci-dessous, puis cliquer sur « Lancer l’expérience ». Cette première tentative conserve le réseau, les données et les réglages qui serviront de référence aux variantes.', 'Choose Adam and fill in the settings below, then click “Run the experiment”. This first attempt retains the network, data and settings that will serve as the baseline for variants.'),
 ])
 
-export const CHAPTER_ONE_FASHION_EXTENSION = step(
-  'fashion', 'Reconnaître aussi des vêtements', 'Recognize clothing too',
-  'Fashion-MNIST contient des vêtements au même format 28 × 28. Le réseau conserve 784 entrées et 10 sorties. Choisir ces données et entraîner de nouveaux poids : les dix réponses désignent alors des catégories de vêtements.',
-  'Fashion-MNIST contains clothing in the same 28 × 28 format. The network keeps 784 inputs and 10 outputs. Choose this dataset and train new weights: the ten answers then identify clothing categories.',
-)
-
 export const CHAPTER_ONE_CONCLUSION = {
   title: text('Conclusion', 'Conclusion'),
   paragraphs: [
@@ -68,7 +62,6 @@ export const CHAPTER_ONE_CONCLUSION = {
     text('Comparer les réponses aux étiquettes attendues et examiner les dix probabilités permet de repérer les réussites, les hésitations et les erreurs.', 'Comparing answers with expected labels and examining all ten probabilities helps identify correct answers, uncertainty and errors.'),
     text('Le chapitre 2 détaille comment la perte et les gradients guident la mise à jour des poids.', 'Chapter 2 explains how loss and gradients guide weight updates.'),
   ],
-  extension: CHAPTER_ONE_FASHION_EXTENSION,
 }
 
 export const NUMERIC_TUTORIALS: Record<string, NumericTutorial> = {
@@ -95,7 +88,7 @@ export const NUMERIC_TUTORIALS: Record<string, NumericTutorial> = {
     },
     fields: {
       ...commonFields,
-      dataset: text('MNIST fournit des chiffres manuscrits. Fashion-MNIST fournit des vêtements au même format.', 'MNIST supplies handwritten digits. Fashion-MNIST supplies clothing in the same format.'),
+      dataset: text('MNIST fournit des images de chiffres manuscrits, chacune accompagnée de son étiquette de 0 à 9.', 'MNIST supplies handwritten digit images, each with a label from 0 to 9.'),
       normalization: text('Les pixels sont divisés par 255 pour obtenir des valeurs entre 0 et 1.', 'Pixels are divided by 255 to obtain values between 0 and 1.'),
       train_fraction: text('54 000 images servent à ajuster les poids.', '54,000 images are used to adjust weights.'),
       validation_fraction: text('6 000 images réservées permettent de suivre l’apprentissage.', '6,000 held-out images track learning.'),

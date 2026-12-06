@@ -615,9 +615,16 @@ def predict(checkpoint: Path, inputs: list[list[float]]) -> dict:
         if not torch.isfinite(logits).all():
             raise EducationError('Prediction produced non-finite logits.', 'nonfinite')
         probabilities = logits.softmax(-1)
+    parameter_views = {
+        spec['id']: dict(weights=_view(module.weight), bias=_view(module.bias),
+                         weight_shape=list(module.weight.shape), display_limit_per_axis=64)
+        for spec, module in zip(model.spec['layers'], model.layers)
+        if spec['kind'] == 'linear' and isinstance(module, nn.Linear)
+    }
     predictions = [dict(label=int(probabilities[index].argmax()), probabilities=probabilities[index].tolist(), logits=logits[index].tolist(),
                         inputs=raw[index].tolist(), normalized_inputs=normalized[index].tolist(),
-                        layers=[dict(node_id=spec['id'], kind=spec['kind'], activations=_view(output[index])) for spec, output in captures])
+                        layers=[dict(node_id=spec['id'], kind=spec['kind'], activations=_view(output[index]),
+                                     **parameter_views.get(spec['id'], {})) for spec, output in captures])
                    for index in range(len(inputs))]
     return dict(predictions=predictions, phase='evaluation', normalization=saved['task']['normalization'],
                 **{key: saved.get(key, value) for key, value in _image_metadata(saved['task']).items()})
@@ -627,8 +634,9 @@ def inspect_neuron(checkpoint: Path, options: dict) -> dict:
     """Explicit evaluation of one neuron from the saved checkpoint, never a replay.
 
     The full selected row participates in the forward pass and weighted sum.
-    Only the requested window is serialized, so an arbitrary input dimension
-    does not create an unbounded JSON response.
+    The requested window is serialized for every input dimension. A separate
+    connection view includes the selected row when it has at most 4096 inputs,
+    allowing an image-shaped view without an unbounded JSON response.
     """
     torch.set_num_threads(1)
     if not isinstance(options, dict):
@@ -714,6 +722,13 @@ def inspect_neuron(checkpoint: Path, options: dict) -> dict:
                       weighted_sum=finite_scalar(products.sum()),
                       preactivation=result['output'], weighted_sum_scope='all_inputs',
                       bias_applied=module.bias is not None)
+        if total_inputs <= 4096:
+            connection_view = dict(inputs=finite_values(before[0]), weights=finite_values(weights),
+                                   products=finite_values(products), total_inputs=total_inputs)
+            image = _image_metadata(task)['image'] if source_id == input_id else None
+            if image and image['width'] * image['height'] == total_inputs:
+                connection_view['image'] = dict(width=image['width'], height=image['height'])
+            result['connection_view'] = connection_view
     else:
         # A nonlinearity operates elementwise; its one scalar input is the
         # selected coordinate, not every feature of the preceding layer.
