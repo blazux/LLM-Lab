@@ -17,18 +17,18 @@ export default function ChapterTwoConfiguration({ projects, draft, project, loca
   const t = (fr: string, en: string) => locale === 'fr' ? fr : en
   const [selected, setSelected] = useState('')
   const sources = [
-    ...(draft.graph.nodes.length ? [{ key: 'draft', project: draft, label: `${draft.name || t('Brouillon du chapitre 1', 'Chapter 1 draft')} · ${t('ce navigateur', 'this browser')}` }] : []),
-    ...projects.filter(item => item.chapter_id === '01' && item.graph.nodes.length).map(item => ({ key: item.id!, project: item, label: item.name || item.id! })),
+    ...(draft.task.dataset === 'mnist' && draft.graph.nodes.length ? [{ key: 'draft', project: draft, label: `${draft.name || t('Brouillon du chapitre 1', 'Chapter 1 draft')} · ${t('ce navigateur', 'this browser')}` }] : []),
+    ...projects.filter(item => item.chapter_id === '01' && item.task.dataset === 'mnist' && item.graph.nodes.length).map(item => ({ key: item.id!, project: item, label: item.name || item.id! })),
   ]
   const source = sources.find(item => item.key === selected)?.project
   const configured = project.graph.nodes.length > 0
   const structure = neuronStructure(project.graph)
-  const dataset = ({ mnist: 'MNIST', fashion_mnist: 'Fashion-MNIST', digits: t('Chiffres 8 × 8', 'Digits 8 × 8'), circles: t('Cercles 2D', '2D circles') } as Record<string, string>)[String(project.task.dataset)]
+  const dataset = project.task.dataset === 'mnist' ? 'MNIST' : undefined
   const control = 'rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100'
 
   return <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
     <h3 className="font-semibold">{t('Architecture et données', 'Architecture and data')}</h3>
-    <p className="mt-2 text-sm text-slate-300">{t('Reprendre une configuration du chapitre 1, puis choisir les réglages de l’entraînement ci-dessous. Les poids seront initialisés à nouveau avec la graine choisie.', 'Reuse a chapter 1 configuration, then choose the training settings below. Weights will be initialized again using the selected seed.')}</p>
+    <p className="mt-2 text-sm text-slate-300">{t('Reprendre une configuration MNIST du chapitre 1, puis choisir les réglages de l’entraînement ci-dessous. Les poids seront initialisés à nouveau avec la graine choisie.', 'Reuse a chapter 1 MNIST configuration, then choose the training settings below. Weights will be initialized again using the selected seed.')}</p>
     <div className="mt-3 flex items-end gap-3">
       <label className="min-w-60 flex-1 text-xs text-slate-400">{t('Configuration du chapitre 1', 'Chapter 1 configuration')}
         <select aria-label={t('Configuration du chapitre 1', 'Chapter 1 configuration')} value={selected} disabled={disabled || !sources.length} onChange={event => setSelected(event.target.value)} className={`${control} mt-1 w-full`}>

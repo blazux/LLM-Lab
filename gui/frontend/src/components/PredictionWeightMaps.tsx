@@ -48,10 +48,11 @@ export default function PredictionWeightMaps({ inspection, locale }: { inspectio
           })}
           <rect x={selected % columns + .08} y={Math.floor(selected / columns) + .08} width=".84" height=".84" fill="none" stroke="white" strokeWidth=".15"/>
         </svg>
-        {!panel.grayscale && <p className="mt-1 text-[10px] text-slate-400">{t('Orange − · noir 0 · cyan +', 'Orange − · black 0 · cyan +')} · ±{format(scale)}</p>}
+        {!panel.grayscale && <p className="mt-1 text-[10px] text-slate-400">{t('Orange : négatif · sombre : 0 · cyan : positif', 'Orange: negative · dark: 0 · cyan: positive')} · {t('Échelle', 'Scale')} : −{format(scale)} {t('à', 'to')} +{format(scale)}</p>}
       </figure>
     })}</div>
     <p className="mt-2 font-mono text-xs text-cyan-100">{image ? `${t('Pixel', 'Pixel')} [${Math.floor(selected / columns)}, ${selected % columns}]` : `${t('Entrée', 'Input')} ${offset + selected}`} · {format(inputs[selected])} × {format(weights[selected])} = {format(products[selected])}</p>
+    <p className="mt-1 text-xs text-slate-400">{t('Dans les cartes colorées, une couleur plus vive indique une valeur plus éloignée de zéro. Chaque carte utilise sa propre échelle ; l’intensité n’est pas proportionnelle à la valeur.', 'In the colored maps, a brighter color indicates a value farther from zero. Each map uses its own scale; intensity is not proportional to the value.')}</p>
     <p className="mt-1 text-xs text-slate-400">{image ? t('Chaque case garde la position du même pixel dans les trois grilles.', 'Each cell keeps the same pixel position across the three grids.') : t('Chaque case correspond à une entrée du neurone.', 'Each cell corresponds to one neuron input.')}{!full && <> {t('Extrait affiché', 'Displayed excerpt')} : {count} / {inspection.total_inputs}.</>}</p>
   </div>
 }
