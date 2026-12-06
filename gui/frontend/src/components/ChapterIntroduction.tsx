@@ -29,10 +29,8 @@ export default function ChapterIntroduction({ chapter, locale, section = 'all' }
   if (!learning) return null
   const t = (fr: string, en: string) => locale === 'fr' ? fr : en
   const concepts = new Map(LEARNING_CONCEPTS.map(concept => [concept.id, concept]))
-  const showImageExamples = chapter.number >= 1 && chapter.number <= 4
   const mechanismTitle = chapter.number === 1 ? t('Comprendre le MLP', 'Understand the MLP') : t('Comprendre le mécanisme', 'Understand the mechanism')
   const discovered = learning.discovers.flatMap(id => { const concept = concepts.get(id); return concept ? [concept] : [] })
-  const reused = learning.reuses.flatMap(id => { const concept = concepts.get(id); return concept ? [concept] : [] })
   if (chapter.id==='01'||chapter.id==='02') return <section className="mb-4 rounded-xl border border-slate-800 bg-slate-900/50 p-3" aria-label={t('Comprendre le chapitre','Understand this chapter')}>
     <div className={section==='all'?"grid grid-cols-2 items-start gap-5":""}>
       {section!=='concepts'&&<div className="min-w-0">
@@ -50,73 +48,33 @@ export default function ChapterIntroduction({ chapter, locale, section = 'all' }
       </div>}
     </div>
   </section>
-  if (section === 'all') return <section className={chapter.id==='02'?"mb-3 rounded-xl border border-slate-800 bg-slate-900/50 p-3":"mb-5 rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5"} aria-label={t('Comprendre le chapitre', 'Understand this chapter')}>
-    <div className={`grid items-start gap-5 ${discovered.length ? 'lg:grid-cols-2' : ''}`}>
-      <div className="min-w-0">
-        <h3 className="text-lg font-semibold text-slate-100">{t('Le problème', 'The problem')}</h3>
+  const notes: Record<string, {fr:string;en:string}> = {
+    '07': {fr:'Le vocabulaire BPE est appris sur les documents d’entraînement. Les documents réservés ne participent pas à cet apprentissage.',en:'BPE vocabulary is learned from training documents. Held-out documents do not participate in this fitting.'},
+    '08': {fr:'La carte montre les coefficients utilisés par le calcul d’attention. Elle ne suffit pas à expliquer la cause d’une réponse.',en:'The map shows coefficients used by the attention computation. It is not sufficient to explain the cause of an answer.'},
+    '14': {fr:'Une comparaison de pertes ou de perplexités demande les mêmes données, le même tokenizer et les mêmes cibles.',en:'Comparing losses or perplexities requires the same data, tokenizer and targets.'},
+    '19': {fr:'Comparer les résultats avec le même modèle, le même texte et les mêmes positions. Le cache conserve des calculs déjà réalisés.',en:'Compare outputs using the same model, text and positions. The cache retains computations already performed.'},
+    '20': {fr:'Les mesures dépendent du matériel et du protocole. Temps, mémoire et écart de prédiction décrivent des effets différents.',en:'Measurements depend on hardware and protocol. Time, memory and prediction differences describe different effects.'},
+    '23': {fr:'L’état mémoire commence à zéro pour chaque exemple. Il ne passe pas d’un document à un autre.',en:'Memory state starts at zero for each example. It does not carry over between documents.'},
+    '25': {fr:'Le stockage partagé et les calculs d’expansion se mesurent séparément. Réduire les octets du cache ne garantit pas une génération plus rapide.',en:'Shared storage and expansion computation are measured separately. Reducing cache bytes does not guarantee faster generation.'},
+    '30': {fr:'La cible dense utilisée pour entraîner l’indexeur participe elle aussi au coût de l’apprentissage.',en:'The dense target used to train the indexer also contributes to training cost.'},
+    '33': {fr:'Les tokens proposés sont vérifiés par le modèle cible. Un gain de vitesse se mesure sur l’exécution réelle.',en:'Proposed tokens are verified by the target model. Speed gains are measured on actual execution.'},
+    '41': {fr:'Si toutes les réponses du groupe obtiennent la même récompense, leurs avantages sont nuls.',en:'If every response in a group receives the same reward, their advantages are zero.'},
+  }
+  const note = notes[chapter.id] || (chapter.number>=34&&chapter.number<=37 ? {fr:'Cette reconstruction utilise des dimensions réduites pour étudier les mécanismes de cette famille de modèles.',en:'This reconstruction uses reduced dimensions to study the mechanisms of this model family.'} : undefined)
+  return <section className="mb-4 rounded-xl border border-slate-800 bg-slate-900/50 p-3" aria-label={section==='concepts'?mechanismTitle:t('Comprendre le chapitre','Understand this chapter')}>
+    <div className={section==='all'&&discovered.length?"grid grid-cols-2 items-start gap-5":""}>
+      {section!=='concepts'&&<div className="min-w-0">
+        <h3 className="text-lg font-semibold text-slate-100">{t('Le problème','The problem')}</h3>
         <p className="mt-2 text-sm leading-relaxed text-slate-300">{learning.problem[locale]}</p>
-        <div className="mt-3 border-l-2 border-amber-400 pl-3"><h4 className="text-sm font-semibold text-amber-200">{t('Objectif du chapitre', 'Chapter objective')}</h4><p className="mt-1 text-sm leading-relaxed text-slate-200">{chapter.objective[locale]}</p></div>
-        {showImageExamples && (chapter.id==='02'?<details className="mt-2"><summary className="cursor-pointer text-xs text-cyan-200">{t('Exemples MNIST','MNIST examples')}</summary><ChapterImageExamples locale={locale} compact/></details>:<ChapterImageExamples locale={locale} compact/>)}
-      </div>
-      {discovered.length > 0 && <div className="min-w-0">
-        <h3 className="text-lg font-semibold text-cyan-200">{mechanismTitle}</h3>
-        <div className="mt-2 space-y-3">{discovered.map((concept,index) => <article key={concept.id}>
-          {!(chapter.number === 1 && concept.id === 'mlp') && <h4 className="text-sm font-semibold text-slate-100">{concept.title[locale]}</h4>}
-          <p className={`${index ? 'mt-1' : ''} text-sm leading-relaxed text-slate-300`}>{concept.summary[locale]}</p>
-          {chapter.number === 1 && concept.id === 'mlp' && <MLPExplanation locale={locale}/>}
-        </article>)}</div>
+        <p className="mt-3 border-l-2 border-amber-400 pl-3 text-sm leading-relaxed text-slate-200">{chapter.objective[locale]}</p>
+      </div>}
+      {section!=='overview'&&discovered.length>0&&<div className="min-w-0 space-y-3">
+        {discovered.map(concept=><article key={concept.id}>
+          <h3 className="text-base font-semibold text-cyan-200">{concept.title[locale]}</h3>
+          <p className="mt-2 text-sm leading-relaxed text-slate-300">{concept.summary[locale]}</p>
+        </article>)}
       </div>}
     </div>
-    <div className={chapter.id==='02'?"mt-3 grid grid-cols-3 items-start gap-2":"mt-4 grid items-start gap-3 md:grid-cols-2"}>
-      {discovered.some(concept => concept.details[locale].length > 0) && <details className="min-w-0 rounded-lg border border-slate-800 p-3">
-        <summary className="cursor-pointer text-sm text-cyan-200">{chapter.number === 1 ? t('Approfondir : couches, poids et ReLU', 'Explore further: layers, weights and ReLU') : t('Approfondir les calculs', 'Explore the computations')}</summary>
-        <div className="mt-3 space-y-4">{discovered.map(concept => <article key={concept.id}><h4 className="text-sm font-semibold text-slate-100">{concept.title[locale]}</h4>{concept.details[locale].map((paragraph,index) => <p key={index} className="mt-2 text-sm leading-relaxed text-slate-300">{paragraph}</p>)}</article>)}</div>
-      </details>}
-      {reused.length > 0 && <details className="min-w-0 rounded-lg border border-slate-800 p-3">
-        <summary className="cursor-pointer text-sm text-cyan-200">{t('Rappels : mécanismes déjà rencontrés', 'Review: previously explored mechanisms')}</summary>
-        <div className="mt-3 space-y-2">{reused.map(concept => <details key={concept.id} className="rounded-lg border border-slate-800 p-3">
-          <summary className="cursor-pointer text-sm text-slate-200">{concept.title[locale]}</summary>
-          <p className="mt-2 text-sm text-slate-300">{concept.summary[locale]}</p>
-          {concept.details[locale].map((paragraph,index) => <p key={index} className="mt-2 text-sm text-slate-400">{paragraph}</p>)}
-          <a className="mt-3 inline-block text-xs text-cyan-200 underline underline-offset-2" href={`#view=curriculum&chapter=${String(concept.firstChapter).padStart(2,'0')}`}>{t('Revoir au chapitre', 'Review in chapter')} {concept.firstChapter}</a>
-        </details>)}</div>
-      </details>}
-      {!!chapter.formula?.length && <details className="min-w-0 rounded-lg border border-slate-800 p-3">
-        <summary className="cursor-pointer text-sm text-cyan-200">{t('Formules et code du chapitre', 'Chapter formulas and code')}</summary>
-        <div className="mt-3 space-y-4">{chapter.formula.map((formula,index) => <article key={index}>
-          <h4 className="text-sm font-semibold text-slate-100">{formula.title[locale]}</h4>
-          <p className="mt-2 overflow-auto font-mono text-xs text-cyan-100">{formula.expression}</p>
-          <p className="mt-2 text-sm text-slate-300">{formula.explanation[locale]}</p>
-          <pre className="mt-2 overflow-auto rounded bg-slate-950 p-2 text-xs text-slate-400">{formula.code}</pre>
-        </article>)}</div>
-      </details>}
-    </div>
-  </section>
-  const mechanisms = <>
-    <div className="mt-3 space-y-3">{learning.discovers.map((id, index) => {
-      const concept = concepts.get(id)
-      return concept && <details key={id} open={index === 0} className="rounded-xl border border-slate-700 bg-slate-950/60 p-3">
-        <summary className="cursor-pointer text-sm font-semibold text-slate-100">{concept.title[locale]}</summary>
-        <p className="mt-3 text-sm text-cyan-100">{concept.summary[locale]}</p>
-        {concept.details[locale].map((paragraph, index) => <p key={index} className="mt-2 text-sm leading-relaxed text-slate-300">{paragraph}</p>)}
-      </details>
-    })}</div>
-    {chapter.number === 1 && <MLPExplanation locale={locale}/>}
-    {learning.reuses.length > 0 && <div className="mt-5"><h3 className="text-sm font-semibold text-slate-300">{t('Mécanismes déjà rencontrés', 'Previously explored mechanisms')}</h3><div className="mt-2 grid gap-2 sm:grid-cols-2">{learning.reuses.map(id => {
-      const concept = concepts.get(id)
-      return concept && <details key={id} className="rounded-xl border border-slate-800 p-3"><summary className="cursor-pointer text-sm text-slate-200">{concept.title[locale]}</summary><p className="mt-2 text-sm text-slate-300">{concept.summary[locale]}</p>{concept.details[locale].map((paragraph,index) => <p key={index} className="mt-2 text-sm text-slate-400">{paragraph}</p>)}<a className="mt-3 inline-block text-xs text-cyan-200 underline underline-offset-2" href={`#view=curriculum&chapter=${String(concept.firstChapter).padStart(2, '0')}`}>{t('Revoir au chapitre', 'Review in chapter')} {concept.firstChapter}</a></details>
-    })}</div></div>}
-  </>
-  return <section className="mb-5 rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5" aria-label={section === 'concepts' ? mechanismTitle : t('Comprendre le chapitre', 'Understand this chapter')}>
-    {section !== 'concepts' && <>
-      <h2 className={`${section === 'overview' ? 'text-lg' : 'text-xl'} font-semibold text-slate-100`}>{t('Le problème', 'The problem')}</h2>
-      <p className={`${section === 'overview' ? 'mt-2 text-sm' : 'mt-3 text-base'} max-w-4xl leading-relaxed text-slate-300`}>{learning.problem[locale]}</p>
-      <div className={`${section === 'overview' ? 'mt-3' : 'mt-4'} border-l-2 border-amber-400 pl-4`}><h3 className="text-sm font-semibold text-amber-200">{t('Objectif du chapitre', 'Chapter objective')}</h3><p className="mt-1 text-sm leading-relaxed text-slate-200">{chapter.objective[locale]}</p></div>
-      {showImageExamples && <ChapterImageExamples locale={locale} compact={chapter.number !== 1}/>}
-    </>}
-    {section === 'concepts' && <details open={learning.discovers.length > 0}>
-      <summary className="cursor-pointer font-semibold text-cyan-200">{mechanismTitle}</summary>
-      {mechanisms}
-    </details>}
+    {note&&<p className="mt-3 text-xs leading-relaxed text-slate-400">{note[locale]}</p>}
   </section>
 }

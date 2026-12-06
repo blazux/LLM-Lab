@@ -15,26 +15,31 @@ export function chapterJourneySteps(chapter: Chapter, locale: Locale): JourneySt
   const data = t('Préparation des données d’entraînement', 'Training data preparation')
   const training = t('Entraînement', 'Training')
   const tests = t('Tests', 'Tests')
-  const labels = chapter.id === '43'
+  const special: Record<string, [string,string][]> = {
+    '03': [[t('Reprendre le réseau','Reuse the network'),t('Réseau','Network')],[t('Constituer les données','Build the dataset'),t('Données','Data')],[training,training],[t('Examiner les résultats','Inspect results'),t('Résultats','Results')]],
+    '04': [[t('Reprendre une référence','Reuse a baseline'),t('Référence','Baseline')],[t('Choisir une modification','Choose one change'),t('Modification','Change')],[t('Entraîner et comparer','Train and compare'),t('Comparaison','Comparison')],[t('Essayer le modèle','Try the model'),tests]],
+    '07': [[t('Choisir un texte','Choose a text'),t('Texte','Text')],[t('Choisir le tokenizer','Choose the tokenizer'),t('Tokenizer','Tokenizer')],[t('Observer le découpage','Observe tokenization'),t('Tokens','Tokens')],[t('Reconstruire le texte','Reconstruct the text'),t('Reconstruction','Reconstruction')]],
+    '19': [[t('Choisir un modèle entraîné','Choose a trained model'),t('Modèle','Model')],[t('Préparer le texte et le cache','Prepare text and cache'),t('Expérience','Experiment')],[t('Exécuter la génération','Run generation'),t('Exécution','Execution')],[t('Observer les calculs réutilisés','Observe reused computation'),t('Calculs','Computation')]],
+    '20': [[t('Choisir un modèle entraîné','Choose a trained model'),t('Modèle','Model')],[t('Choisir les conditions de mesure','Choose measurement conditions'),t('Conditions','Conditions')],[t('Mesurer l’exécution','Measure execution'),t('Mesures','Measurements')],[t('Comparer coût et résultats','Compare cost and outputs'),t('Comparaison','Comparison')]],
+    '33': [[t('Choisir les deux modèles','Choose both models'),t('Modèles','Models')],[t('Préparer une génération','Prepare generation'),t('Texte','Text')],[t('Proposer et vérifier','Propose and verify'),t('Génération','Generation')],[t('Suivre les tokens acceptés','Follow accepted tokens'),t('Tokens','Tokens')]],
+    '43': [[t('Choisir le modèle à livrer','Choose the model to deliver'),t('Modèle','Model')],[t('Préparer la livraison','Prepare delivery'),t('Livraison','Delivery')],[t('Exporter le modèle','Export the model'),t('Export','Export')],[t('Recharger et vérifier','Reload and verify'),t('Vérification','Verification')]],
+    '44': [[t('Définir le projet','Define the project'),t('Objectif','Objective')],[t('Choisir le modèle','Choose the model'),t('Modèle','Model')],[t('Construire le démonstrateur','Build the demonstrator'),t('Démonstrateur','Demonstrator')],[t('Évaluer le résultat','Evaluate the result'),t('Évaluation','Evaluation')]],
+  }
+  const labels: [string,string][] = special[chapter.id] || (chapter.id === '02'
     ? [
-        [t('Choisir le modèle à livrer', 'Choose the model to deliver'), t('Modèle', 'Model')],
-        [t('Examiner le modèle', 'Inspect the model'), t('Architecture', 'Architecture')],
-        [t('Historique et vérifications', 'History and verification'), t('Vérifications', 'Verification')],
-        [t('Tester le modèle', 'Test the model'), tests],
+        [t('Reprendre le réseau', 'Reuse the network'), t('Réseau', 'Network')],
+        [training, training],
+        [t('Lire les courbes', 'Read the curves'), t('Courbes', 'Curves')],
+        [t('Analyser les mises à jour', 'Inspect weight updates'), t('Mises à jour', 'Updates')],
       ]
-    : chapter.id === '02'
-      ? [
-          [t('Reprendre le réseau', 'Reuse the network'), t('Réseau', 'Network')],
-          [training, training],
-          [t('Lire les courbes', 'Read the curves'), t('Courbes', 'Curves')],
-          [t('Analyser les mises à jour', 'Inspect weight updates'), t('Mises à jour', 'Updates')],
-        ]
     : chapter.number < 5
       ? [[model, t('Modèle', 'Model')], [data, t('Données', 'Data')], [training, training], [tests, tests]]
       : [
-          [t('Préparation des données et du tokenizer', 'Data and tokenizer preparation'), t('Données', 'Data')],
-          [model, t('Modèle', 'Model')], [training, training], [tests, tests],
-        ]
+          [t('Préparer les données', 'Prepare data'), t('Données', 'Data')],
+          [t('Construire le mécanisme', 'Build the mechanism'), t('Mécanisme', 'Mechanism')],
+          [training, training],
+          [t('Observer le résultat', 'Observe the result'), t('Observation', 'Observation')],
+        ])
   return labels.map(([label, shortTitle], index) => ({
     id: `chapter-step-${index + 1}`,
     title: `${t('Étape', 'Step')} ${index + 1} — ${label}`,
@@ -43,7 +48,7 @@ export function chapterJourneySteps(chapter: Chapter, locale: Locale): JourneySt
 }
 
 export function ChapterStep({ number, title, children }: { number: number; title: string; children: ReactNode }) {
-  return <section id={`chapter-step-${number}`} aria-labelledby={`chapter-step-${number}-title`} className="mt-6 scroll-mt-4">
+  return <section id={`chapter-step-${number}`} aria-labelledby={`chapter-step-${number}-title`} className="mt-4 scroll-mt-4">
     <h2 id={`chapter-step-${number}-title`} className="mb-3 text-lg font-semibold text-slate-100">{title}</h2>
     {children}
   </section>
@@ -67,14 +72,6 @@ export function ChapterConclusion({ chapter, locale, onNext }: { chapter: Chapte
     <h2 id="chapter-conclusion-title" className="text-lg font-semibold">Conclusion</h2>
     <div className="mt-3 space-y-2 text-sm leading-relaxed text-slate-300">{(conclusion?.paragraphs || []).map((paragraph, index) => <p key={index}>{paragraph[locale]}</p>)}</div>
     {chapter.id === '01' && <p className="mt-3 text-sm leading-relaxed text-slate-400">{CHAPTER_ONE_CONCLUSION.extension.body[locale]}</p>}
-    {chapter.number>2&&chapter.usage[locale].length > 0 && <details className="mt-4 rounded-lg border border-slate-700 p-3">
-      <summary className="cursor-pointer text-sm text-cyan-200">{chapter.id==='02'?t('Relire et comparer les entraînements','Review and compare training runs'):t('Utiliser le modèle', 'Use the model')}</summary>
-      <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-400">{chapter.usage[locale].map((line, index) => <li key={index}>{line}</li>)}</ul>
-    </details>}
-    {chapter.number>2&&chapter.experiments[locale].length > 0 && <details className="mt-4 rounded-lg border border-slate-700 p-3">
-      <summary className="cursor-pointer text-sm text-cyan-200">{t('Pistes à essayer', 'Things to try')}</summary>
-      <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-400">{chapter.experiments[locale].map((line, index) => <li key={index}>{line}</li>)}</ul>
-    </details>}
     {next && onNext && <button className="mt-4 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 hover:border-cyan-400" onClick={() => onNext(next.id)}>{t('Chapitre', 'Chapter')} {next.number} — {next.title[locale]} →</button>}
   </section>
 }
