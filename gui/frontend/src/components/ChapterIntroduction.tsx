@@ -1,4 +1,5 @@
 import type { Chapter, Locale } from '../content/curriculum'
+import { chapterTeaching } from '../content/chapter-teaching'
 import { LEARNING_CONCEPTS } from '../content/learning-concepts'
 import ChapterImageExamples from './ChapterImageExamples'
 
@@ -26,6 +27,7 @@ export type ChapterIntroductionSection = 'overview' | 'concepts' | 'all'
 
 export default function ChapterIntroduction({ chapter, locale, section = 'all' }: { chapter: Chapter; locale: Locale; section?: ChapterIntroductionSection }) {
   const learning = chapter.learning
+  const teaching = chapterTeaching(chapter.id)
   if (!learning) return null
   const t = (fr: string, en: string) => locale === 'fr' ? fr : en
   const concepts = new Map(LEARNING_CONCEPTS.map(concept => [concept.id, concept]))
@@ -68,8 +70,12 @@ export default function ChapterIntroduction({ chapter, locale, section = 'all' }
         <p className="mt-2 text-sm leading-relaxed text-slate-300">{learning.problem[locale]}</p>
         <p className="mt-3 border-l-2 border-amber-400 pl-3 text-sm leading-relaxed text-slate-200">{chapter.objective[locale]}</p>
       </div>}
-      {section!=='overview'&&discovered.length>0&&<div className="min-w-0 space-y-3">
-        {discovered.map(concept=><article key={concept.id}>
+      {section!=='overview'&&(teaching||discovered.length>0)&&<div className="min-w-0 space-y-3">
+        {teaching?<article>
+          <h3 className="text-base font-semibold text-cyan-200">{teaching.concept.title[locale]}</h3>
+          <p className="mt-2 text-sm leading-relaxed text-slate-300">{teaching.concept.body[locale]}</p>
+          <p className="mt-2 text-sm leading-relaxed text-slate-400"><span className="font-medium text-slate-200">{t('Technique étudiée : ','Technique being studied: ')}</span>{teaching.technique[locale]}</p>
+        </article>:discovered.map(concept=><article key={concept.id}>
           <h3 className="text-base font-semibold text-cyan-200">{concept.title[locale]}</h3>
           <p className="mt-2 text-sm leading-relaxed text-slate-300">{concept.summary[locale]}</p>
         </article>)}

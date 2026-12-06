@@ -3,6 +3,7 @@ import { CHAPTERS, type Locale } from '../content/curriculum'
 import * as api from '../services/education'
 import type { LanguageRun, LanguageRuntimeOptions } from '../services/education'
 import { ChapterStep, chapterJourneySteps } from './ChapterJourney'
+import { ObservationGuide, TechniqueOptions } from './ChapterTeaching'
 
 type Props = { chapterId: string; run?: LanguageRun; runs: LanguageRun[]; locale: Locale; onError: (message: string) => void }
 type Report = Record<string, any>
@@ -52,6 +53,7 @@ function ProfileResult({ report, cacheLesson, locale }: { report: Report; cacheL
   return <div className="mt-5 space-y-4" aria-live="polite">
     <h3 className="font-semibold text-cyan-100">{t('Comparaison mesurée', 'Measured comparison')}</h3>
     <MetricTable rows={rows} columns={columns}/>
+    <ObservationGuide chapterId={cacheLesson?'19':'20'} place="runtime" locale={locale}/>
     {entries.map((scenario, index) => scenario?.error && <p key={index} role="alert" className="rounded-lg border border-rose-900 bg-rose-950/30 p-3 text-sm text-rose-200"><strong>{columns[index]} · </strong>{api.educationError({ message: scenario.error.message || String(scenario.error) })}</p>)}
     {variant && !variant.error && <div className="rounded-lg bg-slate-950 p-3 text-sm text-slate-300">
       <p>{variant.decoded_token_match === true ? t('Les deux configurations ont produit exactement les mêmes tokens.', 'Both configurations produced exactly the same tokens.') : t('Les tokens générés diffèrent entre les deux configurations.', 'The generated tokens differ between the two configurations.')}</p>
@@ -89,6 +91,7 @@ function SpeculationResult({ report, run, locale }: { report: Report; run: Langu
       { label: t('Appels au brouillon', 'Draft model calls'), values: [number(report.draft_forward_calls, locale, 0), '0'] },
       { label: t('Périphérique utilisé', 'Device used'), values: [String(report.device || '—').toUpperCase(), String(report.device || '—').toUpperCase()] },
     ]}/>
+    <ObservationGuide chapterId="33" place="runtime" locale={locale}/>
     <p className="text-xs leading-relaxed text-slate-400">{t('Durées mesurées séparément, hors chargement des modèles. Le brouillon inclut le coût des propositions et de leur vérification. Génération gloutonne, seed 42, sans cache ; un seul essai ne démontre pas une accélération reproductible.', 'Durations measured separately, excluding model loading. The draft includes proposal and verification costs. Greedy generation, seed 42, without caching; a single trial does not demonstrate a reproducible speedup.')}</p>
     {report.saved_artifact && <p className="text-xs text-slate-500">{t('Résultat enregistré avec le modèle cible.', 'Result saved with the target model.')}</p>}
   </div>
@@ -161,8 +164,8 @@ export default function LanguageRuntimeLesson({ chapterId, run, runs, locale, on
 
   return <>
     <ChapterStep number={2} title={steps[1]?.title || t('Étape 2 — Préparer l’expérience', 'Step 2 — Prepare the experiment')}><div className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
-    <p className="mt-2 text-sm text-slate-400">{speculation ? t('Le brouillon propose une suite de tokens. Le modèle cible accepte les propositions qui correspondent à son propre choix et remplace la première qui diffère.', 'The draft proposes a sequence of tokens. The target model accepts proposals that match its own choice and replaces the first one that differs.') : cacheLesson ? t('Sans cache, le modèle recalcule le préfixe à chaque token. Avec cache, il conserve les états déjà calculés pour poursuivre la génération.', 'Without caching, the model recomputes the prefix for each token. With caching, it keeps previously computed states to continue generation.') : t('La référence utilise float32. Modifier la précision, quantifier les couches linéaires ou changer le calcul de l’attention permet de comparer le coût et les écarts numériques.', 'The reference uses float32. Changing precision, quantizing linear layers or changing attention computation lets you compare cost and numerical differences.')}</p>
     {!ready && <p className="mt-3 text-sm text-amber-200">{t('Sélectionner un modèle entraîné et sauvegardé pour réaliser cette expérience.', 'Select a trained, saved model to run this experiment.')}</p>}
+    {cacheLesson&&<TechniqueOptions chapterId={chapterId} optionKeys={['cache:off','cache:on']} locale={locale}/>}
     <fieldset disabled={busy || !ready} className="mt-4 space-y-3">
       {speculation && <label className="block text-xs text-slate-300">{t('Modèle brouillon', 'Draft model')}<select className={field} value={draftId} onChange={event => edit(() => setDraftId(event.target.value))}><option value="">{t('Choisir un modèle…', 'Choose a model…')}</option>{drafts.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.id.slice(0, 8)} · {t('chapitre', 'chapter')} {candidate.chapter_id || '—'}</option>)}</select><span className="mt-1 block text-slate-500">{t('Le brouillon et la cible doivent partager exactement le même tokenizer.', 'The draft and target must share exactly the same tokenizer.')}</span></label>}
       <label className="block text-xs text-slate-300">{t('Début du texte', 'Text prefix')}<textarea rows={2} className={field} value={prompt} placeholder={t('Un début de phrase du corpus…', 'The start of a sentence from the corpus…')} onChange={event => edit(() => setPrompt(event.target.value))}/></label>
@@ -175,7 +178,7 @@ export default function LanguageRuntimeLesson({ chapterId, run, runs, locale, on
         <label className="text-xs text-slate-300">{t('Précision', 'Precision')}<select className={field} value={precision} onChange={event => edit(() => setPrecision(event.target.value as LanguageRuntimeOptions['precision']))}><option value="float32">float32</option><option value="bfloat16">bfloat16</option><option value="float16">float16</option></select></label>
         <label className="text-xs text-slate-300">{t('Quantification', 'Quantization')}<select className={field} value={quantization} onChange={event => edit(() => setQuantization(event.target.value as LanguageRuntimeOptions['quantization']))}><option value="none">{t('Aucune', 'None')}</option><option value="dynamic_int8">Linear int8</option></select></label>
         <label className="text-xs text-slate-300">{t('Calcul de l’attention', 'Attention computation')}<select className={field} value={attention} onChange={event => edit(() => setAttention(event.target.value as LanguageRuntimeOptions['attention_backend']))}><option value="manual">Matmul + softmax</option><option value="sdpa">PyTorch SDPA</option></select></label>
-      </div><p className="text-xs text-slate-500">{t('La quantification int8 des couches linéaires s’exécute sur CPU avec des activations float32.', 'Int8 linear-layer quantization runs on CPU with float32 activations.')}</p></>}
+      </div><TechniqueOptions chapterId={chapterId} optionKeys={[`precision:${precision}`,`quantization:${quantization}`,`attention:${attention}`]} locale={locale}/></>}
     </fieldset>
     </div></ChapterStep>
     <ChapterStep number={3} title={steps[2]?.title || t('Étape 3 — Exécuter', 'Step 3 — Execute')}><div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/40 p-4"><button className={button} disabled={busy || !ready || !prompt.trim() || speculation && !draftId} onClick={execute}>{busy ? t('Expérience en cours…', 'Experiment in progress…') : t('Lancer l’expérience', 'Run experiment')}</button><span className="text-xs text-slate-400" role="status">{busy ? t('Calcul sur le backend', 'Computing on the backend') : report ? t('Expérience terminée', 'Experiment complete') : t('Génération gloutonne · seed 42', 'Greedy generation · seed 42')}</span></div></ChapterStep>

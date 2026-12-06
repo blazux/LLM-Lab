@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Locale } from '../content/curriculum'
+import { ObservationGuide } from './ChapterTeaching'
 
 export interface LanguageAdaptationDataProps {
   chapterId: string
@@ -117,5 +118,6 @@ export default function LanguageAdaptationData({ chapterId, task, locale, onChan
         {rows.length>PAGE_SIZE&&<div className="mt-2 flex items-center gap-2 text-xs text-slate-400"><button className={button} aria-label={t('Exemples précédents','Previous examples')} disabled={pageIndex===0} onClick={()=>setPage(pageIndex-1)}>←</button><span>{pageIndex+1}/{Math.ceil(rows.length/PAGE_SIZE)}</span><button className={button} aria-label={t('Exemples suivants','Next examples')} disabled={(pageIndex+1)*PAGE_SIZE>=rows.length} onClick={()=>setPage(pageIndex+1)}>→</button></div>}
       </div>
     </div>
+    <ObservationGuide chapterId={chapterId} place="data" locale={locale}/>
   </section>
 }
