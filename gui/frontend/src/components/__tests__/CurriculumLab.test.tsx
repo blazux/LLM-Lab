@@ -286,11 +286,14 @@ describe('Open classification workshops', {timeout:10_000}, () => {
     expect(api.saveEducationProject).not.toHaveBeenCalled()
   })
 
-  it('saves an explicit connection made through the neuron diagram without changing settings or executing the model',async()=>{
+  it('connects directly through the neuron diagram without a separate connector panel, changing settings or executing the model',async()=>{
     const project=neuronProject()
     project.graph.edges=[]
     localStorage.setItem('llmlab-education-draft:01',JSON.stringify(project))
     render(<CurriculumLab chapterId="01"/>)
+    expect(screen.queryByRole('heading',{name:'Connecter les briques'})).toBeNull()
+    expect(screen.queryByLabelText('Source de connexion')).toBeNull()
+    expect(screen.queryByLabelText('Cible de connexion')).toBeNull()
     await screen.findByText('4 briques · 0 connexions')
     fireEvent.click(screen.getByRole('button',{name:'Choisir la sortie de 1. Entrée'}))
     expect(api.saveEducationProject).not.toHaveBeenCalled()

@@ -65,8 +65,8 @@ describe('numeric tutorials beside workshop controls', () => {
   it('uses the workshop controls to guide construction and defines batch size without unrelated dimensions', () => {
     const tutorial = NUMERIC_TUTORIALS['01']
     const constructionLabels = {
-      fr: ['+ Entrée', 'Nombre d’entrées', '+ Linéaire', 'Dimension d’entrée', 'Nombre de neurones', 'Depuis…', 'Vers…', 'Relier', '+ Activation', 'Fonction d’activation', 'relu'],
-      en: ['+ Input', 'Input features', '+ Linear', 'Input dimension', 'Number of neurons', 'From…', 'To…', 'Connect', '+ Activation', 'Activation function', 'relu'],
+      fr: ['+ Entrée', 'Nombre d’entrées', '+ Linéaire', 'Dimension d’entrée', 'Nombre de neurones', 'Sortie →', '← Entrée', '+ Activation', 'Fonction d’activation', 'relu'],
+      en: ['+ Input', 'Input features', '+ Linear', 'Input dimension', 'Number of neurons', 'Output →', '← Input', '+ Activation', 'Activation function', 'relu'],
     }
     for (const locale of locales) {
       const construction = tutorial.sections.network.steps.map(step => step.body[locale]).join(' ')
