@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { CHAPTER_TWO_OBSERVATIONS } from '../content/chapter-two-observations'
 import type { Locale } from '../content/curriculum'
 import type { EducationGraph } from '../services/education'
 import { capturedTensor, tensorColor, tensorDifference, tensorPeak, tensorStats, type TensorCell, type TensorMatrix } from '../utils/training-tensors'
@@ -30,8 +31,8 @@ function sameRun(capture: Record<string, any>, other?: Record<string, any>) {
   return !!other && !(capture._runId && other._runId && capture._runId !== other._runId)
 }
 
-function WeightMap({ title, matrix, scale, row, column, onSelect, locale, loading }: {
-  title: string; matrix?: TensorMatrix; scale?: number; row: number; column: number
+function WeightMap({ title, description, matrix, scale, row, column, onSelect, locale, loading }: {
+  title: string; description: string; matrix?: TensorMatrix; scale?: number; row: number; column: number
   onSelect: (row: number, column: number) => void; locale: Locale; loading?: boolean
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -63,6 +64,7 @@ function WeightMap({ title, matrix, scale, row, column, onSelect, locale, loadin
 
   return <figure className="min-w-0 rounded-lg border border-slate-800 bg-slate-950 p-2">
     <figcaption className="mb-1 text-xs font-medium text-slate-200">{title}</figcaption>
+    <p className="mb-2 text-xs leading-relaxed text-slate-400">{description}</p>
     <div className="relative h-36 overflow-hidden rounded">
       <canvas ref={ref} width={512} height={144} role="img" tabIndex={0} aria-label={`${title} · ${t('ligne', 'row')} ${row}, ${t('colonne', 'column')} ${column}`}
         className="h-full w-full cursor-crosshair focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" style={{ imageRendering: 'pixelated' }}
@@ -84,7 +86,7 @@ function WeightMap({ title, matrix, scale, row, column, onSelect, locale, loadin
     </div>
     <div className="mt-1 flex justify-between text-[10px] text-slate-400"><span className="text-orange-300">{scale === undefined ? '—' : `−${format(scale)}`}</span><span>0</span><span className="text-cyan-300">{scale === undefined ? '—' : `+${format(scale)}`}</span></div>
     {(stats.clipped || stats.nonfinite || stats.missing) > 0 && <p className="mt-1 text-[10px] text-amber-200">{[
-      stats.clipped ? `${stats.clipped} ${t('hors échelle', 'outside scale')}` : '',
+      stats.clipped ? `${stats.clipped} ${t('hors échelle de couleur', 'outside color scale')}` : '',
       stats.nonfinite ? `${stats.nonfinite} ${t('non finies', 'nonfinite')}` : '',
       stats.missing ? `${stats.missing} ${t('absentes', 'missing')}` : '',
     ].filter(Boolean).join(' · ')}</p>}
@@ -94,6 +96,7 @@ function WeightMap({ title, matrix, scale, row, column, onSelect, locale, loadin
 /** Reads recorded weights and gradients; the controls never execute a model. */
 export default function LearningUpdateExplorer({ observation, previousObservation, referenceObservation, graph, training, locale, loading }: LearningUpdateExplorerProps) {
   const t = (fr: string, en: string) => locale === 'fr' ? fr : en
+  const reading = CHAPTER_TWO_OBSERVATIONS.reading
   const nodes = graph.nodes.filter(node => node.kind === 'linear')
   const [chosenLayer, setChosenLayer] = useState(nodes[nodes.length - 1]?.id || '')
   const [selection, setSelection] = useState({ row: 0, column: 0 })
@@ -131,17 +134,39 @@ export default function LearningUpdateExplorer({ observation, previousObservatio
     </div>
     <p className="mb-2 text-xs text-slate-400">{loading ? t('Chargement de la capture…', 'Loading capture…') : `${t('Batch', 'Batch')} ${finite(observation.batch_size) ? observation.batch_size : '—'} ${t('exemples', 'examples')} · ${observation.loss_reduction === 'mean' ? t('perte moyenne', 'mean loss') : t('perte du batch', 'batch loss')} ${format(batchLoss)}`}</p>
     <div className="grid grid-cols-2 gap-3">
-      <WeightMap title={changes ? t('Variation des poids', 'Weight changes') : t('Poids après la mise à jour', 'Weights after update')} matrix={matrices[0]} scale={scales[0]} row={row} column={column} onSelect={chooseCell} locale={locale} loading={loading}/>
-      <WeightMap title={changes ? t('Variation des gradients', 'Gradient changes') : t('Gradients du batch', 'Batch gradients')} matrix={matrices[1]} scale={scales[1]} row={row} column={column} onSelect={chooseCell} locale={locale} loading={loading}/>
+      <WeightMap title={changes ? t('Variation des poids', 'Weight changes') : t('Poids après la mise à jour', 'Weights after update')} description={changes?t('Écart entre les poids de cette capture et ceux de la précédente.','Difference between weights in this capture and the previous one.'):reading.weights[locale]} matrix={matrices[0]} scale={scales[0]} row={row} column={column} onSelect={chooseCell} locale={locale} loading={loading}/>
+      <WeightMap title={changes ? t('Variation des gradients', 'Gradient changes') : t('Gradients du batch', 'Batch gradients')} description={changes?t('Écart entre les gradients de deux batchs différents, dans ces captures.','Difference between gradients from two different batches in these captures.'):reading.gradients[locale]} matrix={matrices[1]} scale={scales[1]} row={row} column={column} onSelect={chooseCell} locale={locale} loading={loading}/>
     </div>
-    <p className="mt-1 text-[11px] text-slate-400">{t('Orange : négatif · cyan : positif. Limites de couleur fixes sur la première capture. Cliquer sur une cellule pour suivre un poids.', 'Orange: negative · cyan: positive. Fixed color limits from the first capture. Click a cell to follow a weight.')}{shape && <> {t('Poids complets', 'Full weights')} : {shape} · {t('extrait de 64 valeurs maximum par axe', 'excerpt of at most 64 values per axis')}.</>}</p>
+    <p className="mt-2 text-xs text-slate-300">{reading.orientation[locale]} {t('Cliquer sur une case pour suivre cette connexion.','Click a cell to follow that connection.')}</p>
+    <p className="mt-1 text-[11px] leading-relaxed text-slate-400">{reading.colors[locale]}{shape && <> {t('Poids complets', 'Full weights')} : {shape} · {t('extrait de 64 valeurs maximum par axe', 'excerpt of at most 64 values per axis')}.</>}</p>
+    <p className="mt-2 text-xs leading-relaxed text-slate-400">{reading.zeroBands[locale]}</p>
     {changes && <p className="mt-1 text-[11px] text-slate-400">{previous && matchingShape ? `${t('Variation = capture affichée − capture précédente', 'Change = displayed capture − previous capture')} (${t('mise à jour', 'update')} ${previousObservation?.step ?? '—'}). ${t('Les batchs sont différents.', 'The batches differ.')}` : t('Choisir une capture avec une capture précédente de mêmes dimensions pour lire les variations.', 'Choose a capture with a previous capture of matching dimensions to read changes.')}</p>}
     <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950 p-3">
       <p className="text-xs text-slate-400">{t('Poids du neurone', 'Weight for neuron')} {row} · {t('entrée', 'input')} {column}</p>
+      <p className="mt-1 text-xs text-slate-400">{t('Avant, gradient et après décrivent la même mise à jour.','Before, gradient and after describe the same update.')}</p>
       <dl className="mt-2 grid grid-cols-3 gap-3 text-xs">{[[t('Avant', 'Before'), weightBefore], [t('Gradient', 'Gradient'), gradient], [t('Après', 'After'), weightAfter]].map(([label, value]) => <div key={String(label)}><dt className="text-slate-400">{label}</dt><dd className="mt-1 font-mono text-sm text-slate-100"><output aria-label={label as string}>{loading ? '—' : format(value as TensorCell)}</output></dd></div>)}</dl>
+      {plainSGD&&<p className="mt-2 text-xs text-slate-400">{t('Avec SGD sans momentum ni régularisation : gradient positif → poids diminué ; gradient négatif → poids augmenté. Le taux règle la taille de la correction.','With SGD and no momentum or weight decay: positive gradient → weight decreases; negative gradient → weight increases. The learning rate sets the update size.')}</p>}
       {finite(calculated) && <p className="mt-2 break-words font-mono text-xs text-cyan-100">{format(weightBefore)} − {format(finite(rate) ? rate : undefined)} × ({format(gradient)}) = {format(calculated)} <span className="font-sans text-slate-400">{t('(SGD, avant arrondi)', '(SGD, before rounding)')}</span></p>}
       {applied && !plainSGD && finite(correction) && <p className="mt-2 text-xs text-slate-400">{t('Changement enregistré', 'Recorded change')} : <span className="font-mono text-cyan-100">{format(correction)}</span>. {training.optimizer === 'adam' && t('Adam utilise aussi les gradients des étapes précédentes.', 'Adam also uses gradients from previous steps.')}</p>}
       {!loading && observation.update_applied === false && <p className="mt-2 text-xs text-amber-200">{t('Cette capture ne contient pas de mise à jour appliquée.', 'This capture contains no applied update.')}</p>}
     </div>
+  </section>
+}
+
+
+/** Reading cues, not automatic diagnoses of the selected training run. */
+export function LearningUpdateGuide({ locale, onOpenChapter }: { locale: Locale; onOpenChapter?: (id: string) => void }) {
+  const copy = CHAPTER_TWO_OBSERVATIONS
+  return <section className="mt-4 border-t border-slate-800 pt-3" aria-label={copy.signals.title[locale]}>
+    <h3 className="text-sm font-semibold text-cyan-100">{copy.evolution.title[locale]}</h3>
+    <p className="mt-1 text-sm leading-relaxed text-slate-300">{copy.evolution.body[locale]}</p>
+    <h3 className="mt-3 text-sm font-semibold text-slate-200">{copy.signals.title[locale]}</h3>
+    <dl className="mt-2 grid grid-cols-3 gap-3">{copy.signals.items.map(signal => <div key={signal.id}>
+      <dt className="text-xs font-medium text-slate-200">{signal.title[locale]}</dt>
+      <dd className="mt-1 text-xs leading-relaxed text-slate-400">{signal.body[locale]}</dd>
+    </div>)}</dl>
+    <p className="mt-3 text-xs leading-relaxed text-slate-400">{onOpenChapter
+      ? <button className="text-left text-cyan-200 underline decoration-cyan-900 underline-offset-2 hover:text-cyan-100" onClick={() => onOpenChapter(copy.further.chapterId)}>{copy.further.body[locale]}</button>
+      : copy.further.body[locale]}</p>
   </section>
 }

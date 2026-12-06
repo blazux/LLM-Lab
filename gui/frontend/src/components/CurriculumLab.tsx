@@ -20,7 +20,7 @@ import useCaptureReplay from './useCaptureReplay'
 import LearningData from './LearningData'
 import PredictionCalculation from './PredictionCalculation'
 import LearningTrainingControls from './LearningTrainingControls'
-import LearningUpdateExplorer from './LearningUpdateExplorer'
+import LearningUpdateExplorer, { LearningUpdateGuide } from './LearningUpdateExplorer'
 import CapturedBatch from './CapturedBatch'
 import NumericRunComparison from './NumericRunComparison'
 import Curves from './NumericMetrics'
@@ -657,6 +657,7 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
   const learningReplay=<section className={panel}>
     {observations.length>0?<LearningUpdateExplorer key={run?.id} observation={observation||{}} previousObservation={captureReplay.previousObservation} referenceObservation={captureReplay.referenceObservation} graph={run?.request?.graph||project.graph} training={run?.request?.training||{}} locale={locale} loading={captureReplay.loading}/>:<p className="text-sm text-slate-400">{t('La première mise à jour sera visible après le début de l’entraînement.','The first update will appear after training starts.')}</p>}
     <CaptureTimeline minimal observations={observations} index={observationIndex} onChange={setObservationIndex} locale={locale} loading={captureReplay.loading} error={captureReplay.error} comparisonError={captureReplay.comparisonError} onRetry={captureReplay.retry}/>
+    <LearningUpdateGuide locale={locale} onOpenChapter={openChapter}/>
   </section>
   const learningTest=<section id="numeric-try" className={panel}>
     <p className="mb-3 text-sm text-slate-300">{t('Dessiner un chiffre, puis demander la réponse du modèle. Effacer le dessin pour essayer une autre écriture.','Draw a digit, then request the model’s answer. Clear the drawing to try another handwriting style.')}</p>
