@@ -130,7 +130,7 @@ export const NUMERIC_TUTORIALS: Record<string, NumericTutorial> = {
     },
     fields: {
       ...commonFields,
-      optimizer: text('Choisir SGD pour ce premier essai. Cet optimiseur corrige les poids à partir du gradient du batch et du taux d’apprentissage.', 'Choose SGD for this first trial. This optimizer adjusts weights using the batch gradient and learning rate.'),
+      optimizer: text('Choisir SGD pour ce premier essai. Cet optimiseur corrige les poids à partir du gradient du batch et du taux d’apprentissage. SGD suit la pente mesurée à chaque étape, tandis qu’Adam s’appuie sur la tendance des pentes précédentes et adapte ses pas pour atténuer les zigzags d’un batch à l’autre.', 'Choose SGD for this first trial. This optimizer adjusts weights using the batch gradient and learning rate. SGD follows the slope measured at each step, while Adam draws on the trend of previous slopes and adjusts its steps to soften zigzags from one batch to the next.'),
       learning_rate: text('Essayer 0,05 avec SGD. Ce nombre multiplie le gradient pour déterminer la taille de la correction. Pour l’expérience facultative avec Adam, essayer 0,001.', 'Try 0.05 with SGD. This number multiplies the gradient to determine the correction size. For the optional Adam experiment, try 0.001.'),
       weight_decay: text('Saisir 0 pour suivre la correction SGD seule : poids suivant = poids précédent − taux × gradient.', 'Enter 0 to follow the SGD correction alone: next weight = previous weight − rate × gradient.'),
     },
