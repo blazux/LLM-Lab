@@ -39,52 +39,35 @@ const lines = (fr: string[], en: string[]): Localized<string[]> => ({ fr, en })
 const firstChapters: Chapter[] = [
   {
     id: '01', number: 1, title: text('Premier MLP', 'First MLP'), prerequisites: [], availability: 'available',
-    objective: text(
-      'Construire un reconnaisseur de chiffres avec MNIST, essayer des dessins, puis réentraîner la même construction sur les vêtements de Fashion-MNIST.',
-      'Build a digit recognizer with MNIST, try drawings, then retrain the same construction on Fashion-MNIST clothing.',
-    ),
+    objective: text('Construire un MLP qui apprend à reconnaître les chiffres de MNIST, puis essayer un chiffre dessiné à la main.', 'Build an MLP that learns to recognize MNIST digits, then try a hand-drawn digit.'),
     instructions: numericTutorialInstructions('01'),
     data: lines([
-      'Chaque image MNIST comporte 28 lignes de 28 pixels. Leurs luminosités, de 0 à 255, forment les 784 nombres que reçoit le réseau, dans l’ordre des lignes. L’étiquette indique le chiffre attendu, de 0 à 9.',
-      'MNIST fournit 60 000 images d’entraînement et 10 000 images de test. Réserver une partie des 60 000 à la validation ; le test officiel reste séparé. Le premier chargement récupère les archives, ensuite conservées dans cette installation.',
-      'Dans l’aperçu, parcourir les images et choisir un chiffre ou un groupe pour examiner ses exemples. Les images consultées se chargent à la demande.',
-      'Fashion-MNIST emploie le même format de 28 × 28 pixels et dix classes de vêtements. Les étiquettes désignent alors une catégorie : pantalon, robe, basket, sac…',
+      'MNIST associe des images 28 × 28 à une étiquette de 0 à 9. Les 784 luminosités constituent l’entrée du réseau ; l’étiquette est la réponse attendue.',
+      '54 000 images servent à apprendre et 6 000 à suivre les progrès en validation. Les 10 000 images du test officiel restent séparées. Les pixels sont ramenés entre 0 et 1.',
     ], [
-      'Each MNIST image has 28 rows of 28 pixels. Their brightness values, from 0 to 255, form the 784 numbers the network receives in row order. Its label gives the expected digit, from 0 to 9.',
-      'MNIST supplies 60,000 training images and 10,000 test images. Hold out part of the 60,000 for validation; the official test remains separate. The first preparation retrieves the archives and caches them in this installation.',
-      'Browse images in the preview and choose a digit or split to inspect its examples. Viewed images load on demand.',
-      'Fashion-MNIST uses the same 28 × 28 image format and ten clothing classes. Labels now identify categories such as trousers, dresses, sneakers and bags.',
+      'MNIST pairs 28 × 28 images with labels from 0 to 9. The 784 brightness values form the network input; the label is the expected answer.',
+      '54,000 images are used for learning and 6,000 track progress through validation. The 10,000 official test images remain separate. Pixels are scaled between 0 and 1.',
     ]),
     observations: lines([
-      'Dans une capture, suivre les valeurs de l’image à travers les couches jusqu’aux dix scores. Les activations sont les résultats calculés pour cette image ; les poids règlent le calcul de chaque neurone.',
-      'Repérer l’étape de la capture : elle indique le moment de l’entraînement où ces valeurs ont été enregistrées. Comparer deux captures pour voir comment les calculs évoluent.',
-      'Comparer la perte et l’exactitude en entraînement et en validation. Une amélioration sur les images réservées à la validation indique que le modèle progresse aussi sur des exemples qui ne servent pas à ajuster ses poids.',
+      'La perte mesure l’erreur des réponses. Sa baisse indique que le modèle se rapproche des étiquettes attendues.',
+      'La validation suit la progression sur des images qui ne servent pas à ajuster les poids.',
     ], [
-      'In a capture, follow the image values through the layers to the ten scores. Activations are results computed for this image; weights control each neuron’s calculation.',
-      'Check the capture’s step: it identifies the point during training when those values were recorded. Compare two captures to see how calculations evolve.',
-      'Compare training and validation loss and accuracy. Improvement on held-out validation images indicates progress on examples that are not used to adjust weights.',
+      'Loss measures answer error. A decrease indicates that the model is getting closer to expected labels.',
+      'Validation tracks progress on images that are not used to adjust weights.',
     ]),
     experiments: lines([
-      'Avec Adam, comparer des taux d’apprentissage de 0,0001, 0,001 et 0,01 en gardant les autres réglages. Observer l’évolution des pertes d’entraînement et de validation.',
-      'Remplacer les 256 neurones de la première couche Linéaire par 32. Dans la couche Linéaire suivante, régler aussi « Dimension d’entrée » sur 32. Comparer le nombre de paramètres et l’exactitude en validation.',
-      'Refaire la même expérience avec une graine de 43 au lieu de 42. Comparer le découpage des données et les résultats pour observer l’effet des tirages aléatoires.',
-      'En extension, choisir Fashion-MNIST et garder le réseau à 784 entrées et 10 sorties. Préparer les données, puis lancer une nouvelle expérience pour apprendre de nouveaux poids. Examiner les noms des catégories et les erreurs par classe.',
+      'Modifier le nombre de neurones d’une couche et adapter la dimension d’entrée de la suivante, puis entraîner à nouveau.',
+      'Fashion-MNIST propose des vêtements avec le même format d’images et dix catégories. Le même réseau peut apprendre ce nouveau problème avec de nouveaux poids.',
     ], [
-      'With Adam, compare learning rates of 0.0001, 0.001 and 0.01 while keeping other settings fixed. Observe how training and validation losses change.',
-      'Replace the first Linear layer’s 256 neurons with 32. In the next Linear layer, also set “Input dimension” to 32. Compare parameter count and validation accuracy.',
-      'Repeat the same experiment with seed 43 instead of 42. Compare the data split and results to observe the effect of random draws.',
-      'As an extension, choose Fashion-MNIST and keep the 784-input, 10-output network. Prepare the data, then start a new experiment to learn new weights. Inspect category names and errors per class.',
+      'Change a layer’s number of neurons and adapt the next layer’s input dimension, then train again.',
+      'Fashion-MNIST supplies clothing with the same image format and ten categories. The same network can learn this new problem with new weights.',
     ]),
     usage: lines([
-      'Dessiner un chiffre, demander une prédiction et comparer la réponse avec le chiffre prévu. Observer aussi les autres réponses auxquelles le modèle attribue une probabilité élevée.',
-      'Effacer la grille, puis redessiner le même chiffre avec une autre forme ou une autre épaisseur. Comparer les prédictions pour explorer les écritures que le modèle reconnaît.',
-      'Enregistrer le projet pour retrouver le réseau et ses réglages. Les captures de la tentative permettent de revoir les calculs enregistrés.',
-      'Avec Fashion-MNIST, choisir des images de test dans la galerie et demander leur prédiction. La construction et la procédure restent les mêmes ; les réponses attendues, les poids appris et les résultats changent.',
+      'Dessiner un chiffre et demander une prédiction. Examiner les dix probabilités et comparer la réponse avec le chiffre dessiné.',
+      'Effacer avant chaque nouvel essai. Une probabilité élevée peut accompagner une mauvaise réponse.',
     ], [
-      'Draw a digit, request a prediction and compare the answer with the intended digit. Also inspect other answers the model assigns a high probability.',
-      'Clear the grid, then redraw the same digit with a different shape or thickness. Compare predictions to explore handwriting the model recognizes.',
-      'Save the project to keep the network and settings. The attempt’s captures allow replay of recorded calculations.',
-      'With Fashion-MNIST, choose test images from the gallery and request their predictions. The construction and procedure stay the same; expected answers, learned weights and results change.',
+      'Draw a digit and request a prediction. Inspect the ten probabilities and compare the answer with the drawn digit.',
+      'Clear before each new attempt. A wrong answer can have a high probability.',
     ]),
     formula: [
       {
@@ -109,34 +92,34 @@ const firstChapters: Chapter[] = [
     objective: text('Comprendre comment les batchs font évoluer les poids, lire les courbes de perte et vérifier comment un gradient devient une correction.', 'Understand how batches change weights, read loss curves and check how a gradient becomes an update.'),
     instructions: numericTutorialInstructions('02'),
     data: lines([
-      'Reprendre la configuration du chapitre 1 pour conserver le réseau et la préparation des données. Vérifier MNIST et « Échelle unité (0 à 1) » dans les réglages.',
-      'Garder les mêmes données, fractions, variations d’images et graine pour les entraînements comparés. La validation suit la progression sur des images réservées, sans modifier les poids.',
+      'Reprendre le réseau et les données du chapitre 1. Chaque nouvel entraînement repart de poids initialisés avec la même graine.',
+      'La validation suit les progrès sur des images réservées et ne modifie aucun poids.',
     ], [
-      'Reuse the chapter 1 configuration to retain the network and data preparation. Check MNIST and “Unit scale (0 to 1)” in the settings.',
-      'Keep the same data, fractions, image variations and seed for compared training runs. Validation tracks progress on held-out images without changing weights.',
+      'Reuse the chapter 1 network and data. Each new training run starts from weights initialized with the same seed.',
+      'Validation tracks progress on held-out images without changing any weights.',
     ]),
     observations: lines([
-      'Déplacer « Capture d’entraînement » sous les cartes pour parcourir les captures. Lire l’époque et le numéro de mise à jour ; les captures ne représentent pas des batchs consécutifs.',
-      'Dans « Variations », lire les écarts entre la capture affichée et la précédente. Les batchs contiennent des exemples différents ; un gradient qui change ne prouve pas à lui seul une amélioration.',
-      'Déplier « Vérifier le calcul de mise à jour ». Avec SGD et une régularisation des poids de 0, vérifier que la correction va dans le sens opposé au gradient et qu’un gradient nul donne une correction nulle.',
+      'Déplacer « Capture d’entraînement » pour parcourir les mises à jour enregistrées. Lire l’époque et le numéro de mise à jour : ces batchs ne sont pas consécutifs.',
+      'Choisir une couche et cliquer sur une cellule pour lire le poids avant, son gradient et le poids après. Avec SGD sans régularisation, la correction vaut −taux × gradient.',
+      '« Variations entre captures » affiche la capture choisie moins la précédente. Les batchs contiennent des exemples différents ; la variation d’un gradient ne mesure pas à elle seule une amélioration.',
     ], [
-      'Move “Training capture” below the maps to browse captures. Read the epoch and update number; captures do not represent consecutive batches.',
-      'In “Changes”, read the differences between the displayed capture and the previous one. Batches contain different examples; a changing gradient alone does not demonstrate improvement.',
-      'Expand “Check the weight update calculation”. With SGD and weight decay 0, check that changes go against the gradient and that a zero gradient gives a zero change.',
+      'Move “Training capture” to browse recorded updates. Read the epoch and update number: these batches are not consecutive.',
+      'Choose a layer and click a cell to read its weight before the update, gradient and weight after. With SGD and no weight decay, the change is −rate × gradient.',
+      '“Changes between captures” displays the selected capture minus the previous one. Batches contain different examples; a gradient change alone does not measure improvement.',
     ]),
     experiments: lines([
-      'Avec SGD, lancer un nouvel entraînement au taux de 0,005 au lieu de 0,05, en gardant les autres réglages. Cliquer sur « Lancer l’entraînement ». Comparer les corrections de la première mise à jour et les courbes des deux entraînements.',
-      'Pour comparer deux réglages d’optimisation, sélectionner la référence SGD à 0,05. Dans « Configuration de cet entraînement », cliquer sur « Charger cette configuration dans l’atelier ». Choisir Adam et un taux de 0,001, puis « Lancer l’entraînement ». Garder le même réseau, les mêmes données, les mêmes variations d’images, la même graine, 3 époques et un batch de 64.',
+      'Avec SGD, relancer au taux de 0,005 au lieu de 0,05, en gardant les autres réglages. Observer les corrections des poids et la progression des pertes.',
+      'Choisir ensuite Adam avec un taux de 0,001 et relancer. Garder les mêmes données, le même réseau, 3 époques et un batch de 64 pour comparer ces deux réglages d’optimisation.',
     ], [
-      'With SGD, start a new training run at rate 0.005 instead of 0.05, keeping other settings fixed. Click “Start training”. Compare the first update’s corrections and the two training runs’ curves.',
-      'To compare two optimization settings, select the SGD reference at 0.05. In “Configuration for this training run”, click “Load this configuration into the workshop”. Choose Adam and rate 0.001, then “Start training”. Keep the same network, data, image variations and seed, 3 epochs and batch size 64.',
+      'With SGD, train again at rate 0.005 instead of 0.05, keeping other settings fixed. Observe weight updates and loss progression.',
+      'Then choose Adam with rate 0.001 and train again. Keep the same data, network, 3 epochs and batch size 64 to compare these two optimization settings.',
     ]),
     usage: lines([
-      'Dans « Comparer des entraînements (facultatif) », choisir l’autre entraînement et cliquer sur « Superposer et comparer ». Comparer les pertes de validation et le nombre de mises à jour ; les taux 0,05 et 0,001 font partie des deux réglages comparés.',
-      'Sélectionner un entraînement enregistré pour relire ses courbes, puis parcourir « Capture d’entraînement ». Le numéro de mise à jour situe le batch dans l’apprentissage ; « Vérifier le calcul de mise à jour » détaille la correction d’un poids.',
+      'Choisir un entraînement enregistré pour relire ses courbes et parcourir ses captures.',
+      'Relier les corrections observées à la progression de la perte sur l’entraînement et la validation.',
     ], [
-      'In “Compare training runs (optional)”, select the other training run and click “Overlay and compare”. Compare validation losses and update counts; rates 0.05 and 0.001 are part of the two settings being compared.',
-      'Select a saved training run to replay its curves, then browse “Training capture”. The update number locates the batch within training; “Check the weight update calculation” details one weight change.',
+      'Choose a saved training run to read its curves and browse its captures.',
+      'Relate observed weight updates to loss progression on training and validation data.',
     ]),
     formula: [
       {

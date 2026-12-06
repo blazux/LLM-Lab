@@ -24,16 +24,16 @@ function coordinates(row: EducationEvent, t: Translate): string {
   ].filter(Boolean).join(' · ')
 }
 
-export default function NumericMetrics({ runs, t }: { runs: EducationRun[]; t: Translate }) {
+export default function NumericMetrics({ runs, t, learning = false }: { runs: EducationRun[]; t: Translate; learning?: boolean }) {
   const rows = runs.map(run => (run.events || []).filter(event => event.type === 'metric'
     && (loss(event, 'train') !== undefined || loss(event, 'validation') !== undefined)))
   const maximum = rows.reduce((largest, values) => values.reduce((current, row) => Math.max(current, loss(row, 'train') ?? 0, loss(row, 'validation') ?? 0), largest), 1e-6)
   const maxStep = rows.reduce((largest, values) => values.reduce((current, row) => Math.max(current, position(row) ?? 0), largest), 1)
-  if (!rows.some(values => values.length)) return <p className="text-sm text-slate-400">{t('Aucune mesure de perte enregistrée pour cette tentative.', 'No loss measurement has been recorded for this attempt.')}</p>
+  if (!rows.some(values => values.length)) return <p className="text-sm text-slate-400">{learning ? t('Les premières mesures apparaîtront pendant l’entraînement.', 'The first measurements will appear during training.') : t('Aucune mesure de perte enregistrée pour cette tentative.', 'No loss measurement has been recorded for this attempt.')}</p>
 
   return <div>
     <p className="mb-2 text-sm">{t('Perte entraînement et validation', 'Training and validation loss')}</p>
-    <ul className="mb-3 space-y-1 text-xs text-slate-400" aria-label={t('Origine des courbes', 'Curve starting points')}>
+    {!learning && <ul className="mb-3 space-y-1 text-xs text-slate-400" aria-label={t('Origine des courbes', 'Curve starting points')}>
       {rows.map((values, runIndex) => {
         const first = values[0]
         if (!first) return null
@@ -43,7 +43,7 @@ export default function NumericMetrics({ runs, t }: { runs: EducationRun[]; t: T
           {first.evaluation_stage === 'resumed_checkpoint' && <> {t('Mesure du checkpoint de reprise, avant de poursuivre l’entraînement.', 'Measurement of the resumed checkpoint, before training continues.')}</>}
         </li>
       })}
-    </ul>
+    </ul>}
     <svg role="img" aria-label={t('Courbes de perte', 'Loss curves')} viewBox="0 0 640 190" className="w-full rounded-lg bg-slate-950">
       <path d="M45 15V155H625" fill="none" stroke="#475569" />
       {rows.flatMap((values, runIndex) => (['train', 'validation'] as const).map((split, splitIndex) => {
@@ -55,7 +55,7 @@ export default function NumericMetrics({ runs, t }: { runs: EducationRun[]; t: T
         return <g key={`${runIndex}-${split}`}>
           <polyline points={samples.map(({ x, y }) => `${x},${y}`).join(' ')} fill="none" stroke={color} strokeWidth="2" strokeDasharray={splitIndex ? '5 4' : undefined} />
           {samples.map(({ row, value, x, y }, index) => {
-            const title = `${t('Tentative', 'Attempt')} ${runs[runIndex].id.slice(0, 8)} · ${split === 'train' ? t('entraînement', 'training') : t('validation', 'validation')} · ${t('perte', 'loss')} ${value} · ${coordinates(row, t)}`
+            const title = `${learning ? '' : `${t('Tentative', 'Attempt')} ${runs[runIndex].id.slice(0, 8)} · `}${split === 'train' ? t('entraînement', 'training') : t('validation', 'validation')} · ${t('perte', 'loss')} ${value} · ${coordinates(row, t)}`
             return <circle key={index} cx={x} cy={y} r="3" fill={splitIndex ? '#020617' : color} stroke={color} strokeWidth="1.5" role="img" aria-label={title}><title>{title}</title></circle>
           })}
         </g>

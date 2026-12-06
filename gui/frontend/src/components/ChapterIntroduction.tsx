@@ -1,4 +1,3 @@
-import { useId, useState } from 'react'
 import type { Chapter, Locale } from '../content/curriculum'
 import { LEARNING_CONCEPTS } from '../content/learning-concepts'
 import ChapterImageExamples from './ChapterImageExamples'
@@ -6,54 +5,20 @@ import ChapterImageExamples from './ChapterImageExamples'
 /** An explanatory diagram only: no project state and no model execution. */
 function MLPExplanation({ locale }: { locale: Locale }) {
   const t = (fr: string, en: string) => locale === 'fr' ? fr : en
-  const [view, setView] = useState<'neuron' | 'network'>('network')
-  const unique = useId().replace(/:/g, '')
-  const arrow = `mlp-explanation-${unique}`
   const layers = [784, 256, 128, 64, 10]
-  const names = [t('Entrées', 'Inputs'), t('Cachée 1', 'Hidden 1'), t('Cachée 2', 'Hidden 2'), t('Cachée 3', 'Hidden 3'), t('Scores', 'Scores')]
-  const imageLabel = view === 'network'
-    ? t('Exemple de MLP : 784 entrées, couches cachées de 256, 128 et 64 neurones, puis 10 sorties', 'Example MLP: 784 inputs, hidden layers of 256, 128 and 64 neurons, then 10 outputs')
-    : t('Trois entrées sont pondérées, additionnées avec un biais puis transformées par ReLU', 'Three inputs are weighted, summed with a bias and transformed by ReLU')
-  return <figure className="mt-3 max-w-xl rounded-xl border border-cyan-800/60 bg-slate-950 p-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <figcaption className="text-xs font-medium text-cyan-200">{t('Des pixels aux dix scores', 'From pixels to ten scores')}</figcaption>
-      <div className="flex gap-1" role="group" aria-label={t('Explorer le MLP', 'Explore the MLP')}>
-        {(['network', 'neuron'] as const).map(mode => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => setView(mode)} className={`rounded-md border px-2 py-1 text-xs ${view === mode ? 'border-cyan-400 bg-cyan-950 text-cyan-100' : 'border-slate-700 text-slate-300'}`}>{mode === 'neuron' ? t('Un neurone', 'One neuron') : t('Un réseau', 'A network')}</button>)}
-      </div>
-    </div>
-    <svg viewBox="0 0 480 160" width="480" height="160" style={{maxWidth:480,maxHeight:160}} className="mx-auto mt-3 block h-auto w-full" role="img" aria-label={imageLabel}>
-      <defs><marker id={arrow} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10Z" fill="#22d3ee"/></marker></defs>
-      {view === 'network' ? <>
-        {[0,1,2,3].flatMap(layer => [65,90,115].flatMap((from,i) => [65,90,115].map((to,j) => <line key={`${layer}-${i}-${j}`} x1={40+layer*100+10} y1={from} x2={40+(layer+1)*100-10} y2={to} stroke={i===1&&j===1?'#22d3ee':'#475569'} strokeWidth={i===1&&j===1?1.5:1} opacity={i===1&&j===1?1:.4}/>)))}
-        {layers.map((count,layer) => <g key={layer}>
-          <text x={40+layer*100} y="15" textAnchor="middle" fill="#cbd5e1" fontSize="11">{names[layer]}</text>
-          <text x={40+layer*100} y="35" textAnchor="middle" fill="#a5f3fc" fontSize="14">{count}</text>
-          {[65,90,115].map((y,index) => <g key={y}><circle cx={40+layer*100} cy={y} r="9" fill={layer===4?'#422006':'#0c4a6e'} stroke={layer===4?'#fcd34d':'#67e8f9'}/>{layer===4&&<text x={40+layer*100} y={y+3} textAnchor="middle" fill="#fef3c7" fontSize="9">{[0,1,9][index]}</text>}</g>)}
-          {layer>0&&layer<4&&<text x={40+layer*100} y="146" textAnchor="middle" fill="#94a3b8" fontSize="11">ReLU</text>}
-        </g>)}
-      </> : <>
-        {[42,78,114].map((y,index) => <g key={y}>
-          <line x1="43" y1={y} x2="151" y2="78" stroke="#22d3ee" markerEnd={`url(#${arrow})`}/>
-          <circle cx="29" cy={y} r="13" fill="#172554" stroke="#67e8f9"/>
-          <text x="29" y={y+4} textAnchor="middle" fill="#e2e8f0" fontSize="11">x{['₁','₂','₃'][index]}</text>
-          <text x="92" y={[42,71,115][index]} textAnchor="middle" fill="#fcd34d" fontSize="11">× w{['₁','₂','₃'][index]}</text>
-        </g>)}
-        <circle cx="175" cy="78" r="22" fill="#0e7490" stroke="#67e8f9"/>
-        <text x="175" y="83" textAnchor="middle" fill="#ecfeff" fontSize="15">Σ + b</text>
-        <line x1="198" y1="78" x2="260" y2="78" stroke="#22d3ee" markerEnd={`url(#${arrow})`}/>
-        <text x="230" y="66" textAnchor="middle" fill="#cbd5e1" fontSize="12">z</text>
-        <rect x="268" y="55" width="68" height="46" rx="10" fill="#164e63" stroke="#67e8f9"/>
-        <text x="302" y="75" textAnchor="middle" fill="#ecfeff" fontSize="12">ReLU</text>
-        <text x="302" y="91" textAnchor="middle" fill="#a5f3fc" fontSize="10">max(0, z)</text>
-        <line x1="337" y1="78" x2="402" y2="78" stroke="#22d3ee" markerEnd={`url(#${arrow})`}/>
-        <circle cx="425" cy="78" r="20" fill="#422006" stroke="#fcd34d"/>
-        <text x="425" y="83" textAnchor="middle" fill="#fef3c7" fontSize="15">h</text>
-        <text x="240" y="146" textAnchor="middle" fill="#cbd5e1" fontSize="12">z = w₁x₁ + w₂x₂ + w₃x₃ + b</text>
-      </>}
+  const names = [t('Pixels', 'Pixels'), t('Couche 1', 'Layer 1'), t('Couche 2', 'Layer 2'), t('Couche 3', 'Layer 3'), t('Scores', 'Scores')]
+  return <figure className="mt-3 max-w-xl rounded-lg border border-cyan-800/60 bg-slate-950 p-3">
+    <figcaption className="text-xs font-medium text-cyan-200">{t('Exemple de MLP : des pixels aux dix scores', 'Example MLP: from pixels to ten scores')}</figcaption>
+    <svg viewBox="0 0 480 148" width="480" height="148" className="mx-auto mt-2 block h-auto w-full max-w-[480px]" role="img" aria-label={t('784 entrées, trois couches cachées de 256, 128 et 64 neurones, puis 10 scores', '784 inputs, three hidden layers with 256, 128 and 64 neurons, then 10 scores')}>
+      {[0,1,2,3].flatMap(layer => [62,86,110].flatMap((from,i) => [62,86,110].map((to,j) => <line key={`${layer}-${i}-${j}`} x1={50+layer*95} y1={from} x2={125+layer*95} y2={to} stroke={i===1&&j===1?'#22d3ee':'#475569'} strokeWidth={i===1&&j===1?1.5:1} opacity={i===1&&j===1?1:.4}/>)))}
+      {layers.map((count,layer) => <g key={layer}>
+        <text x={40+layer*95} y="14" textAnchor="middle" fill="#cbd5e1" fontSize="11">{names[layer]}</text>
+        <text x={40+layer*95} y="34" textAnchor="middle" fill="#a5f3fc" fontSize="14">{count}</text>
+        {[62,86,110].map((y,index) => <g key={y}><circle cx={40+layer*95} cy={y} r="9" fill={layer===4?'#422006':'#0c4a6e'} stroke={layer===4?'#fcd34d':'#67e8f9'}/>{layer===4&&<text x={40+layer*95} y={y+3} textAnchor="middle" fill="#fef3c7" fontSize="9">{[0,1,9][index]}</text>}</g>)}
+        {layer>0&&layer<4&&<text x={40+layer*95} y="138" textAnchor="middle" fill="#94a3b8" fontSize="11">ReLU</text>}
+      </g>)}
     </svg>
-    <p className="mt-2 text-xs leading-relaxed text-slate-300">{view === 'network'
-      ? t('Chaque couche reçoit les valeurs de la précédente. Les trois couches cachées sont suivies d’une ReLU ; la sortie donne un score par chiffre. Trois éléments par couche sont représentés.', 'Each layer receives values from the previous one. ReLU follows the three hidden layers; the output gives one score per digit. Three elements per layer are shown.')
-      : t('Chaque entrée x est multipliée par un poids w. Le neurone additionne ces produits et le biais b. ReLU garde les valeurs positives et remplace les négatives par zéro. L’entraînement ajuste les poids et les biais.', 'Each input x is multiplied by a weight w. The neuron adds these products and bias b. ReLU keeps positive values and replaces negative values with zero. Training adjusts weights and biases.')}</p>
+    <p className="mt-2 text-xs leading-relaxed text-slate-400">{t('Chaque couche reçoit les valeurs de la précédente. Trois éléments par couche sont représentés ; les nombres indiquent leurs dimensions complètes.', 'Each layer receives values from the previous one. Three elements per layer are shown; the numbers give their full dimensions.')}</p>
   </figure>
 }
 
@@ -68,6 +33,23 @@ export default function ChapterIntroduction({ chapter, locale, section = 'all' }
   const mechanismTitle = chapter.number === 1 ? t('Comprendre le MLP', 'Understand the MLP') : t('Comprendre le mécanisme', 'Understand the mechanism')
   const discovered = learning.discovers.flatMap(id => { const concept = concepts.get(id); return concept ? [concept] : [] })
   const reused = learning.reuses.flatMap(id => { const concept = concepts.get(id); return concept ? [concept] : [] })
+  if (chapter.id==='01'||chapter.id==='02') return <section className="mb-4 rounded-xl border border-slate-800 bg-slate-900/50 p-3" aria-label={t('Comprendre le chapitre','Understand this chapter')}>
+    <div className={section==='all'?"grid grid-cols-2 items-start gap-5":""}>
+      {section!=='concepts'&&<div className="min-w-0">
+        <h3 className="text-lg font-semibold text-slate-100">{t('Le problème','The problem')}</h3>
+        <p className="mt-2 text-sm leading-relaxed text-slate-300">{learning.problem[locale]}</p>
+        <p className="mt-3 border-l-2 border-amber-400 pl-3 text-sm leading-relaxed text-slate-200">{chapter.objective[locale]}</p>
+        {chapter.id==='01'&&<ChapterImageExamples locale={locale} compact/>}
+      </div>}
+      {section!=='overview'&&<div className="min-w-0">
+        <h3 className="text-lg font-semibold text-cyan-200">{chapter.id==='01'?t('Comprendre le MLP','Understand the MLP'):t('Comment les poids apprennent','How weights learn')}</h3>
+        <p className="mt-2 text-sm leading-relaxed text-slate-300">{chapter.id==='01'
+          ? t('Un MLP est un perceptron multicouche : un réseau de neurones organisé en couches successives. Chaque neurone combine les valeurs reçues avec des poids. Une activation transforme le résultat avant la couche suivante. Le réseau produit finalement un score par chiffre.','An MLP is a multilayer perceptron: a neural network organized into successive layers. Each neuron combines its inputs using weights. An activation transforms the result before the next layer. The network ultimately produces one score per digit.')
+          : t('La perte mesure l’erreur des réponses du modèle. La rétropropagation calcule les gradients : ils indiquent comment chaque poids influence cette erreur. L’optimiseur utilise ces gradients pour corriger les poids, puis le calcul recommence sur le batch suivant.','Loss measures error in the model’s answers. Backpropagation calculates gradients: they indicate how each weight affects that error. The optimizer uses these gradients to update weights, then the calculation starts again on the next batch.')}</p>
+        {chapter.id==='01'?<MLPExplanation locale={locale}/>:<p className="mt-3 rounded-lg border border-cyan-900 bg-slate-950 px-3 py-2 text-sm text-cyan-100">{t('Prédictions → perte → gradients → correction des poids','Predictions → loss → gradients → weight update')}</p>}
+      </div>}
+    </div>
+  </section>
   if (section === 'all') return <section className={chapter.id==='02'?"mb-3 rounded-xl border border-slate-800 bg-slate-900/50 p-3":"mb-5 rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5"} aria-label={t('Comprendre le chapitre', 'Understand this chapter')}>
     <div className={`grid items-start gap-5 ${discovered.length ? 'lg:grid-cols-2' : ''}`}>
       <div className="min-w-0">

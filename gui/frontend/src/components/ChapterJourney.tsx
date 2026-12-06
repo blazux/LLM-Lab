@@ -24,7 +24,7 @@ export function chapterJourneySteps(chapter: Chapter, locale: Locale): JourneySt
       ]
     : chapter.id === '02'
       ? [
-          [t('Configuration', 'Configuration'), t('Configuration', 'Configuration')],
+          [t('Reprendre le réseau', 'Reuse the network'), t('Réseau', 'Network')],
           [training, training],
           [t('Lire les courbes', 'Read the curves'), t('Courbes', 'Curves')],
           [t('Analyser les mises à jour', 'Inspect weight updates'), t('Mises à jour', 'Updates')],
@@ -66,15 +66,12 @@ export function ChapterConclusion({ chapter, locale, onNext }: { chapter: Chapte
   return <section id="chapter-conclusion" aria-labelledby="chapter-conclusion-title" className="mt-6 min-w-0 scroll-mt-4 rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
     <h2 id="chapter-conclusion-title" className="text-lg font-semibold">Conclusion</h2>
     <div className="mt-3 space-y-2 text-sm leading-relaxed text-slate-300">{(conclusion?.paragraphs || []).map((paragraph, index) => <p key={index}>{paragraph[locale]}</p>)}</div>
-    {chapter.id === '01' && <details className="mt-4 rounded-lg border border-slate-700 p-3">
-      <summary className="cursor-pointer text-sm text-cyan-200">{CHAPTER_ONE_CONCLUSION.extension.title[locale]}</summary>
-      <p className="mt-2 text-sm leading-relaxed text-slate-400">{CHAPTER_ONE_CONCLUSION.extension.body[locale]}</p>
-    </details>}
-    {chapter.usage[locale].length > 0 && <details className="mt-4 rounded-lg border border-slate-700 p-3">
+    {chapter.id === '01' && <p className="mt-3 text-sm leading-relaxed text-slate-400">{CHAPTER_ONE_CONCLUSION.extension.body[locale]}</p>}
+    {chapter.number>2&&chapter.usage[locale].length > 0 && <details className="mt-4 rounded-lg border border-slate-700 p-3">
       <summary className="cursor-pointer text-sm text-cyan-200">{chapter.id==='02'?t('Relire et comparer les entraînements','Review and compare training runs'):t('Utiliser le modèle', 'Use the model')}</summary>
       <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-400">{chapter.usage[locale].map((line, index) => <li key={index}>{line}</li>)}</ul>
     </details>}
-    {chapter.experiments[locale].length > 0 && <details className="mt-4 rounded-lg border border-slate-700 p-3">
+    {chapter.number>2&&chapter.experiments[locale].length > 0 && <details className="mt-4 rounded-lg border border-slate-700 p-3">
       <summary className="cursor-pointer text-sm text-cyan-200">{t('Pistes à essayer', 'Things to try')}</summary>
       <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-400">{chapter.experiments[locale].map((line, index) => <li key={index}>{line}</li>)}</ul>
     </details>}
