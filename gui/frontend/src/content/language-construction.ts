@@ -10,6 +10,7 @@ const lines = (...pairs: Pair[]): Localized<string[]> => ({
 const construction: Record<number, Localized<string[]>> = {
   5: lines(
     ['Relier Tokens (contexte 8) → One-hot (vocabulaire V) → Aplatir : V est la taille du vocabulaire affichée après préparation des données.', 'Connect Tokens (context 8) → One-hot (vocabulary V) → Flatten: V is the vocabulary size reported after data preparation.'],
+    ['One-hot crée V valeurs par position. Aplatir met les 8 positions bout à bout, dans leur ordre, pour que le MLP lise tout le contexte dans un vecteur de 8 × V valeurs.', 'One-hot creates V values per position. Flatten places the 8 positions end to end, in order, so the MLP reads the whole context as one vector of 8 × V values.'],
     ['Ajouter Linéaire (8 × V) → 64 → ReLU → Linéaire 64 → V : ces derniers scores prédisent le prochain caractère, sans softmax final.', 'Add Linear (8 × V) → 64 → ReLU → Linear 64 → V: these final scores predict the next character, without a final softmax.'],
   ),
   6: lines(
