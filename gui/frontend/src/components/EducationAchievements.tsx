@@ -99,7 +99,7 @@ export default function EducationAchievements({ locale, revision, onOpenEvidence
     code: t('Code du résultat', 'Result code'), message: t('Message enregistré', 'Recorded message'),
     graph_node: t('Opération', 'Operation'), kind: t('Type', 'Kind'),
     checkpoint: 'Checkpoint', artifact: t('Observation enregistrée', 'Saved observation'),
-    comparisons: t('Comparaisons', 'Comparisons'), maximum_logit_difference: t('Écart maximal des logits', 'Maximum logit difference'),
+    comparisons: t('Comparaisons', 'Comparisons'), maximum_logit_difference: t('Écart maximal des scores de sortie', 'Maximum output-score difference'),
     train_loss: t('Perte d’entraînement', 'Training loss'), train_count: t('Effectif d’entraînement', 'Training count'),
     predicted_examples: t('Exemples prédits', 'Predicted examples'), generated_tokens: t('Tokens générés', 'Generated tokens'),
     evaluation_protocol: t('Protocole d’évaluation', 'Evaluation protocol'),

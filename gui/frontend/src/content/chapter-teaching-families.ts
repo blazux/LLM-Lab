@@ -16,9 +16,9 @@ const familyGeneration = guide(
   ['Un texte plausible isolé reste un exemple : relever aussi les répétitions, erreurs et arrêts précoces.', 'One plausible text remains one example: also record repetition, errors and early stops.'],
 )
 const conversationData = guide(
-  ['Chaque exemple associe des messages à une réponse assistant ; le groupe réserve des exemples à l’évaluation.', 'Each example pairs messages with an assistant answer; its split holds examples out for evaluation.'],
+  ['Chaque exemple associe des messages à une réponse assistant ; le groupe réserve des exemples à l’évaluation.', 'Each example pairs messages with an assistant answer; its data group keeps examples separate for evaluation.'],
   ['Les questions fournissent le contexte ; les tokens des réponses attendues servent de cibles avec le tokenizer de la base.', 'Questions supply context; expected-answer tokens provide targets using the base tokenizer.'],
-  ['Vérifier réponses, groupes et tokens inconnus : une réponse mal étiquetée ou inconnue du vocabulaire fournit un mauvais signal.', 'Check answers, splits and unknown tokens: a mislabeled answer or one outside the vocabulary provides a poor learning signal.'],
+  ['Vérifier réponses, groupes et tokens inconnus : une réponse mal étiquetée ou inconnue du vocabulaire fournit un mauvais signal.', 'Check answers, data groups and unknown tokens: a mislabeled answer or one outside the vocabulary provides a poor learning signal.'],
 )
 
 export const FAMILY_TEACHING: Record<string, ChapterTeaching> = {
@@ -76,10 +76,10 @@ export const FAMILY_TEACHING: Record<string, ChapterTeaching> = {
       title: text('Qwen : associer lecture et mémoire', 'Qwen: combine reading and memory'),
       body: text('Une architecture hybride confie certains échanges à une mémoire récurrente et d’autres à l’attention. La mémoire résume le passé dans un état ; l’attention relit les représentations disponibles.', 'A hybrid architecture assigns some exchanges to recurrent memory and others to attention. Memory summarizes the past in a state; attention rereads available representations.'),
     },
-    technique: text('Cette petite variante inspirée de Qwen compare une base dense à des étages de mémoire delta suivis d’un bloc attention et FFN. Elle réutilise RoPE, GQA et SwiGLU ; le tokenizer octets est préparé avant de régler le vocabulaire du graphe.', 'This small Qwen-inspired variant compares a dense baseline with delta-memory stages followed by an attention and FFN block. It reuses RoPE, GQA and SwiGLU; the byte tokenizer is prepared before setting the graph vocabulary.'),
+    technique: text('Cette petite variante inspirée de Qwen compare un modèle à attention à un modèle qui enchaîne mémoire delta, attention et FFN. Elle réutilise RoPE, GQA et SwiGLU ; le tokenizer octets est préparé avant de régler le vocabulaire du graphe.', 'This small Qwen-inspired variant compares an attention model with a model that combines delta memory, attention and an FFN. It reuses RoPE, GQA and SwiGLU; the byte tokenizer is prepared before setting the graph vocabulary.'),
     options: {
-      dense: option('Base dense', 'Dense baseline', 'L’attention conserve une lecture directe des positions. Cette référence permet de comparer l’hybride avec les mêmes données et cibles.', 'Attention retains direct reading of positions. This baseline allows comparison with the hybrid using matching data and targets.'),
-      hybrid: option('Variante hybride', 'Hybrid variant', 'Les étages récurrents actualisent un état de taille fixe. Ils peuvent réduire certaines lectures du passé, mais le résumé peut aussi perdre une information utile.', 'Recurrent stages update a fixed-size state. They can reduce some past-position reads, but the summary may also lose useful information.'),
+      dense: option('Attention', 'Attention', 'L’attention conserve une lecture directe des positions. Cette référence permet de comparer l’hybride avec les mêmes données et cibles.', 'Attention retains direct reading of positions. This baseline allows comparison with the hybrid using matching data and targets.'),
+      hybrid: option('Mémoire + attention', 'Memory + attention', 'Les étages récurrents actualisent un état de taille fixe. Ils peuvent réduire certaines lectures du passé, mais le résumé peut aussi perdre une information utile.', 'Recurrent stages update a fixed-size state. They can reduce some past-position reads, but the summary may also lose useful information.'),
     },
     observations: {
       mechanism: guide(
@@ -95,41 +95,41 @@ export const FAMILY_TEACHING: Record<string, ChapterTeaching> = {
       title: text('SFT : apprendre comment répondre', 'SFT: learn how to answer'),
       body: text('Un modèle qui poursuit du texte n’a pas forcément appris à répondre à une question. L’adaptation supervisée fournit des échanges et leurs réponses attendues pour lui apprendre ce comportement.', 'A text-continuation model has not necessarily learned to answer a question. Supervised fine-tuning supplies exchanges and expected answers to teach that behavior.'),
     },
-    technique: text('SFT reprend les poids, le tokenizer et le contexte d’une base. L’entropie croisée entraîne les tokens des réponses assistant ; les questions et les rôles leur servent de contexte. Les exemples de validation restent séparés de l’apprentissage.', 'SFT reuses a base model’s weights, tokenizer and context. Cross-entropy trains assistant-answer tokens; questions and roles supply context. Validation examples remain separate from learning.'),
+    technique: text('SFT signifie adaptation supervisée : reprendre une base et entraîner ses réponses avec des exemples corrects. Les tokens des réponses de l’assistant servent à calculer l’erreur ; les questions et les rôles servent de contexte. Les exemples de validation restent séparés de l’apprentissage.', 'SFT means supervised fine-tuning: reuse a base model and train its answers on correct examples. Assistant-answer tokens supply the error calculation; questions and roles supply context. Validation examples remain separate from learning.'),
     observations: {
       data: conversationData,
       mechanism: guide(
         ['La perte sur les réponses et le nombre de paramètres appris décrivent l’adaptation.', 'Response loss and the learned-parameter count describe adaptation.'],
-        ['Une baisse sur la validation et des réponses correctes à des questions réservées indiquent un transfert du comportement attendu.', 'Lower validation loss and correct answers to held-out questions indicate transfer of the expected behavior.'],
+        ['Une baisse sur la validation et des réponses correctes à des questions de validation indiquent un transfert du comportement attendu.', 'Lower validation loss and correct answers to validation questions indicate transfer of the expected behavior.'],
         ['Des réponses répétées ou des erreurs sur les questions nouvelles invitent à revoir exemples et budget, même si l’entraînement progresse.', 'Repeated answers or errors on new questions call for reviewing examples and budget, even when training improves.'],
       ),
       generation: guide(
         ['Le sélecteur compare la base avant adaptation au modèle final sur la même question.', 'The selector compares the pre-adaptation base with the final model on the same question.'],
         ['Garder question et options identiques permet d’observer le changement de réponse.', 'Keeping question and options identical reveals the response change.'],
-        ['Une réussite sur une question apprise doit être complétée par des questions réservées et des formulations différentes.', 'Success on a learned question should be supplemented by held-out questions and different wording.'],
+        ['Une réussite sur une question apprise doit être complétée par des questions de validation et des formulations différentes.', 'Success on a learned question should be supplemented by validation questions and different wording.'],
       ),
     },
   },
   '39': {
     concept: {
       title: text('LoRA : apprendre une petite correction', 'LoRA: learn a small correction'),
-      body: text('Adapter tous les poids peut coûter beaucoup de mémoire. LoRA garde la base gelée et apprend de petites matrices qui corrigent certaines projections, afin de réduire le nombre de paramètres entraînés.', 'Updating every weight can require substantial memory. LoRA freezes the base and learns small matrices that adjust selected projections, reducing the number of trained parameters.'),
+      body: text('Adapter tous les poids peut coûter beaucoup de mémoire. LoRA garde les poids de base fixes et apprend de petites matrices, appelées adaptateurs, pour corriger certaines couches linéaires. Il y a ainsi moins de poids à ajuster.', 'Updating every weight can require substantial memory. LoRA keeps base weights fixed and learns small matrices, called adapters, to adjust selected linear layers. This reduces the number of weights to update.'),
     },
-    technique: text('Les projections cochées reçoivent des matrices de faible rang. QLoRA conserve en plus leurs poids de base quantifiés sur quatre bits, puis les déquantifie pour calculer. Les réponses et le tokenizer suivent le même protocole supervisé que SFT.', 'Checked projections receive low-rank matrices. QLoRA additionally stores their base weights in four-bit form, then dequantizes them for computation. Answers and tokenizer follow the same supervised protocol as SFT.'),
+    technique: text('Les couches cochées reçoivent deux petites matrices dont la taille dépend du rang choisi. QLoRA stocke en plus leurs poids de base sur quatre bits pour prendre moins de place, puis les reconvertit en nombres utilisables pour le calcul. Les réponses et le tokenizer suivent le même protocole supervisé que SFT.', 'Selected layers receive two small matrices whose size depends on the chosen rank. QLoRA also stores their base weights in four bits to take less space, then converts them back to usable numbers for computation. Answers and tokenizer follow the same supervised protocol as SFT.'),
     options: {
-      'stage:lora': option('LoRA', 'LoRA', 'La base garde ses poids en virgule flottante ; seules les petites matrices des projections choisies apprennent. Le rang règle la taille de cette correction et le nombre de paramètres appris.', 'The base retains floating-point weights; only small matrices in selected projections learn. Rank sets the correction size and learned-parameter count.'),
-      'stage:qlora': option('QLoRA', 'QLoRA', 'Les poids gelés des projections adaptées sont stockés sur quatre bits pour réduire leur mémoire. Le calcul déquantifie ces poids ; cette économie ne garantit pas une exécution plus rapide.', 'Frozen weights in adapted projections are stored in four bits to reduce memory. Computation dequantizes them; this saving does not guarantee faster execution.'),
+      'stage:lora': option('LoRA', 'LoRA', 'Les poids de base gardent leur précision habituelle ; seules les petites matrices des couches choisies apprennent. Le rang règle la taille de cette correction et le nombre de paramètres appris.', 'The base retains floating-point weights; only small matrices in selected projections learn. Rank sets the correction size and learned-parameter count.'),
+      'stage:qlora': option('QLoRA', 'QLoRA', 'Les poids fixes des couches adaptées sont stockés sur quatre bits pour prendre moins de place. Ils sont reconvertis pour le calcul ; une économie de mémoire ne garantit pas une exécution plus rapide.', 'Frozen weights in adapted projections are stored in four bits to reduce memory. Computation dequantizes them; this saving does not guarantee faster execution.'),
     },
     observations: {
       data: conversationData,
       mechanism: guide(
-        ['Les compteurs distinguent paramètres appris, stockage des poids et état de la base gelée.', 'Counters distinguish learned parameters, weight storage and frozen-base state.'],
-        ['Seuls les adaptateurs doivent apprendre ; « base gelée inchangée » vérifie que les poids conservés n’ont pas été modifiés.', 'Only adapters should learn; “frozen base unchanged” verifies that retained weights were not modified.'],
+        ['Les compteurs distinguent paramètres appris, stockage des poids et état de la base aux poids fixes.', 'Counters distinguish learned parameters, weight storage and frozen-base state.'],
+        ['Seuls les adaptateurs doivent apprendre ; « base aux poids fixes inchangée » vérifie que les poids conservés n’ont pas été modifiés.', 'Only adapters should learn; “frozen base unchanged” verifies that retained weights were not modified.'],
         ['Une base déjà porteuse d’adaptateurs exige un traitement explicite ; comparer aussi les réponses, car moins de mémoire ne mesure pas leur qualité.', 'A base already carrying adapters requires explicit handling; also compare answers, because less memory does not measure their quality.'],
       ),
       generation: guide(
         ['Les réponses avant et après adaptation utilisent la même base et son tokenizer.', 'Before-and-after answers use the same base and its tokenizer.'],
-        ['Tester des questions réservées montre si la petite correction suffit au comportement recherché.', 'Testing held-out questions shows whether the small correction is sufficient for the desired behavior.'],
+        ['Tester des questions de validation montre si la petite correction suffit au comportement recherché.', 'Testing validation questions shows whether the small correction is sufficient for the desired behavior.'],
         ['Des réponses inchangées invitent à vérifier projections cochées, rang et données avant d’augmenter le budget.', 'Unchanged answers call for checking selected projections, rank and data before increasing the budget.'],
       ),
     },
@@ -139,7 +139,7 @@ export const FAMILY_TEACHING: Record<string, ChapterTeaching> = {
       title: text('DPO : apprendre à préférer une réponse', 'DPO: learn to prefer one answer'),
       body: text('Deux réponses à une même question peuvent être classées sans fournir une réponse unique à recopier. DPO utilise ce classement pour améliorer la préférence relative du modèle.', 'Two answers to the same question can be ranked without supplying one answer to copy. DPO uses that ranking to improve the model’s relative preference.'),
     },
-    technique: text('Le modèle et une référence gelée évaluent les deux réponses. La perte favorise un écart de log-probabilités plus favorable à la réponse choisie que celui de la référence. Le coefficient β règle l’échelle de cet objectif.', 'The model and a frozen reference evaluate both answers. The loss favors a log-probability gap that supports the chosen answer more than the reference does. Coefficient β sets this objective’s scale.'),
+    technique: text('Le modèle et une copie aux poids fixes notent les deux réponses. Le score d’une réponse additionne les log-probabilités, c’est-à-dire les logarithmes des probabilités de ses tokens. La perte améliore l’écart choisi–rejeté par rapport à la copie de référence. Le coefficient β règle l’échelle de cet objectif.', 'The model and a fixed-weight copy score both answers. An answer’s score sums log probabilities, meaning the logarithms of its tokens’ probabilities. The loss improves the chosen–rejected gap relative to the reference copy. Coefficient β sets the objective’s scale.'),
     options: {
       dpo_beta: option('Coefficient β', 'Coefficient β', 'β règle la sensibilité de la perte à la marge relative. À zéro, cet objectif ne fournit aucun gradient de préférence ; comparer des valeurs positives avec les mêmes paires et le même budget.', 'β sets loss sensitivity to the relative margin. At zero, this objective supplies no preference gradient; compare positive values using matching pairs and budgets.'),
     },
@@ -150,7 +150,7 @@ export const FAMILY_TEACHING: Record<string, ChapterTeaching> = {
         ['Des paires contradictoires ou deux réponses identiques ne donnent pas une direction d’apprentissage exploitable.', 'Contradictory pairs or identical answers do not provide a usable learning direction.'],
       ),
       mechanism: guide(
-        ['La marge compare l’écart choisi–rejeté du modèle à celui de la référence gelée.', 'The margin compares the model’s chosen–rejected gap with the frozen reference’s gap.'],
+        ['La marge compare l’écart choisi–rejeté du modèle à celui de la référence aux poids fixes.', 'The margin compares the model’s chosen–rejected gap with the frozen reference’s gap.'],
         ['Une marge positive signifie que la préférence relative s’est améliorée par rapport à cette référence.', 'A positive margin means relative preference improved against that reference.'],
         ['Suivre aussi les paires réservées : une marge accrue sur les paires apprises ne démontre pas un meilleur comportement sur de nouvelles questions.', 'Also follow held-out pairs: a larger margin on learned pairs does not establish better behavior on new questions.'],
       ),
@@ -166,26 +166,26 @@ export const FAMILY_TEACHING: Record<string, ChapterTeaching> = {
       title: text('GRPO : apprendre avec une récompense vérifiable', 'GRPO: learn from a verifiable reward'),
       body: text('Une réponse peut être jugée par son résultat, ici un calcul numérique. GRPO génère plusieurs réponses et renforce celles qui réussissent mieux que les autres réponses du groupe.', 'An answer can be judged by its result, here a numerical calculation. GRPO generates several answers and reinforces those that perform better than the others in the group.'),
     },
-    technique: text('Le vérificateur attribue une récompense à chaque résultat. Les récompenses centrées et réduites donnent les avantages du groupe ; une pénalité KL limite l’écart avec une référence gelée. Le modèle apprend à partir de ses propres réponses échantillonnées.', 'The verifier assigns a reward to each result. Centered and standardized rewards give group advantages; a KL penalty limits drift from a frozen reference. The model learns from its own sampled answers.'),
+    technique: text('Le vérificateur donne une récompense à chaque réponse. Chaque récompense est comparée à la moyenne du groupe et ramenée à une échelle commune : ce score relatif est l’avantage. Une pénalité KL mesure et limite l’écart aux probabilités de la référence. Le modèle apprend à partir de ses propres réponses tirées au hasard.', 'The verifier rewards each answer. Each reward is compared with the group average and put on a shared scale: this relative score is its advantage. A KL penalty measures and limits the difference from the reference’s probabilities. The model learns from its own randomly sampled answers.'),
     options: {
       grpo_group_size: option('Réponses par groupe', 'Responses per group', 'Davantage de réponses donnent plus de chances d’obtenir des récompenses différentes pour une question, avec davantage de calcul. Des récompenses toutes égales produisent des avantages nuls.', 'More answers offer more chances to obtain different rewards for one question, at greater compute cost. Equal rewards produce zero advantages.'),
-      grpo_temperature: option('Température des réponses', 'Answer temperature', 'Une température plus élevée diversifie l’échantillonnage, ce qui peut faire apparaître des réussites et erreurs à comparer. Une diversité accrue peut aussi produire davantage de réponses inutiles.', 'Higher temperature diversifies sampling, potentially revealing successes and errors to compare. Greater diversity can also produce more unusable answers.'),
-      grpo_kl_beta: option('Pénalité de divergence', 'Divergence penalty', 'Ce coefficient pondère l’écart à la référence gelée. Il freine les changements de politique ; un coefficient élevé peut aussi limiter l’apprentissage de la récompense.', 'This coefficient weights divergence from the frozen reference. It restrains policy changes; a high coefficient can also limit reward learning.'),
+      grpo_temperature: option('Température des réponses', 'Answer temperature', 'Une température plus élevée varie davantage les réponses tirées au hasard, ce qui peut faire apparaître des réussites et erreurs à comparer. Une diversité accrue peut aussi produire davantage de réponses inutiles.', 'Higher temperature produces a wider variety of randomly drawn answers, potentially revealing successes and errors to compare. Greater diversity can also produce more unusable answers.'),
+      grpo_kl_beta: option('Pénalité de divergence', 'Divergence penalty', 'Ce coefficient règle l’importance de l’écart avec la référence aux poids fixes. Il freine les changements dans les réponses proposées ; un coefficient élevé peut aussi limiter les progrès sur la récompense.', 'This coefficient sets the importance of the difference from the fixed-weight reference. It restrains changes in proposed answers; a high coefficient can also limit progress on the reward.'),
     },
     observations: {
       data: guide(
         ['Chaque calcul possède une réponse attendue utilisée par le vérificateur numérique.', 'Each calculation has an expected answer used by the numerical verifier.'],
-        ['Des questions réservées mesurent la réussite au-delà des calculs utilisés pour apprendre.', 'Held-out questions measure success beyond calculations used for learning.'],
-        ['Une réponse attendue incorrecte récompense le mauvais résultat ; vérifier les calculs et leurs groupes.', 'An incorrect expected answer rewards the wrong result; check calculations and their splits.'],
+        ['Des questions de validation mesurent la réussite au-delà des calculs utilisés pour apprendre.', 'Held-out questions measure success beyond calculations used for learning.'],
+        ['Une réponse attendue incorrecte récompense le mauvais résultat ; vérifier les calculs et leurs groupes.', 'An incorrect expected answer rewards the wrong result; check calculations and their data groups.'],
       ),
       mechanism: guide(
         ['La récompense vérifie le résultat ; l’avantage compare chaque réponse à son groupe.', 'Reward verifies the result; advantage compares each answer with its group.'],
-        ['Une hausse de récompense sur les questions réservées indique un progrès ; la perte d’évaluation décrit surtout la pénalité KL.', 'Higher reward on held-out questions indicates progress; evaluation loss mainly describes the KL penalty.'],
-        ['Si toutes les récompenses du groupe sont égales, les avantages sont nuls : examiner diversité des réponses et échantillonnage.', 'If all group rewards are equal, advantages are zero: inspect answer diversity and sampling.'],
+        ['Une hausse de récompense sur les questions de validation indique un progrès ; la perte d’évaluation décrit surtout la pénalité KL.', 'Higher reward on validation questions indicates progress; evaluation loss mainly describes the KL penalty.'],
+        ['Si toutes les récompenses du groupe sont égales, les avantages sont nuls : examiner la diversité des réponses et les réglages de leur tirage au hasard.', 'If all group rewards are equal, advantages are zero: inspect answer variety and the random sampling settings.'],
       ),
       generation: guide(
         ['Les réponses générées sont confrontées au résultat numérique attendu.', 'Generated answers are checked against the expected numerical result.'],
-        ['Comparer plusieurs questions réservées avant/après aide à mesurer les réussites plutôt que la seule vraisemblance du texte.', 'Comparing several held-out questions before and after helps measure successes rather than text likelihood alone.'],
+        ['Comparer plusieurs questions de validation avant/après aide à mesurer les réussites plutôt que la seule vraisemblance du texte.', 'Comparing several validation questions before and after helps measure successes rather than text likelihood alone.'],
         ['Un texte plus assuré peut rester faux ; conserver la vérification du résultat et des exemples d’échec.', 'More confident text can remain wrong; retain result verification and failure examples.'],
       ),
     },
@@ -193,9 +193,9 @@ export const FAMILY_TEACHING: Record<string, ChapterTeaching> = {
   '42': {
     concept: {
       title: text('Distillation : apprendre d’un professeur', 'Distillation: learn from a teacher'),
-      body: text('Une réponse correcte ne décrit pas toutes les alternatives envisagées par un modèle. La distillation transmet à un étudiant la distribution de probabilités d’un professeur gelé.', 'A correct answer does not describe every alternative considered by a model. Distillation transfers a frozen teacher’s probability distribution to a student.'),
+      body: text('Une réponse correcte ne décrit pas toutes les alternatives envisagées par un modèle. La distillation apprend à un modèle étudiant à reproduire les probabilités d’un modèle professeur dont les poids restent fixes.', 'A correct answer does not describe every alternative considered by a model. Distillation teaches a student model to reproduce the probabilities of a teacher model whose weights stay fixed.'),
     },
-    technique: text('L’étudiant reçoit les mêmes contextes et identifiants de tokens que le professeur. Sa perte mélange l’entropie croisée des réponses attendues et une divergence KL vers la distribution du professeur, calculée à la température choisie.', 'The student receives the same contexts and token IDs as the teacher. Its loss mixes expected-answer cross-entropy and KL divergence toward the teacher distribution, calculated at the chosen temperature.'),
+    technique: text('L’étudiant reçoit les mêmes contextes et identifiants de tokens que le professeur. Sa perte mélange l’erreur sur les réponses attendues, mesurée par l’entropie croisée, et l’écart aux probabilités du professeur, mesuré par la divergence KL à la température choisie.', 'The student receives the same contexts and token IDs as the teacher. Its loss combines expected-answer error, measured by cross-entropy, with the difference from the teacher’s probabilities, measured by KL divergence at the chosen temperature.'),
     options: {
       distillation_temperature: option('Température de distillation', 'Distillation temperature', 'Une température plus élevée adoucit les distributions et rend les alternatives moins probables plus visibles. Le même réglage s’applique au professeur et à l’étudiant pendant cette comparaison.', 'Higher temperature softens distributions and exposes less likely alternatives. The same setting applies to teacher and student during this comparison.'),
       distillation_alpha: option('Part de distillation', 'Distillation share', 'α pondère la distribution du professeur : 0 utilise seulement les réponses attendues, 1 seulement la divergence au professeur. Entre les deux, l’étudiant reçoit ces deux signaux.', 'α weights the teacher distribution: 0 uses only expected answers, 1 only teacher divergence. Between them, the student receives both signals.'),
@@ -209,7 +209,7 @@ export const FAMILY_TEACHING: Record<string, ChapterTeaching> = {
       ),
       generation: guide(
         ['L’étudiant génère avec les poids appris pendant la distillation.', 'The student generates using weights learned during distillation.'],
-        ['Des questions réservées vérifient si le rapprochement des distributions améliore les réponses utiles.', 'Held-out questions check whether closer distributions improve useful answers.'],
+        ['Des questions de validation vérifient si le rapprochement des distributions améliore les réponses utiles.', 'Held-out questions check whether closer distributions improve useful answers.'],
         ['Une baisse de KL peut coexister avec des réponses encore erronées : examiner les résultats et le budget de l’étudiant.', 'Lower KL can coexist with still-incorrect answers: inspect outcomes and the student’s budget.'],
       ),
     },
@@ -219,7 +219,7 @@ export const FAMILY_TEACHING: Record<string, ChapterTeaching> = {
       title: text('Livrer le calcul complet du modèle', 'Deliver the model’s complete computation'),
       body: text('Des poids seuls ne suffisent pas à reproduire une réponse : il faut aussi la construction, le tokenizer et les options qui déterminent les entrées et la génération.', 'Weights alone do not reproduce an answer: construction, tokenizer and options determining inputs and generation are also required.'),
     },
-    technique: text('L’archive regroupe le checkpoint et le script de génération. Une réponse de référence et ses options sont conservées avant l’export ; après rechargement, les identifiants générés sont comparés avec les mêmes conditions.', 'The archive includes the checkpoint and generation script. A reference answer and its options are retained before export; after reloading, generated IDs are compared under matching conditions.'),
+    technique: text('L’archive regroupe le modèle sauvegardé et le script qui permet de générer du texte. Une réponse de référence et ses options sont conservées avant l’export ; après rechargement, les identifiants générés sont comparés avec les mêmes conditions.', 'The archive includes the saved model and the script used to generate text. A reference answer and its options are retained before export; after reloading, generated IDs are compared under matching conditions.'),
     observations: {
       generation: guide(
         ['Cette réponse sert de référence au modèle rechargé.', 'This answer is the reference for the reloaded model.'],
@@ -229,14 +229,14 @@ export const FAMILY_TEACHING: Record<string, ChapterTeaching> = {
       delivery: guide(
         ['La vérification compare les identifiants de tokens générés au résultat de référence.', 'Verification compares generated token IDs with the reference result.'],
         ['Des identifiants identiques reproduisent cet exemple et ce protocole après rechargement.', 'Matching IDs reproduce this example and protocol after reloading.'],
-        ['En cas d’écart, vérifier checkpoint, tokenizer, options, précision et appareil ; ce contrôle porte sur l’exemple choisi.', 'If results differ, check checkpoint, tokenizer, options, precision and device; this check covers the chosen example.'],
+        ['En cas d’écart, vérifier le modèle sauvegardé, le découpage du texte, les options, la précision des nombres et le matériel ; ce contrôle porte sur l’exemple choisi.', 'If results differ, check the saved model, text tokenization, options, number precision and device; this check covers the chosen example.'],
       ),
     },
   },
   '44': {
     concept: {
       title: text('Relier un modèle à un usage vérifiable', 'Connect a model to a verifiable use'),
-      body: text('Un démonstrateur transforme une capacité du modèle en une tâche précise. Son intérêt se juge sur des entrées représentatives, des réponses attendues et les erreurs rencontrées.', 'A demonstrator turns a model capability into a specific task. Its usefulness is judged using representative inputs, expected answers and observed errors.'),
+      body: text('Une application de démonstration utilise le modèle pour accomplir une tâche précise. Son intérêt se juge sur des entrées représentatives, des réponses attendues et les erreurs rencontrées.', 'A demonstration application uses the model for a specific task. Its usefulness is judged using representative inputs, expected answers and observed errors.'),
     },
     technique: text('Le projet réutilise un modèle sauvegardé et son générateur. L’objectif et les exemples d’évaluation sont conservés dans le navigateur ; les outils et projets LLM prolongent cette expérimentation vers un usage plus complet.', 'The project reuses a saved model and generator. The objective and evaluation examples are retained in the browser; LLM tools and projects extend this experiment toward a more complete use.'),
     observations: {

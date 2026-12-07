@@ -117,7 +117,7 @@ export default function LearningUpdateExplorer({ observation, previousObservatio
   const row = rows ? Math.min(selection.row, rows - 1) : selection.row
   const column = columns ? Math.min(selection.column, columns - 1) : selection.column
   const chooseCell = (nextRow: number, nextColumn: number) => setSelection({ row: nextRow, column: nextColumn })
-  const format = (value: TensorCell) => value === undefined ? '—' : value === null || !Number.isFinite(value) ? t('Non fini', 'Nonfinite') : new Intl.NumberFormat(locale, { maximumSignificantDigits: 9 }).format(value)
+  const format = (value: TensorCell) => value === undefined ? '—' : value === null || !Number.isFinite(value) ? t('Valeur indéfinie ou infinie', 'Nonfinite') : new Intl.NumberFormat(locale, { maximumSignificantDigits: 9 }).format(value)
   const weightBefore = before?.[row]?.[column], gradient = gradients?.[row]?.[column], weightAfter = values?.[row]?.[column]
   const applied = observation.update_applied === true
   const plainSGD = training.optimizer === 'sgd' && (training.momentum === undefined || training.momentum === 0) && training.weight_decay === 0

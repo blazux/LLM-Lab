@@ -109,7 +109,7 @@ export default function WeightUpdateInspector({ observation, graph, training, lo
 
   const format = (value: unknown) => finite(value)
     ? new Intl.NumberFormat(locale, { maximumSignificantDigits: 9 }).format(value === 0 ? 0 : value)
-    : value === null || typeof value === 'number' ? t('Non fini', 'Nonfinite') : t('Non capturé', 'Not captured')
+    : value === null || typeof value === 'number' ? t('Valeur indéfinie ou infinie', 'Nonfinite') : t('Non capturé', 'Not captured')
   const before = cell(layer, 'weights_before', neuron, input)
   const gradient = cell(layer, 'weight_gradients', neuron, input)
   const after = cell(layer, 'weights_after', neuron, input)

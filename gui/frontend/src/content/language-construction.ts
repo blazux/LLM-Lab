@@ -48,7 +48,7 @@ const construction: Record<number, Localized<string[]>> = {
   ),
   14: lines(
     ['Conserver une référence du chapitre 13, puis changer seulement GELU en ReLU dans le FFN pour une seconde expérience.', 'Retain a chapter 13 baseline, then change only GELU to ReLU in the FFN for a second experiment.'],
-    ['Garder les mêmes documents, tokenizer, contexte, seed et budget pour comparer les pertes sur les mêmes cibles.', 'Retain the same documents, tokenizer, context, seed and budget to compare losses on the same targets.'],
+    ['Garder les mêmes documents, tokenizer, contexte, graine et budget pour comparer les pertes sur les mêmes cibles.', 'Retain the same documents, tokenizer, context, seed and budget to compare losses on the same targets.'],
   ),
   15: lines(
     ['Dans le transformer 10, conserver les positions apprises, toutes les LayerNorm, l’attention et les résidus. Seule la transformation interne du FFN change.', 'In transformer 10, retain learned positions, every LayerNorm, attention and residual paths. Only the internal FFN transformation changes.'],
@@ -68,11 +68,11 @@ const construction: Record<number, Localized<string[]>> = {
     ['Conserver la profondeur, les données et tous les autres réglages pour comparer cette fenêtre à la référence globale. L’alternance de blocs locaux et globaux est une exploration facultative.', 'Retain depth, data and every other setting to compare this window with the global baseline. Alternating local and global blocks is an optional exploration.'],
   ),
   19: lines(
-    ['Utiliser un modèle causal déjà entraîné du chapitre 18 et générer un même préfixe avec le protocole compact, d’abord sans cache puis avec cache K/V.', 'Use an already trained causal model from chapter 18 and generate from the same prefix with compact positioning, first without and then with a K/V cache.'],
-    ['Garder température 0, seed et budget identiques pour comparer les calculs réutilisés sur la même génération.', 'Retain temperature 0, seed and budget to compare reused computation on the same generation.'],
+    ['Utiliser un modèle causal déjà entraîné du chapitre 18 et générer un même début de texte sans remplissage du contexte, d’abord sans cache puis avec cache K/V.', 'Use an already trained causal model from chapter 18 and generate from the same prefix with compact positioning, first without and then with a K/V cache.'],
+    ['Garder température 0, graine et budget identiques pour comparer les calculs réutilisés sur la même génération.', 'Retain temperature 0, seed and budget to compare reused computation on the same generation.'],
   ),
   20: lines(
-    ['Conserver le modèle entraîné du chapitre 19 et mesurer une référence float32 sur le même périphérique et le même préfixe.', 'Retain the trained model from chapter 19 and measure a float32 baseline on the same device and prefix.'],
+    ['Conserver le modèle entraîné du chapitre 19 et mesurer une référence float32 sur le même périphérique et le même début de texte.', 'Retain the trained model from chapter 19 and measure a float32 baseline on the same device and starting text.'],
     ['Comparer ensuite une condition d’exécution à la fois, par exemple int8 dynamique sur CPU, en gardant le budget et le nombre de répétitions.', 'Then compare one execution condition at a time, such as dynamic int8 on CPU, retaining the budget and repetition count.'],
   ),
   21: lines(
@@ -99,7 +99,7 @@ const construction: Record<number, Localized<string[]>> = {
     ['Relier ces sorties aux ports k des scores et v du mélange, en gardant Q, la réunion des têtes et la suite du bloc.', 'Connect these outputs to scoring port k and mixing port v, retaining Q, head merging and the rest of the block.'],
   ),
   26: lines(
-    ['Depuis le modèle 25, cliquer sur « Ajouter un étage identique » : dans ce chapitre, le second étage partage les producteurs du latent, K et V avec le premier.', 'From model 25, click “Add an identical stage”: in this chapter, the second stage shares the latent, K and V producers with the first.'],
+    ['Depuis le modèle 25, cliquer sur « Ajouter un étage identique » : dans ce chapitre, le second étage partage les briques qui calculent le latent, K et V avec le premier.', 'From model 25, click “Add an identical stage”: in this chapter, the second stage shares the latent, K and V producers with the first.'],
     ['Suivre les liaisons : le second bloc possède ses propres Q et FFN, mais ses scores et son mélange lisent les mêmes sorties K/V que le premier bloc.', 'Follow the connections: the second block has its own Q and FFN, but its scoring and mixing read the same K/V outputs as the first block.'],
     ['Le dernier résidu du premier bloc alimente le second, et l’unique tête de sortie reste après le dernier bloc.', 'The first block’s final residual feeds the second, and the single output head stays after the last block.'],
   ),
@@ -124,7 +124,7 @@ const construction: Record<number, Localized<string[]>> = {
   ),
   31: lines(
     ['Conserver le modèle 15 et les mêmes données pour comparer AdamW et Muon sur les mêmes matrices.', 'Retain model 15 and the same data to compare AdamW and Muon on the same matrices.'],
-    ['Pour Muon, essayer un momentum de 0,95, Nesterov activé et 5 itérations Newton–Schulz, en gardant la seed et le budget de la référence.', 'For Muon, try momentum 0.95, Nesterov enabled and 5 Newton–Schulz iterations, retaining the baseline seed and budget.'],
+    ['Pour Muon, essayer un momentum de 0,95, Nesterov activé et 5 itérations Newton–Schulz, en gardant la graine et le budget de la référence.', 'For Muon, try momentum 0.95, Nesterov enabled and 5 Newton–Schulz iterations, retaining the baseline seed and budget.'],
   ),
   32: lines(
     ['Dans le modèle 16, conserver la normalisation finale et insérer juste après Prédiction multi-token (largeur 16, vocabulaire V, horizon maximal 3). Saisir d’abord un coefficient auxiliaire de 0 pour la référence.', 'In model 16, retain the final normalization and insert Multi-token prediction directly after it (width 16, vocabulary V, maximum horizon 3). Start with auxiliary coefficient 0 for the baseline.'],
@@ -132,7 +132,7 @@ const construction: Record<number, Localized<string[]>> = {
   ),
   33: lines(
     ['Choisir deux modèles déjà entraînés avec le même tokenizer et le même contexte : une cible et un brouillon plus petit.', 'Choose two already trained models with the same tokenizer and context: a target and a smaller draft.'],
-    ['Avec un même préfixe, essayer 3 propositions par tour et un budget de 8 nouveaux tokens, puis suivre les acceptations et rejets par la cible.', 'With the same prefix, try 3 proposals per round and a budget of 8 new tokens, then follow target acceptances and rejections.'],
+    ['Avec un même début de texte, essayer 3 propositions par tour et un budget de 8 nouveaux tokens, puis suivre les acceptations et rejets par la cible.', 'With the same prefix, try 3 proposals per round and a budget of 8 new tokens, then follow target acceptances and rejections.'],
   ),
   34: lines(
     ['Pour ce GPT-2 réduit, reprendre le modèle 10 avec un contexte de 32, Tokens 32 et une table de positions Embedding (32, 16), en conservant l’embedding de tokens (V, 16).', 'For this reduced GPT-2, reuse model 10 with context length 32, Tokens 32 and an Embedding (32, 16) position table, retaining the token embedding (V, 16).'],
@@ -150,7 +150,7 @@ const construction: Record<number, Localized<string[]>> = {
     ['Garder une seule tête RMSNorm (16) → Linéaire 16 → V après le second bloc.', 'Retain one RMSNorm (16) → Linear 16 → V head after the second block.'],
   ),
   37: lines(
-    ['Reprendre la référence dense du chapitre 35 avec un tokenizer octets et un contexte de 32 dans les données et Tokens, puis reporter le V obtenu dans Embedding (V, 16) et la sortie Linéaire 16 → V.', 'Reuse chapter 35’s dense baseline with a byte tokenizer and context length 32 in both data and Tokens, then enter the resulting V in Embedding (V, 16) and the Linear 16 → V output.'],
+    ['Reprendre la référence à attention du chapitre 35 avec un tokenizer octets et un contexte de 32 dans les données et Tokens, puis reporter le V obtenu dans Embedding (V, 16) et la sortie Linéaire 16 → V.', 'Reuse chapter 35’s attention baseline with a byte tokenizer and context length 32 in both data and Tokens, then enter the resulting V in Embedding (V, 16) and the Linear 16 → V output.'],
     ['Pour la variante hybride réduite, remplacer le premier bloc par trois étages de mémoire du chapitre 23 en série : chaque sortie projetée 8 → 16 alimente l’étage suivant, puis le bloc attention + FFN conservé.', 'For the reduced hybrid variant, replace the first block with three chapter 23 memory stages in sequence: each projected 8 → 16 output feeds the next stage, then the retained attention + FFN block.'],
     ['Garder une seule tête RMSNorm (16) → Linéaire 16 → V après ce dernier bloc.', 'Retain a single RMSNorm (16) → Linear 16 → V head after that final block.'],
   ),

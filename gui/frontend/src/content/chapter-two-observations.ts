@@ -33,8 +33,8 @@ export const CHAPTER_TWO_OBSERVATIONS: ChapterTwoObservationCopy = {
       'Row: a neuron in this layer. Column: an input it receives.',
     ),
     colors: text(
-      'Orange : négatif ; cyan : positif ; sombre : proche de zéro ; gris : valeur indisponible. L’échelle reste fixée sur la première capture ; « hors échelle » signale une couleur saturée.',
-      'Orange: negative; cyan: positive; dark: near zero; gray: unavailable value. The scale stays fixed to the first capture; “outside scale” means a saturated color.',
+      'Orange : négatif ; cyan : positif ; sombre : proche de zéro ; gris : valeur indisponible. L’échelle reste fixée sur la première capture ; « hors échelle » indique que la valeur dépasse la limite représentée par la couleur.',
+      'Orange: negative; cyan: positive; dark: near zero; gray: unavailable value. The scale stays fixed to the first capture; “outside scale” means that the value exceeds the limit represented by the color.',
     ),
     zeroBands: text(
       'Une entrée nulle sur le batch donne une colonne de gradients nuls, par exemple un pixel noir sur toutes les images ou une sortie de ReLU restée à zéro. Suivre ces bandes sur plusieurs captures.',
@@ -55,8 +55,8 @@ export const CHAPTER_TWO_OBSERVATIONS: ChapterTwoObservationCopy = {
         id: 'instability',
         title: text('Corrections instables', 'Unstable updates'),
         body: text(
-          'Si gradients et corrections grossissent fortement tandis que la perte bondit, réduire le taux d’apprentissage pour un nouvel essai. Un affichage « Non fini » signale un calcul numérique invalide : consulter le message d’erreur de l’entraînement.',
-          'If gradients and updates grow sharply while loss jumps, reduce the learning rate for a new run. A “Nonfinite” display indicates an invalid numerical result: inspect the training error message.',
+          'Si gradients et corrections grossissent fortement tandis que la perte bondit, réduire le taux d’apprentissage pour un nouvel essai. Un affichage « Non fini » indique que le calcul ne donne plus un nombre utilisable : consulter le message d’erreur de l’entraînement.',
+          'If gradients and updates grow sharply while loss jumps, reduce the learning rate for a new run. A “Nonfinite” display means the calculation no longer produces a usable number: inspect the training error message.',
         ),
       },
       {
@@ -71,8 +71,8 @@ export const CHAPTER_TWO_OBSERVATIONS: ChapterTwoObservationCopy = {
         id: 'validation',
         title: text('Validation qui se dégrade', 'Worsening validation'),
         body: text(
-          'Si la perte d’entraînement baisse alors que la validation se dégrade durablement, les progrès ne se retrouvent pas sur les images réservées ; le chapitre 4 approfondit cette situation.',
-          'If training loss falls while validation worsens persistently, the improvement does not carry over to held-out images; chapter 4 examines this situation further.',
+          'Si la perte d’entraînement baisse alors que la validation se dégrade durablement, les progrès ne se retrouvent pas sur les nouvelles images ; le chapitre 4 approfondit cette situation.',
+          'If training loss falls while validation worsens persistently, the improvement does not carry over to new images; chapter 4 examines this situation further.',
         ),
       },
     ],
@@ -80,8 +80,8 @@ export const CHAPTER_TWO_OBSERVATIONS: ChapterTwoObservationCopy = {
   further: {
     chapterId: '11',
     body: text(
-      'Le chapitre 11 approfondit l’explosion et la disparition des gradients, l’initialisation, les résidus et le clipping.',
-      'Chapter 11 explores exploding and vanishing gradients, initialization, residual paths and clipping in more detail.',
+      'Le chapitre 11 approfondit l’explosion et la disparition des gradients, l’initialisation, les chemins résiduels et le clipping, qui limite la taille des gradients.',
+      'Chapter 11 explores exploding and vanishing gradients, initialization, residual paths and clipping, which limits gradient size, in more detail.',
     ),
   },
 }

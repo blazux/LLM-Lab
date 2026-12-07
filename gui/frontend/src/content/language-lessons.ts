@@ -12,7 +12,7 @@ export interface LanguageLesson {
 const text = (fr: string, en: string): Localized => ({ fr, en })
 type Entry = [LanguageKind[], string, string, string?]
 const entries: Record<number, Entry> = {
-  5: [['tokens','one_hot','flatten','linear','activation'], 'Relier les caractères au MLP, puis observer le prochain caractère proposé pour un préfixe.', 'Connect characters to the MLP, then observe the next character proposed for a prefix.'],
+  5: [['tokens','one_hot','flatten','linear','activation'], 'Relier les caractères au MLP, puis observer le prochain caractère proposé pour un début de texte.', 'Connect characters to the MLP, then observe the next character proposed for some starting text.'],
   6: [['embedding','flatten','linear'], 'Remplacer le one-hot par une table d’embeddings et suivre le vecteur d’un token.', 'Replace one-hot inputs with an embedding table and follow a token’s vector.', '05'],
   7: [[], 'Découper le même texte en caractères, octets et BPE, puis examiner sa reconstruction.', 'Split the same text into characters, bytes and BPE, then inspect its reconstruction.', '06'],
   8: [['linear','attention_scores','causal_mask','softmax','attention_mix'], 'Construire Q, K et V. Sélectionner un token pour suivre les positions qu’il peut lire.', 'Build Q, K and V. Select a token to follow the positions it can read.', '06'],
@@ -22,7 +22,7 @@ const entries: Record<number, Entry> = {
   12: [[], 'Réunir les documents, examiner les doublons et séparer les groupes avant de construire le vocabulaire.', 'Collect documents, inspect duplicates and split the data before fitting the vocabulary.', '10'],
   13: [[], 'Fixer un budget et observer les mises à jour, les tokens appris et le taux réellement appliqué.', 'Set a budget and observe updates, learned tokens and the applied learning rate.', '12'],
   14: [[], 'Comparer deux entraînements en conservant les mêmes données et en identifiant le réglage modifié.', 'Compare two training runs using the same data and identify the changed setting.', '13'],
-  15: [['rms_norm','multiply','linear','activation'], 'Observer les valeurs avant et après normalisation, puis la branche qui contrôle le MLP.', 'Observe values before and after normalization, then the branch that gates the MLP.', '10'],
+  15: [['rms_norm','multiply','linear','activation'], 'Observer comment une branche multiplie les valeurs de l’autre branche dans le FFN à porte.', 'Observe how one branch multiplies the other branch’s values in the gated FFN.', '10'],
   16: [['rope'], 'Suivre la rotation de Q et K quand la position change.', 'Follow the rotation of Q and K as position changes.', '15'],
   17: [['repeat_kv','split_heads','merge_heads'], 'Partager K et V entre les têtes et observer les états conservés.', 'Share K and V between heads and observe the retained states.', '16'],
   18: [['causal_mask'], 'Changer les positions accessibles et observer la carte d’attention.', 'Change accessible positions and observe the attention map.', '17'],
@@ -30,7 +30,7 @@ const entries: Record<number, Entry> = {
   20: [[], 'Comparer temps, mémoire et écart de sortie sur un modèle déjà entraîné.', 'Compare time, memory and output differences on an already trained model.', '19'],
   21: [['router','top_k','expert_bank','expert_mix'], 'Suivre le chemin de chaque token vers les experts sélectionnés.', 'Follow each token’s route to the selected experts.', '18'],
   22: [['top_k','linear','activation','add'], 'Observer la répartition des tokens entre experts, puis modifier un seul coefficient d’équilibrage.', 'Observe token allocation across experts, then change one balancing coefficient.', '21'],
-  23: [['causal_conv','delta_rule'], 'Observer les sorties de la mémoire, puis sa norme finale et les moyennes d’écriture et de rétention.', 'Observe memory outputs, then its final norm and mean write and retention gates.', '16'],
+  23: [['causal_conv','delta_rule'], 'Observer les sorties de la mémoire, puis la taille globale de son état final et ce que ses portes écrivent ou conservent en moyenne.', 'Observe memory outputs, then the overall size of its final state and what its gates write or retain on average.', '16'],
   24: [['delta_rule','attention_scores','causal_mask','softmax','attention_mix','rope','repeat_kv','add'], 'Suivre la sortie de mémoire jusqu’aux requêtes de l’attention.', 'Follow memory output into attention queries.', '23'],
   25: [['latent_expand','linear'], 'Compresser les états K/V et observer les dimensions et les octets conservés.', 'Compress K/V states and observe retained dimensions and bytes.', '17'],
   26: [['attention_scores','attention_mix','add'], 'Relier plusieurs couches aux mêmes producteurs K/V et suivre les états partagés.', 'Connect several layers to the same K/V producers and follow shared states.', '25'],
