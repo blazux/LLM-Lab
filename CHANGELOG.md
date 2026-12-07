@@ -33,6 +33,12 @@
   English/French corpus helper and a 204.6M-parameter training recipe.
 - Revised dataset suggestions by language and training stage, with explicit
   document budgets, mixing, compatible formats and corrected post-training defaults.
+- Saved training completion and its final history event in one transaction, and
+  kept failed-run indicators visible after model edits.
+- Prevented late graph-movement callbacks from discarding newer layer settings
+  or restoring deleted connections.
+- Fixed model ZIP export from reproducible source archives and updated locked
+  frontend dependencies to resolve reported security advisories.
 - Fixed explicit checkpoint import to restore the browser project's model and
   training configuration, including optional optimizer and checkpointing flags.
 - Fixed preference and prompt extraction without fabricated training examples,

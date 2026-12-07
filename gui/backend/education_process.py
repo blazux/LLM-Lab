@@ -29,8 +29,8 @@ class EducationProcesses:
     def _finish(self, id, terminal, **metadata):
         # stop() must not overwrite a terminal record while the supervisor exits.
         with self.lock:
-            self.store.update_run(id, **terminal, finished_at=now(), **metadata)
-            self.store.append(id, dict(type='status', **terminal))
+            self.store.update_run(id, **terminal, finished_at=now(), **metadata,
+                                  event=dict(type='status', **terminal))
             self.active.pop(id, None)
 
     def language_checkpoint(self, id, selection='final'):

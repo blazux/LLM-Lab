@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -69,6 +70,41 @@ class EducationStoreTests(unittest.TestCase):
             processes._finish(record['id'], dict(status='completed'))
             self.assertFalse(processes.stop(record['id']))
             self.assertEqual(store.run(record['id'])['status'], 'completed')
+            self.assertNotIn(record['id'], processes.active)
+
+    def test_terminal_status_and_event_commit_together(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = EducationStore(directory)
+            project = store.save_project(dict(chapter_id='01'))
+            record = store.create_run(configuration(project['id']))
+            processes = EducationProcesses(store)
+            processes.active[record['id']] = {'thread': None, 'process': None}
+            terminal = dict(status='completed', result=dict(step=2))
+            with store.connection() as db:
+                db.execute("""CREATE TRIGGER reject_terminal_event BEFORE INSERT ON events
+                              BEGIN SELECT RAISE(FAIL, 'Terminal event unavailable'); END""")
+            with self.assertRaisesRegex(sqlite3.IntegrityError, 'Terminal event unavailable'):
+                processes._finish(record['id'], terminal, worker_exit_code=0)
+            # A different reader must never see a terminal record whose event
+            # failed to persist. The failed finalization remains retryable.
+            pending = EducationStore(directory).run(record['id'])
+            self.assertEqual(pending['status'], 'starting')
+            self.assertNotIn('finished_at', pending)
+            self.assertNotIn('worker_exit_code', pending)
+            self.assertEqual(pending['events'], [])
+            self.assertIn(record['id'], processes.active)
+            with store.connection() as db:
+                db.execute('DROP TRIGGER reject_terminal_event')
+            processes._finish(record['id'], terminal, worker_exit_code=0)
+            finished = EducationStore(directory).run(record['id'])
+            self.assertEqual(finished['status'], 'completed')
+            self.assertEqual(finished['result'], terminal['result'])
+            self.assertEqual(finished['worker_exit_code'], 0)
+            self.assertIn('finished_at', finished)
+            self.assertEqual(len(finished['events']), 1)
+            self.assertEqual(finished['events'][0]['type'], 'status')
+            self.assertEqual(finished['events'][0]['status'], 'completed')
+            self.assertEqual(finished['events'][0]['result'], terminal['result'])
             self.assertNotIn(record['id'], processes.active)
 
 

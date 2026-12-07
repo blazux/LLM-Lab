@@ -138,13 +138,16 @@ class EducationStore:
             values = [json.loads(row['data']) for row in rows]
             return [value for value in values if project_id is None or value['project_id'] == project_id]
 
-    def update_run(self, id, **changes):
+    def update_run(self, id, *, event=None, **changes):
         with self.connection() as db:
             row = db.execute('SELECT data FROM attempts WHERE id=?', (id,)).fetchone()
             if row is None:
                 raise KeyError(id)
             value = {**json.loads(row['data']), **changes}
             db.execute('UPDATE attempts SET data=? WHERE id=?', (self.encode(value), id))
+            if event is not None:
+                db.execute('INSERT INTO events(run_id,data) VALUES(?,?)',
+                           (id, self.encode({'recorded_at': now(), **event})))
 
     def append(self, id, event):
         with self.connection() as db:
