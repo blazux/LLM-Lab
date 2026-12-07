@@ -115,6 +115,7 @@ class ArchitectureTemplatesTests(unittest.TestCase):
                 code = '''
 import sys, torch
 from transformers import AutoModelForCausalLM
+torch.set_num_threads(1)
 root, device, family = sys.argv[1:]
 m=AutoModelForCausalLM.from_pretrained(root+'/export',trust_remote_code=True,local_files_only=True).to(device).eval()
 assert m.config.assembly_template == family

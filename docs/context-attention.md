@@ -1,65 +1,57 @@
 # How does a model use context?
 
-Compare two contexts with the same saved language model. Inspect their actual
-tokens, next-token probabilities and attention weights. Changing the input text
-leaves the checkpoint's weights unchanged.
+Context is the text available for a prediction. Changing that text changes the
+input to the model while its learned weights stay fixed.
 
-## Open chapters 8 and 9
+## Chapters 8 and 9: inspect attention
 
-In **Curriculum**, chapter **8 — Build attention** decomposes causal attention.
-Chapter **9 — Multiple heads and an order** adds heads and positions. The direct
-Lab routes are `#view=curriculum&chapter=08` and
-`#view=curriculum&chapter=09`.
+Open **Curriculum → 8 — Build attention**
+(`#view=curriculum&chapter=08`). The guided experiment builds the attention
+calculation from separate operations. Chapter 9 then adds learned positions and
+several attention heads, each using its own part of the representation.
 
-Assemble and train the model, select its saved attempt, then open **Compare two
-contexts**. Enter two prefixes and explicitly run the comparison. Both sides
-use the same checkpoint and tokenizer. For a model trained on the structured
-sentences, useful starting prefixes are `Ada finds a` and `Ada finds a red`.
-The actual probabilities depend on the trained model.
+Train the construction and select its saved model. At the observation step,
+enter text and choose **Inspect computation**. This calculates the next-token
+probabilities and the intermediate values without adding a generated token.
+Use a beginning from the model's training texts, such as `al` for fictional names
+or `Ada finds` for structured sentences.
 
-## Read tokenization before comparing
+Inspect one text, then change it and calculate again. Keep the same model and
+settings. Longer inputs can be shortened to the model's context limit. Read the
+actual tokens shown rather than assuming that a word is one token.
 
-The two inputs are tokenized separately. Adding or removing a fragment can
-change token boundaries and positions. Position 3 in one context need not be
-the same fragment in the other. IDs identify vocabulary entries rather than
-positions or importance scores.
+## Read the map
 
-Select a query position, layer and head in each recorded observation. For a
-position `q`, the causal model can read that token and its predecessors; its
-output predicts the next token. Future positions are masked at that query,
-even when their text is visible elsewhere in the input.
+Attention combines information from positions in the context:
 
-For example, the illustrative tokens `Ada`, ` finds`, ` a`, ` red` put the
-prediction after `Ada finds a` at the position of ` a`. The actual tokenizer
-may split this text differently.
+- **Q, the query**, describes what the reading position is looking for.
+- **K, the keys**, describe what the available positions offer.
+- Comparing Q and K produces scores. The causal mask blocks future positions.
+- **Softmax** turns the remaining scores into weights between 0 and 1 whose
+  sum is approximately 1.
+- **V, the values**, provide the information combined using those weights.
 
-## Read attention alongside predictions
+In an attention map, each row is a position that reads and each column is a
+position it can read. A causal row can read its own position and earlier ones;
+future positions receive zero weight after masking. Chapter 18 later restricts
+which earlier positions are accessible.
 
-An attention map's rows are queries and its columns are keys:
+Select the operation and head to inspect. Attention weights describe how values
+are mixed across positions. Output probabilities describe which token the entire
+network proposes next; they measure a different part of the calculation.
 
-- A query `Q` describes the representation at the examined position.
-- Keys `K` describe the readable positions.
-- Scaled query/key scores pass through the causal mask and softmax.
-- The resulting attention weights mix the corresponding value vectors `V`.
-
-Weights in a readable attention row sum to approximately one. These are
-internal mixing weights across positions. Next-token probabilities describe
-possible output tokens after the full network has computed its answer.
-Selecting another head or layer changes the displayed calculation; all
-configured heads and layers still contribute to the model's answer.
-
-Each context keeps its own observation and position selection. Saved
-calculation A/B selectors reopen those results without another forward pass.
-Inspect recorded truncation, padding and device settings when comparing them.
+Training captures and a calculation for newly entered text are separate views.
+After inspecting text, **Review training captures** returns to the recorded
+updates; **View computation for the entered text** restores the text calculation.
+Switching views does not train the model or discard that calculation.
 
 ## Interpret differences
 
-Changing an input can affect tokenization, positions and every later
-transformation. A comparison measures that combined input effect on the chosen
-checkpoint. One attention map does not establish a token's causal importance
-or explain the entire prediction. Other heads, value vectors, projections,
-residual paths and feed-forward layers also participate.
+Adding text can change token boundaries, positions and later computations.
+Compare the tokens as well as the probabilities. One attention map does not
+establish why a token was chosen: other heads, value vectors, linear layers,
+residual paths and the FFN also contribute.
 
-Token embeddings are learned vectors indexed by token ID. Individual
-coordinates have no built-in topic or sentiment label. A larger coordinate or
-norm alone does not make that token more important.
+An embedding is a learned list of values selected by token ID. Its individual
+coordinates have no built-in topic or sentiment label. A larger value alone
+does not make a token more important.

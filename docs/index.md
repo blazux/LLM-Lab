@@ -13,16 +13,17 @@ The workshop opens from **Curriculum** and supports French and English.
 
 ## Language-model experiments in the curriculum
 
-The chapter workshops include these comparisons:
+Each chapter provides a guided experiment and optional variations:
 
-- [Prediction and generation](sampling.md), chapters **5/7**: inspect next-token
-  probabilities, change sampling settings and compare saved continuations.
-- [Context and attention](context-attention.md), chapters **8/9**: compare two
-  contexts and inspect real attention maps alongside model predictions.
-- [Residual connections](residual-connections.md), chapters **11/14**: retrain a
-  separate graph with bypass additions removed and check comparison conditions.
-- [Before and after training](learning-path.md), chapter **13**: compare retained
-  initial weights with the trained checkpoint using the same generation options.
+- [Prediction and generation](sampling.md), chapter **5**: inspect next-token
+  probabilities and compare temperature settings. Chapter **7** separately
+  studies tokenization and text reconstruction without training.
+- [Context and attention](context-attention.md), chapters **8/9**: change the
+  entered text and inspect attention maps alongside model predictions.
+- [Residual connections](residual-connections.md), chapters **10/11/14**: follow
+  the bypass path and compare a separate construction when studying its effect.
+- [Learning from text](learning-path.md), chapter **13**: set a 20-update budget
+  and inspect the same text with the initial and trained model states.
 
 Generation and inspection use a saved language model from the chapter workshops.
 **Projects** contains additional model workflows; **Model Tools** provides

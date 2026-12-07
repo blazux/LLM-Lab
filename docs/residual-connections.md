@@ -1,49 +1,44 @@
 # What do residual connections change?
 
-A residual addition combines a transformation's output with its input. With
-input `x` and transformation `f`, the result is `x + f(x)`. Without that bypass,
-the result is `f(x)`. Removing the addition does not remove the transformation's
-weight matrices.
+A residual addition keeps a transformation's input and adds its output. With
+input `x` and transformation `f`, the result is `x + f(x)`. This gives the
+information and gradients a path through a deep network alongside the learned
+transformations.
 
-## Construct an ablation in chapters 11 and 14
+## Learn the path in chapters 10 and 11
 
-Open **Curriculum**, then **11 — Train a deep network**. Chapter **14 — Compare
-carefully** provides the comparison procedure. The direct Lab routes are
-`#view=curriculum&chapter=11` and `#view=curriculum&chapter=14`.
+Open **Curriculum → 10 — Assemble a first transformer**
+(`#view=curriculum&chapter=10`). Follow the connections around attention and
+around the FFN, the small MLP inside the block. Each bypass and transformation
+meet at an addition.
 
-1. Assemble and train the network with residual additions. Save its construction
-   and recorded attempt.
-2. Retain the recorded baseline attempt and edit a copy of its configuration in
-   the same project. Each recorded attempt keeps its own graph. Keep the same
-   data preparation, tokenizer, dimensions, seed and training budget.
-3. For each attention or FFN residual addition, identify the projected
-   transformation output `f(x)` and
-   reconnect its downstream consumer directly to that output. Remove the bypass
-   edge and addition after reconnecting the main path. Retain the normalization,
-   attention and FFN operations and the token/position embedding sum; remove
-   dangling connections.
-4. Check dimensions and train this separate construction explicitly.
-5. Select the completed attempts in **Compare training attempts**, then choose
-   **Overlay and compare**. Inspect the recorded configuration and provenance
-   checks before interpreting metric differences.
+Chapter 11 repeats a complete block and follows gradients through the deeper
+network. Its guided experiment keeps the residual paths. The captured gradient
+norm is their overall size before clipping, the optional limit on that size.
+A larger norm alone does not establish worse learning; read it with the loss
+curves and the progress on validation text.
 
-A matching seed helps reproducibility but does not prove that two different
-constructions began with identical parameter tensors. Inspect initialization
-metadata when available. Missing evidence remains unknown. Record any other
-changed settings when discussing the ablation.
+## Optional comparison in chapter 14
 
-## Read the measurements
+Chapter 14 introduces a controlled comparison: start from one reference, change
+one factor and compare recorded conditions and results. Its guided experiment
+changes the FFN activation. A separate residual experiment can use the same
+comparison tools:
 
-- Compare training and validation cross-entropy together. Lower training loss
-  alone does not establish better performance on held-out examples.
-- Inspect the gradient norm before clipping and the captured layer gradients.
-  A larger norm alone does not establish worse learning.
-- Compare actual continuations with identical prompts and generation settings.
-  Text samples complement the held-out measurements rather than replacing them.
-- Compare the consumed update/token budgets. A stopped or failed attempt
-  describes only work that completed.
+1. Keep a saved reference with residual additions and reuse its construction.
+2. Retain the data, tokenizer, dimensions, random seed and training budget.
+3. For an addition computing `x + f(x)`, connect its following operation directly
+   to `f(x)`. Remove that addition and the bypass connection. Keep the attention,
+   FFN and normalizations, and keep the sum of token and position embeddings.
+4. Check the connections and train this separate construction.
+5. Choose the reference in the chapter's comparison control and compare losses,
+   budgets and configuration differences.
 
-An advantage, a small difference or no clear difference is a measured outcome.
-Repeat with other seeds before drawing broader conclusions about architectures.
-Read the [Transformer explanation](https://www.thelastserver.com/understanding-ai/#tech-transformer)
-for the surrounding attention and feed-forward blocks.
+Removing an addition keeps the transformation's learned matrices, but changes
+how information reaches later operations. Matching random seeds does not prove
+that two different constructions started with identical weights.
+
+Compare training and validation together. Lower training loss alone does not
+establish better recognition of new examples. Repeat with other seeds before
+drawing a broader conclusion about an architecture. A stopped or failed run
+only measures the work it actually completed.

@@ -1,7 +1,8 @@
 # Curriculum, projects and model tools
 
-The interface opens on **Curriculum**. Each chapter provides a construction,
-training settings and calculations to inspect. **Projects** lists saved chapter
+The interface opens on **Curriculum**. Each chapter explains one central
+concept with a diagram, gives a guided experiment and explains the results
+beside the relevant tools. A conclusion is followed by optional variations. **Projects** lists saved chapter
 projects alongside independent LLM projects. Opening a chapter project restores
 its saved graph and settings without starting training.
 
@@ -32,8 +33,9 @@ the browser.
 
 ## Cursus, projets et outils
 
-L’interface s’ouvre sur le **Cursus**. Chaque chapitre propose une construction,
-des réglages d’entraînement et des calculs à examiner. **Projets LLM** rassemble
+L’interface s’ouvre sur le **Cursus**. Chaque chapitre explique une notion
+centrale avec un schéma, propose une expérience guidée et accompagne la lecture
+des résultats près des outils. Une conclusion précède les variantes facultatives. **Projets LLM** rassemble
 les projets enregistrés dans les chapitres et les projets libres. Ouvrir un
 projet du cursus restaure son graphe et ses réglages sans lancer d’entraînement.
 
@@ -47,10 +49,10 @@ Dans **Outils LLM**, choisir l’origine du modèle :
 
 - **Cursus** : générer du texte, inspecter un modèle de langage sauvegardé et
   télécharger son export ZIP autonome avec graphe, poids et tokenizer.
-- **Projets LLM** : utiliser les checkpoints enregistrés pour la génération,
+- **Projets LLM** : utiliser les modèles sauvegardés pour la génération,
   les exports pris en charge, la publication Hugging Face et la fusion LoRA.
 
-Les deux formats de checkpoint utilisent des chargeurs distincts. Le choix de
+Les deux formats de sauvegarde utilisent des chargeurs distincts. Le choix de
 l’origine ouvre les opérations adaptées ; il ne convertit ni les poids ni
 l’architecture.
 

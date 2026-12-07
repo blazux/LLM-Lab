@@ -1,55 +1,60 @@
 # How does a model choose the next token?
 
-A language model computes scores for possible next tokens. Sampling controls
-turn those scores into a distribution from which a token can be selected.
-Changing these controls leaves the checkpoint's weights unchanged.
+A language model computes a score for every possible next token, the unit of
+text it reads and predicts. These scores are converted to probabilities.
+Generation chooses a token, adds it to the text and repeats the calculation.
+Changing how a token is chosen does not change the learned weights.
 
-## Open chapters 5 and 7
+## Chapter 5: generate a continuation
 
-In **Curriculum**, chapter **5 — Predict the next character** introduces
-predictions and generation. Chapter **7 — Build a tokenizer** makes token units
-explicit. The direct Lab routes are `#view=curriculum&chapter=05` and
-`#view=curriculum&chapter=07`.
+Open **Curriculum → 5 — Predict the next character**
+(`#view=curriculum&chapter=05`). Follow the guided experiment: prepare the names,
+build the MLP using the displayed vocabulary size, train it and select the saved
+model. In the observation step, enter a beginning such as `al`, set a token
+budget and choose **Generate**.
 
-Build and train a model in the workshop, then select its saved attempt. Use the
-generator to inspect a context or generate a continuation. A token budget of
-one isolates one prediction. Inspecting a context computes its probabilities
-without drawing a token.
+- **Temperature 0** chooses the most likely token each time.
+- A **positive temperature** allows a random choice. Increasing it generally
+  spreads the chances across more candidates and can produce more varied text.
+- The **token budget** limits the continuation length. An end-of-text token can
+  stop generation earlier.
 
-## Read the sampling controls
+Read the generated text and move the generation slider to inspect each recorded
+step. The bars show the candidates for that step. Once two continuations choose
+different tokens, their later predictions use different contexts.
 
-- **Temperature** changes concentration. Lower positive values emphasize the
-  strongest scores. At zero, generation selects a highest-scoring token.
-- **Top-k** keeps the highest-ranked candidates before renormalization. A value
-  of one keeps a single candidate; leaving the control empty disables it.
-- **Top-p** keeps a ranked prefix whose accumulated probability reaches the
-  selected threshold, then renormalizes it. A value of one adds no filtering.
-- **Seed** initializes the random stream for the recorded runtime. Different
-  distributions can produce different text with the same seed.
+The optional experiment changes temperature while keeping the trained model and
+starting text. More varied text is not automatically better text. Check several
+beginnings and record repetitions or implausible continuations as well as successes.
 
-The calculation order is temperature, top-k and then top-p. The model's raw
-probabilities and the distribution used to draw a token are distinct values.
-A token removed by a filter has zero probability in that final draw.
+Chapter 7 is a separate tokenization experiment. It compares characters, bytes
+and BPE pieces and reconstructs the original text; it does not train a network
+or generate continuations.
 
-For example, consider probabilities `50%, 25%, 15%, 10%`. Top-k of 3 removes the
-last candidate and renormalizes the others to about `55.6%, 27.8%, 16.7%`.
-Top-p of `0.8` then keeps the first two, whose cumulative mass crosses 80%.
-Their final probabilities are `66.7%` and `33.3%`. These numbers illustrate the
-filtering rule; they are separate from measurements of a saved checkpoint.
+## More sampling controls in Model Tools
 
-## Compare two generations
+Open a saved curriculum language model in **Model Tools → Curriculum**. The
+controls provide additional ways to choose tokens. To compare settings, generate
+with one setting, change a single control, generate again and use **Replay a saved
+computation** to reopen either result. Keep the model and starting text fixed:
 
-Open **Compare two generations** and enter one prefix, seed and token budget.
-Keep the checkpoint and tokenizer fixed. Enter settings A and B, changing one
-sampling control first, then explicitly execute the comparison.
+- **Top-k** keeps the `k` highest-ranked candidates before redistributing their
+  probabilities. Leaving it empty disables this filter.
+- **Top-p** keeps enough highest-ranked candidates to reach the chosen cumulative
+  probability, then redistributes their probabilities. A value of `1` adds no filter.
+- A **random seed** makes the random choices reproducible for the recorded
+  configuration. Different distributions can still produce different text with
+  the same seed.
 
-Read the generated text, token IDs and recorded options. Once A and B select
-different tokens, their later predictions use different contexts. More varied
-text, repetition or a high chosen-token probability alone does not establish
-better language quality. Repeat with other seeds when assessing a difference.
+The order is temperature, Top-k and Top-p. Probabilities before filtering and
+probabilities used for the final random choice are different values. A removed
+token has zero probability in that final choice.
 
-Each inference is saved with its attempt. The **Saved calculation A/B** selectors
-reopen recorded results without drawing tokens or running the model again.
-The generation can finish before its budget when it emits an end token. The
-checkpoint's context length and selected padding/cache protocol determine the
-input used at each step; inspect those recorded options when comparing runs.
+For example, `50%, 25%, 15%, 10%` becomes approximately
+`55.6%, 27.8%, 16.7%` after Top-k `3`. Top-p `0.8` then keeps the first two,
+giving `66.7%` and `33.3%`. These numbers illustrate the rule; the interface's
+measured probabilities come from the selected model.
+
+Saved calculations retain their options and token choices. Reopening one reads
+its recorded result without running the model again. The saved context length
+and execution options determine which text is read at each step.

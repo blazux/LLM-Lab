@@ -62,6 +62,7 @@ const nodeTypes={lesson:LessonNode}
 /** Projects the executable operations into a single editable diagram. Groups never replace stored operations. */
 export default function LessonLanguageGraph({graph,locale,chapterId,focusKinds,selectedNode,onSelectNode,onAddNode,onConnect,onGraphChange,errorNodeId}:LessonLanguageGraphProps) {
   const t=(fr:string,en:string)=>locale==='fr'?fr:en
+  const graphRef=useRef(graph);graphRef.current=graph
   const labels=languageOperationLabels(t)
   const groups=useMemo(()=>studyMechanisms(graph),[graph])
   const [disclosures,setDisclosures]=useState<Record<string,boolean>>({})
@@ -129,7 +130,7 @@ export default function LessonLanguageGraph({graph,locale,chapterId,focusKinds,s
   const edges=[...edgesMap.values()]
   const removeEdge=(id:string)=>{
     const removed=new Set(edgesMap.get(id)?.originals||[])
-    if(removed.size)onGraphChange({...graph,edges:graph.edges.filter(edge=>!removed.has(edgeKey(edge)))})
+    if(removed.size){const current=graphRef.current;onGraphChange({...current,edges:current.edges.filter(edge=>!removed.has(edgeKey(edge)))})}
     setSelectedEdge('')
   }
   const changeNodes=(changes:NodeChange[])=>{
@@ -144,7 +145,8 @@ export default function LessonLanguageGraph({graph,locale,chapterId,focusKinds,s
       if(!item||!change.position)return
       item.members.forEach((id,index)=>{const original=byId.get(id)?.position||{x:item.position.x+(index%3)*230,y:item.position.y+Math.floor(index/3)*205};delta.set(id,{x:original.x+change.position!.x-item.position.x,y:original.y+change.position!.y-item.position.y})})
     })
-    onGraphChange({...graph,nodes:graph.nodes.map(node=>delta.has(node.id)?{...node,position:delta.get(node.id)}:node)})
+    const current=graphRef.current
+    onGraphChange({...current,nodes:current.nodes.map(node=>delta.has(node.id)?{...node,position:delta.get(node.id)}:node)})
   }
   const focusedGroup=groups.find(group=>group.nodeIds.includes(selectedNode||'')&&expanded(group))
   return <section aria-label={t('Construction du mécanisme','Mechanism construction')} className="min-w-0">

@@ -1,8 +1,7 @@
 # 🧪 LLM-Lab
 
-> **WIP — work in progress, not ready for release or merge.**
-> This development branch contains the ongoing 44-chapter curriculum and
-> MNIST/Fashion-MNIST workshops. Interfaces and behavior may still change.
+> **Development version.** The curriculum and experimental model workflows
+> continue to evolve. See the [capability guide](docs/capabilities.md) for their scope.
 
 **1.0.0-rc.1 — development snapshot.** Build, train and inspect small language models
 locally. Source code is available under the [MIT license](LICENSE).
@@ -13,16 +12,17 @@ locally. Source code is available under the [MIT license](LICENSE).
 
 LLM-Lab is a visual workshop for learning to build and train neural networks.
 The **Curriculum** starts with four chapters on multilayer perceptrons: assemble
-a network on an empty canvas, train on handwritten digits or 2D data, draw
-predictions, and inspect recorded weights, activations and gradients. Chapter 1
-starts with MNIST images and reuses the construction with Fashion-MNIST clothing.
+a network on an empty canvas, train on MNIST handwritten digits, try drawings,
+and inspect weights, activations and gradients. Chapters 1–4 use classic MNIST.
+Each chapter introduces a concept, provides a guided experiment and explains
+its observations, followed by a conclusion and optional variations.
 Data stay in the backend; the image inspector loads examples on demand.
 Chapters **5–11** continue with character prediction, embeddings, character/byte/BPE
 tokenizers, decomposed attention, multiple heads, learned positions and manually
 assembled transformers. Train the graph, inspect its calculations and generate
 text from its saved checkpoint. Instructions and workshop controls are available
 in French and English. Chapters **12–20** add corpus preparation, budgeted
-pretraining and comparisons, RMSNorm/SwiGLU, RoPE, K/V head sharing, attention
+pretraining and comparisons, SwiGLU gates, RoPE, K/V head sharing, attention
 windows, a real KV cache and hardware profiling. Chapters **21–33** add MoE,
 recurrent and hybrid blocks, compressed and shared caches, sparse attention,
 Muon, multi-token prediction and measured speculative decoding. Chapters
@@ -87,20 +87,24 @@ with a shared English/French tokenizer and a bounded training recipe.
 
 ## Study language models in the curriculum
 
-The chapters combine model construction with inspectable experiments:
+The chapters add concepts gradually and keep the experiment beside its tools:
 
-- **5 and 7 — prediction and generation:** inspect token probabilities, change
-  temperature/top-k/top-p and compare two continuations from one checkpoint.
-  See [sampling](docs/sampling.md).
-- **8 and 9 — context and attention:** compare two contexts, read their actual
-  tokenization and inspect attention weights, heads and causal masks.
-  See [context and attention](docs/context-attention.md).
-- **11 and 14 — residual connections and controlled comparisons:** remove
-  bypass additions in a separate construction, retrain and compare recorded
-  conditions, losses and gradients. See [residual connections](docs/residual-connections.md).
-- **13 — before and after training:** compare generations from the retained
-  initial checkpoint and the trained checkpoint with the same options.
+- **1–4 — numerical learning:** build an MNIST recognizer, follow weight updates,
+  add labeled drawings, then compare generalization with dropout.
+- **5 — prediction and generation:** train a character model, read next-token
+  probabilities and vary temperature. See [sampling](docs/sampling.md).
+- **7 — tokenization:** compare character, byte and BPE pieces and reconstruct
+  the text. This chapter does not train a model or generate a continuation.
+- **8–10 — attention and transformers:** inspect the entered text, readable
+  positions, attention heads and residual paths. See
+  [context and attention](docs/context-attention.md) and
+  [residual connections](docs/residual-connections.md).
+- **13–14 — budgets and comparisons:** follow a 20-update experiment, inspect the
+  same text before and after training, then compare one controlled change.
   See [learning from text](docs/learning-path.md).
+
+Optional variations follow each chapter's conclusion. Saved language models
+can also be opened in **Model Tools** for generation, additional sampling controls and saved-result replay.
 
 Choose the data, construction, device, budget and seed before starting. Opening
 an exercise does not start training or inference. Recorded attempts and model

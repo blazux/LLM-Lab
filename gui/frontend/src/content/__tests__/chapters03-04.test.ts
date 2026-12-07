@@ -35,8 +35,8 @@ describe('chapters 03–04: data and generalization', () => {
     }
     expect(chapter3.experiments.fr.join(' ')).toContain('Utiliser uniquement les exemples ajoutés')
     expect(chapter3.experiments.en.join(' ')).toContain('Use only added examples')
-    expect(NUMERIC_TUTORIALS['03'].fields.test_fraction.fr).toContain('tailles réelles')
-    expect(NUMERIC_TUTORIALS['03'].fields.test_fraction.en).toContain('actual split sizes')
+    expect(NUMERIC_TUTORIALS['03'].fields.test_fraction.fr).toContain('10 000')
+    expect(NUMERIC_TUTORIALS['03'].fields.test_fraction.en).toContain('10,000')
   })
 
   it('introduces overfitting, dropout and weight decay before optional baseline variants', () => {

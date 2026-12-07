@@ -25,10 +25,10 @@ vi.mock('reactflow', () => ({
 function draft(): EducationProject {
   return {
     id: 'chapter-two-project', revision: 1, chapter_id: '02', name: 'Weight study',
-    graph: { nodes: [{ id: 'input', kind: 'input', params: { features: 2 } },
-      { id: 'scores', kind: 'linear', params: { in_features: 2, out_features: 2 } }],
+    graph: { nodes: [{ id: 'input', kind: 'input', params: { features: 784 } },
+      { id: 'scores', kind: 'linear', params: { in_features: 784, out_features: 10 } }],
       edges: [{ source: 'input', target: 'scores' }] },
-    task: { dataset: 'circles', normalization: 'unit', noise: 0, train_fraction: .7, validation_fraction: .15 },
+    task: { dataset: 'mnist', normalization: 'unit', noise: 0, train_fraction: .7, validation_fraction: .15 },
     training: { optimizer: 'adam', learning_rate: .9, weight_decay: .2, seed: 42, batch_size: 2, epochs: 2, device: 'cpu' },
   }
 }
@@ -58,123 +58,106 @@ function capture() {
       bias_before: [0, 0], bias_gradients: [.1, -.1], bias_after: [-.005, .005] }],
   }
 }
-function comparison(a: EducationRun, b: EducationRun) {
-  return { run_a: a.id, run_b: b.id, metrics_comparable: true,
-    checks: { dataset_fingerprint: { status: 'equal' } },
-    metrics: Object.fromEntries(['train', 'validation'].map(split => [split, { comparable: true, values: {
-      loss: { a: a.result!.evaluation[split].loss, b: b.result!.evaluation[split].loss,
-        delta: b.result!.evaluation[split].loss - a.result!.evaluation[split].loss },
-      accuracy: { a: a.result!.evaluation[split].accuracy, b: b.result!.evaluation[split].accuracy,
-        delta: b.result!.evaluation[split].accuracy - a.result!.evaluation[split].accuracy },
-    } }])),
-  }
+async function openStudy(records: EducationRun[]) {
+  localStorage.setItem('llmlab-education-draft:02', JSON.stringify(draft()))
+  vi.mocked(api.listEducationRuns).mockResolvedValue(records)
+  vi.mocked(api.getEducationRun).mockImplementation(async id => records.find(record => record.id === id)!)
+  render(<CurriculumLab chapterId="02"/>)
+  await waitFor(() => expect(api.getEducationRun).toHaveBeenCalledWith(records[0].id))
+  await screen.findByRole('slider', { name: 'Capture d’entraînement' })
 }
 
 beforeEach(() => {
   localStorage.clear()
   window.history.replaceState(null, '', '/')
-  vi.resetAllMocks()
+  vi.clearAllMocks()
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   vi.mocked(achievements.getEducationAchievements).mockResolvedValue({ catalog_version: '1', achievements: [], totals: { unlocked: 0, total: 0, secret: 0 } })
   vi.mocked(achievements.acknowledgeEducationAchievements).mockResolvedValue()
   vi.mocked(api.listEducationProjects).mockResolvedValue([])
-  vi.mocked(api.getEducationArtifact).mockResolvedValue(capture())
+  vi.mocked(api.listEducationRuns).mockResolvedValue([])
+  vi.mocked(api.getEducationArtifact).mockReset().mockResolvedValue(capture())
 })
 
-async function openStudy(records: EducationRun[]) {
-  localStorage.setItem('llmlab-education-draft:02', JSON.stringify(draft()))
-  vi.mocked(api.listEducationRuns).mockResolvedValue(records)
-  vi.mocked(api.getEducationRun).mockImplementation(async id => records.find(record => record.id === id)!)
-  render(<CurriculumLab chapterId="02" />)
-  await within(screen.getByLabelText('Entraînement enregistré')).findByRole('option', { name: new RegExp(`^${records[0].id.slice(0, 8)} ·`) })
-  fireEvent.change(screen.getByLabelText('Entraînement enregistré'), { target: { value: records[0].id } })
-  await screen.findByRole('slider', { name: 'Capture d’entraînement' })
-  const calculation = await screen.findByText('Vérifier le calcul de mise à jour', { selector: 'summary' })
-  if (!calculation.closest('details')!.open) fireEvent.click(calculation)
-}
-
-function chooseComparison(id: string) {
-  fireEvent.click(screen.getByText('Comparer des entraînements (facultatif)', { selector: 'summary' }))
-  fireEvent.change(screen.getByLabelText('Entraînement de comparaison'), { target: { value: id } })
-  fireEvent.click(screen.getByRole('button', { name: 'Superposer et comparer' }))
-}
-
-describe('Chapter two numerical learning integration', { timeout: 10_000 }, () => {
-  it('uses the captured attempt settings even while its editable draft has another optimizer and learning rate', async () => {
-    const saved = savedRun('sgd-run-0001')
-    await openStudy([saved])
+describe('Chapter two numerical learning integration', () => {
+  it('uses the captured SGD settings while the editable draft selects Adam and another learning rate', async () => {
+    await openStudy([savedRun('sgd-run-0001')])
     expect((screen.getByRole('spinbutton', { name: 'Taux d’apprentissage' }) as HTMLInputElement).value).toBe('0.9')
     expect((screen.getByLabelText('Optimiseur') as HTMLSelectElement).value).toBe('adam')
-    fireEvent.change(screen.getByRole('slider', { name: 'Capture d’entraînement' }), { target: { value: '1' } })
-    const panel = within(await screen.findByRole('region', { name: 'Suivre une mise à jour' }))
-    expect(panel.getByText('SGD sans momentum')).toBeTruthy()
-    expect(panel.getByLabelText('Taux d’apprentissage').textContent).toBe('0,05')
-    expect(panel.getByLabelText('Poids après enregistré').textContent).toBe('1,18')
-    const draftRate = document.getElementById('education-setting-learning_rate') as HTMLInputElement
-    fireEvent.change(draftRate, { target: { value: '0.2' } })
-    expect(draftRate.value).toBe('0.2')
-    expect(panel.getByLabelText('Taux d’apprentissage').textContent).toBe('0,05')
-    expect(panel.getByLabelText('Perte de l’exemple affiché').textContent).toBe('0,9')
-    expect(panel.getByLabelText('Perte moyenne du batch').textContent).toBe('0,7')
+    const panel = within(await screen.findByRole('region', { name: 'Du gradient au poids' }))
+    await waitFor(() => expect(panel.getByLabelText('Après').textContent).toBe('1,18'))
+    expect(panel.getByLabelText('Avant').textContent).toBe('1,2')
+    expect(panel.getByLabelText('Gradient').textContent).toBe('0,4')
+    expect(panel.getByText(/1,2 − 0,05 ×/)).toBeTruthy()
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Taux d’apprentissage' }), { target: { value: '0.2' } })
+    expect(panel.getByLabelText('Après').textContent).toBe('1,18')
+    expect(panel.getByText(/1,2 − 0,05 ×/)).toBeTruthy()
     expect(api.startEducationRun).not.toHaveBeenCalled()
     expect(api.predictEducationRun).not.toHaveBeenCalled()
   })
 
-  it('keeps missing values at their captured indices when inspecting gradients', async () => {
-    const observation = capture()
-    observation.layers[0].weight_gradients = [[.4, null], [.2, -.3]] as any
-    vi.mocked(api.getEducationArtifact).mockResolvedValue(observation)
-    await openStudy([savedRun('sgd-run-0001')])
-    fireEvent.change(screen.getByRole('slider', { name: 'Capture d’entraînement' }), { target: { value: '1' } })
-    await screen.findByLabelText('Valeur du gradient')
-    const row = screen.getByRole('spinbutton', { name: 'Ligne capturée' })
-    const column = screen.getByRole('spinbutton', { name: 'Colonne capturée' })
-    fireEvent.change(row, { target: { value: '0' } })
-    fireEvent.change(column, { target: { value: '1' } })
-    expect(screen.getByLabelText('Valeur du gradient').textContent).toBe('Non fini')
-    fireEvent.change(row, { target: { value: '1' } })
-    fireEvent.change(column, { target: { value: '0' } })
-    expect(screen.getByLabelText('Valeur du gradient').textContent).toBe('0,2')
-    fireEvent.change(column, { target: { value: '1' } })
-    expect(screen.getByLabelText('Valeur du gradient').textContent).toBe('-0,3')
+  it('keeps missing gradients at their captured indices when following a connection', async () => {
+    const frame = capture()
+    frame.layers[0].weight_gradients = [[null, 2, null]] as any
+    frame.layers[0].weights_before = [[1.2, 1, 1]]
+    frame.layers[0].weights_after = [[1.18, .9, .8]]
+    vi.mocked(api.getEducationArtifact).mockResolvedValue(frame)
+    await openStudy([savedRun('missing-gradient')])
+    const panel = within(await screen.findByRole('region', { name: 'Du gradient au poids' }))
+    await waitFor(() => expect(panel.getByLabelText('Gradient').textContent).toBe('Valeur indéfinie ou infinie'))
+    const map = panel.getByRole('img', { name: /Gradients du batch/ })
+    fireEvent.keyDown(map, { key: 'ArrowRight' })
+    expect(panel.getByLabelText('Gradient').textContent).toBe('2')
+    fireEvent.keyDown(map, { key: 'ArrowRight' })
+    expect(panel.getByLabelText('Gradient').textContent).toBe('Valeur indéfinie ou infinie')
+  })
+
+  it('uses the selected saved optimizer when switching from SGD to Adam', async () => {
+    const sgd = savedRun('sgd-run-0001')
+    const adam = savedRun('adam-run-0002', 'adam', .001)
+    vi.mocked(api.getEducationArtifact).mockImplementation(async id => {
+      const frame = capture()
+      if (id === adam.id) frame.layers[0].weights_after[0][0] = 1.199
+      return frame
+    })
+    await openStudy([sgd, adam])
+    await waitFor(() => expect(screen.getByLabelText('Après').textContent).toBe('1,18'))
+    const selector = await screen.findByLabelText('Entraînement enregistré')
+    fireEvent.change(selector, { target: { value: adam.id } })
+    await waitFor(() => expect(screen.getByLabelText('Après').textContent).toBe('1,199'))
+    expect(screen.getByText(/Adam utilise aussi les gradients des étapes précédentes/)).toBeTruthy()
+    expect(screen.queryByText(/Avec SGD sans momentum/)).toBeNull()
     expect(api.startEducationRun).not.toHaveBeenCalled()
   })
 
-  it('renders the saved SGD and Adam settings from the requested comparison, not from the draft', async () => {
-    const a = savedRun('sgd-run-0001'), b = savedRun('adam-run-0002', 'adam', .001)
-    b.result!.evaluation.validation.loss = .8
-    vi.mocked(api.compareEducationRuns).mockResolvedValue(comparison(a, b))
-    await openStudy([a, b])
-    chooseComparison(b.id)
-    const panel = within(await screen.findByRole('region', { name: 'Comparaison des entraînements numériques' }))
-    expect(api.compareEducationRuns).toHaveBeenCalledWith(a.id, b.id)
-    const row = (name: string) => within(panel.getByRole('rowheader', { name }).closest('tr')!).getAllByRole('cell').map(cell => cell.textContent)
-    expect(row('Optimiseur')).toEqual(['sgd', 'adam', '—'])
-    expect(row('Taux d’apprentissage')).toEqual(['0,05', '0,001', '—'])
-    expect(row('Mises à jour effectuées')).toEqual(['10', '10', '—'])
-    expect(row('Validation · perte')).toEqual(['0,9', '0,8', '-0,1'])
-    expect(panel.getByText(/Si plusieurs réglages changent/)).toBeTruthy()
-    expect(api.startEducationRun).not.toHaveBeenCalled()
+  it('ignores a late capture after selecting another saved run', async () => {
+    const old = savedRun('old-run-0001')
+    const current = savedRun('new-run-0002')
+    let finish!: (value: ReturnType<typeof capture>) => void
+    const pending = new Promise<ReturnType<typeof capture>>(resolve => { finish = resolve })
+    vi.mocked(api.getEducationArtifact).mockImplementation(async id => {
+      if (id === old.id) return pending
+      const frame = capture()
+      frame.layers[0].weights_after[0][0] = 1.48
+      return frame
+    })
+    await openStudy([old, current])
+    await waitFor(() => expect(api.getEducationArtifact).toHaveBeenCalledWith(old.id, 'observations/update-1.json'))
+    fireEvent.change(await screen.findByLabelText('Entraînement enregistré'), { target: { value: current.id } })
+    await waitFor(() => expect(screen.getByLabelText('Après').textContent).toBe('1,48'))
+    await act(async () => { finish(capture()) })
+    expect(screen.getByLabelText('Après').textContent).toBe('1,48')
+    expect(api.predictEducationRun).not.toHaveBeenCalled()
   })
 
-  it.each(['attempt', 'comparison'] as const)('ignores a late comparison response after the %s selection changes', async changed => {
-    const a = savedRun('sgd-run-0001'), b = savedRun('adam-run-0002', 'adam', .001), c = savedRun('third-run-0003', 'sgd', .02)
-    let finish!: (value: Record<string, any>) => void
-    vi.mocked(api.compareEducationRuns).mockImplementation(() => new Promise(resolve => { finish = resolve }))
-    await openStudy([a, b, c])
-    chooseComparison(b.id)
-    await waitFor(() => expect(api.compareEducationRuns).toHaveBeenCalledWith(a.id, b.id))
-    if (changed === 'attempt') {
-      fireEvent.change(screen.getByLabelText('Entraînement enregistré'), { target: { value: c.id } })
-      await waitFor(() => expect((screen.getByLabelText('Entraînement enregistré') as HTMLSelectElement).value).toBe(c.id))
-    } else {
-      fireEvent.change(screen.getByLabelText('Entraînement de comparaison'), { target: { value: c.id } })
-    }
-    await act(async () => { finish(comparison(a, b)) })
-    expect(screen.queryByRole('region', { name: 'Comparaison des entraînements numériques' })).toBeNull()
-    expect((screen.getByLabelText('Entraînement enregistré') as HTMLSelectElement).value).toBe(changed === 'attempt' ? c.id : a.id)
-    expect((screen.getByLabelText('Entraînement de comparaison') as HTMLSelectElement).value).toBe(changed === 'attempt' ? '' : c.id)
-    expect(api.compareEducationRuns).toHaveBeenCalledTimes(1)
+  it('shows read-only weight maps and a single capture slider without exposing a second graph editor', async () => {
+    await openStudy([savedRun('read-only-capture')])
+    await waitFor(() => expect(screen.getByLabelText('Après').textContent).toBe('1,18'))
+    expect(screen.getByRole('img', { name: /Poids après la mise à jour/ })).toBeTruthy()
+    expect(screen.getByRole('img', { name: /Gradients du batch/ })).toBeTruthy()
+    expect(screen.getAllByRole('slider', { name: 'Capture d’entraînement' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: /Prédire/ })).toBeNull()
+    expect(screen.queryByText('Modifier l’architecture et les données')).toBeNull()
     expect(api.startEducationRun).not.toHaveBeenCalled()
   })
 })

@@ -13,26 +13,36 @@ SFT and reinforcement learning need a trained policy checkpoint. They do not
 replace learning language from scratch. Select examples in your target language;
 a reward model used for French prompts must also evaluate French appropriately.
 
-## Curriculum: MNIST and Fashion-MNIST
+## Curriculum: classic MNIST
 
-The first chapter uses grayscale images of 28×28 pixels. MNIST labels identify
-digits; Fashion-MNIST labels identify ten clothing categories. Both use a
-784-value network input and ten output scores. Raw pixel values are 0–255;
-**Unit scale (0 to 1)** divides them by 255.
+Chapters 1–4 use MNIST handwritten digits. Each grayscale image has 28 × 28
+pixels and a digit label from 0 to 9. The network receives 784 pixel values and
+produces ten output scores. Raw pixels range from 0 to 255; unit scaling divides
+them by 255 to obtain values between 0 and 1.
 
-The first explicit data preparation retrieves the official archives and caches
-them locally. A 0.9 training / 0.1 validation ratio divides the 60,000 official
-training images into 54,000 and 6,000 examples. The 10,000 official test images
-remain separate. Preview filters and paging retrieve only the images being
-inspected; training and full-data preparation run in the backend.
+The official archives are downloaded on first use and cached locally. Of the
+60,000 official training images, 54,000 are used to learn and 6,000 to follow
+progress in validation. The 10,000 official test images remain separate.
+Training runs on the server. Image previews load the requested examples rather
+than sending the full dataset to the browser.
 
-For the Fashion-MNIST extension, retain the network construction and start a new
-experiment. Read the clothing names in the image gallery and compare predictions
-with the supplied labels. More details are in the [chapter guide](chapters.md).
+Small shifts, rotations and resizing are applied to training images. Validation,
+test and drawn predictions do not receive these random variations. A drawing is
+sent as drawn, without automatic cropping or centering, and receives the saved
+model's normalization. These treatments help expose different handwriting;
+they do not guarantee that every drawing will be recognized.
 
-Sources: [MNIST dataset reference](https://keras.io/api/datasets/mnist/)
-and [Fashion-MNIST repository](https://github.com/zalandoresearch/fashion-mnist).
-Illustration attribution is in the [image notice](../gui/frontend/public/images/education/NOTICE.md).
+Chapter 3 adds personal drawings with an explicit digit label and a chosen
+training, validation or test group. Keep copies of one drawing in the same
+group, and use other drawings to measure recognition of new examples.
+
+Fashion-MNIST and the older 8 × 8 digits dataset remain readable for existing
+projects and saved results. They are not offered as extensions of chapters 1–4.
+Their preprocessing must stay with their original saved models.
+
+Source: [MNIST dataset reference](https://keras.io/api/datasets/mnist/).
+Image attribution is in the
+[image notice](../gui/frontend/public/images/education/NOTICE.md).
 
 ## Pretraining: choose a language and a goal
 

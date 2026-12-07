@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Added a 44-chapter curriculum with a concept diagram, guided experiment,
+  explained observations, conclusion and optional variations for each chapter.
+- Standardized chapters 1–4 on classic MNIST, with server-side training,
+  image previews loaded on demand, training-image variations and repeatable
+  drawing predictions with pixel, weight and contribution views.
+- Focused chapter 2 on training curves and recorded weight updates; chapter 7
+  now studies tokenization and reconstruction without training or generation.
+- Added concrete vocabulary-dependent construction dimensions, graph selection
+  for the settings panel, and access to training captures after text inspection.
+- Separated optional changes from guided experiments: chapter 13 starts with a
+  fixed update budget; chapter 15 introduces the SwiGLU gate; chapter 18 changes
+  the attention window at fixed depth; chapter 22 varies balancing; chapter 32
+  keeps final normalization when adding future-token training objectives.
+- Simplified French and English instructions, field help, result labels and
+  measurement reports, with short explanations of necessary technical terms.
 - Added compact layer stacks for long decoder chains, with hybrid composition,
   preserved PLE/KV links and direct access to individual layers. Expanding or
   collapsing the view keeps the saved model and layer settings intact.
@@ -22,17 +37,6 @@
   training configuration, including optional optimizer and checkpointing flags.
 - Fixed preference and prompt extraction without fabricated training examples,
   and aligned initial recipe evaluation with document-boundary masks.
-- Added a dedicated Learn hub with discovery and architecture paths, objectives
-  and prerequisites. The project home focuses on creating and managing models;
-  experiment links and checkpoint shortcuts remain available.
-- Added a context-and-attention experiment with prompt comparisons, position-wise
-  predictions, recorded attention maps and input-vector inspection. Discovery
-  navigation now connects prediction, learning and context; residual connections
-  remain available under architecture exploration.
-- Added checkpoint-based sampling exploration with next-token probabilities,
-  temperature/top-k/top-p controls, recorded steps and continuation comparison.
-- Added two guided experiments: small-model learning and residual connections,
-  with explicit CPU/CUDA selection, bounded training budgets and supplied data.
 - Added before/after validation measurements and fixed-prompt generations, durable
   histories and honest interrupted/stopped states after reopening the interface.
 - Added reusable A/B comparison with configuration differences and checks for

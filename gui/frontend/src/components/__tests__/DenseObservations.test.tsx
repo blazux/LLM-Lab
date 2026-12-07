@@ -9,12 +9,12 @@ describe('Measured dense observations', () => {
   it('explains inference choices beside empty controls without choosing a device or enabling cache', () => {
     const change=vi.fn()
     render(<RuntimeControls values={{}} onChange={change} t={t}/>)
-    const device=screen.getByLabelText('Inference device') as HTMLSelectElement
+    const device=screen.getByLabelText('Processor or graphics card') as HTMLSelectElement
     expect(device.value).toBe('')
     expect((screen.getByLabelText('K/V cache') as HTMLSelectElement).value).toBe('')
     expect(document.getElementById(device.getAttribute('aria-describedby')!)?.textContent).toContain('separate from the training device')
     const quantization=screen.getByLabelText('Quantization')
-    expect(document.getElementById(quantization.getAttribute('aria-describedby')!)?.textContent).toContain('CPU linear-layer weights')
+    expect(document.getElementById(quantization.getAttribute('aria-describedby')!)?.textContent).toContain('linear-weight precision on CPU')
     expect(change).not.toHaveBeenCalled()
   })
 
@@ -39,7 +39,7 @@ describe('Measured dense observations', () => {
       {type:'checkpoint',step:48,artifact:'checkpoints/step-48.pt',tokens:384},
       {type:'metric',step:64,tokens:512,source_counts:{short:3,long:2},source_target_counts:{short:12,long:36}},
     ]}} checkpoint="" onCheckpoint={change} t={t}/>)
-    const selector=screen.getByLabelText('Checkpoint to resume') as HTMLSelectElement
+    const selector=screen.getByLabelText('Saved training state to resume') as HTMLSelectElement
     expect(Array.from(selector.options).map(option=>option.value)).toEqual(['','checkpoints/step-24.pt','checkpoints/step-48.pt'])
     expect(selector.value).toBe('')
     fireEvent.change(selector,{target:{value:'checkpoints/step-24.pt'}})
@@ -51,10 +51,10 @@ describe('Measured dense observations', () => {
 
   it('translates known measurement scopes in French while preserving technical identifiers', () => {
     render(<RuntimeSummary runtime={{device:'cpu',precision:'bfloat16',parameter_bytes_scope:'Logical parameter tensor storage, including int8 weights and float biases; excludes allocator and packed-kernel metadata.',preparation:{scope:'Actual checkpoint loading, CPU model construction, dtype/device conversion and quantization; excluded from generation timing. Device conversion combines casting and any transfer.'},memory:{peak_bytes:5000,scope:'Worker process lifetime peak RSS; includes model loading and all preceding scenarios'},timings:{timing_scope:'Inference loop including token sampling, result construction and optional capture; excludes loading and observation formatting.'}}} t={(fr)=>fr}/>)
-    expect(screen.getByText('Périmètre de mesure mémoire').nextElementSibling?.textContent).toContain('Pic de mémoire résidente du processus')
-    expect(screen.getByText(/Stockage logique des paramètres/)).toBeTruthy()
-    expect(screen.getByText(/Chargement réel du checkpoint/)).toBeTruthy()
-    expect(screen.getByText(/Boucle d’inférence incluant le tirage des tokens/)).toBeTruthy()
+    expect(screen.getByText('Périmètre de mesure mémoire').nextElementSibling?.textContent).toContain('Mémoire vive maximale utilisée par le processus')
+    expect(screen.getByText(/Mémoire des valeurs des poids et des biais/)).toBeTruthy()
+    expect(screen.getByText(/Chargement de la sauvegarde/)).toBeTruthy()
+    expect(screen.getByText(/Production de la suite, avec choix des tokens/)).toBeTruthy()
     expect(screen.getByText('bfloat16')).toBeTruthy()
   })
 
@@ -86,7 +86,7 @@ describe('Measured dense observations', () => {
     } t={t}/>)
     expect(screen.getByText('Exact duplicate groups across splits').nextElementSibling?.textContent).toBe('1')
     expect(screen.getByText('Normalized duplicate groups across splits').nextElementSibling?.textContent).toBe('0')
-    expect(screen.getByText('Retained corpus after preparation and splitting')).toBeTruthy()
+    expect(screen.getByText('Texts used after preparation and splitting')).toBeTruthy()
   })
 
   it('shows measured memory scopes and true operator/copy records without inventing absent timings', () => {

@@ -3,7 +3,8 @@
 LLM-Lab provides a **44-chapter curriculum** and a separate **Projects** workflow.
 Graph connections define executable computation; runs keep their configuration,
 measurements and checkpoints. Modern templates and policy optimization in
-Projects remain experimental. The current branch is a work in progress.
+Projects remain experimental. This is a development version, with the scope
+described below.
 
 ## Curriculum
 
@@ -15,9 +16,11 @@ Chapters 34–37 provide versioned architecture references and reduced executabl
 constructions. Chapters 38–44 provide SFT, LoRA, uniform packed four-bit
 adaptation, DPO, arithmetic GRPO, distillation and standalone export.
 
-Generation comparisons belong to chapters 5/7, context comparisons to 8/9,
-residual ablations to 11/14, and retained initial/trained checkpoint comparisons
-to chapter 13. These calculations use the models saved in the chapter workshops.
+Chapter 5 introduces generation, chapter 7 studies tokenization without
+training, chapters 8/9 inspect context and attention, and chapter 13 inspects
+initial and trained model states. Saved language models also open in Model
+Tools for generation, additional sampling controls and saved-result replay. These calculations use the
+configuration and tokenizer recorded with the model.
 
 The post-training path uses float32 and one batch per update. Four-bit bases
 are dequantized for floating-point multiplication; this is not an NF4 or fused

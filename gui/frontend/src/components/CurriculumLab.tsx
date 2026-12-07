@@ -760,7 +760,7 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
         }}>{t('Reprendre ce réseau avec MNIST','Reuse this network with MNIST')}</button>
         {running&&run&&<button className={`${button} ml-3`} disabled={busy} onClick={()=>void act(async()=>{const stopped=await api.stopEducationRun(run.id);setRun(previous=>previous?{...previous,...stopped}:previous)})}>{t('Arrêter l’entraînement','Stop training')}</button>}
       </section>:<>
-      {(run||startingTraining)&&<div className="sticky top-0 z-20 mb-3 bg-slate-950/95 py-1 backdrop-blur"><TrainingStatus run={startError?{...(run||{id:'',events:[]}),status:'failed'}:(isFoundation||isDataStudy)&&canUseCheckpoint&&!foundationReady?undefined:run} pending={startingTraining} locale={locale}/></div>}
+      {(run||startingTraining)&&<div className="sticky top-0 z-20 mb-3 bg-slate-950/95 py-1 backdrop-blur"><TrainingStatus run={startError?{...(run||{id:'',events:[]}),status:'failed'}:(isFoundation||isDataStudy)&&canUseCheckpoint&&!foundationReady&&run?.status==='completed'?undefined:run} pending={startingTraining} locale={locale}/></div>}
       {isFoundation?<>
         {chapter.id==='01'?<>
           <ChapterStep number={1} title={journeySteps[0].title}>{chapterOneModelPreparation}</ChapterStep>

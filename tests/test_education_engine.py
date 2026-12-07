@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -295,9 +296,15 @@ class EducationEngineTests(unittest.TestCase):
         self.assertNotEqual(original, mutated)
 
     def test_cpu_checkpoint_never_requests_cuda_rng_state_on_cuda_capable_host(self):
-        with patch.object(torch.cuda, 'is_available', return_value=True), patch.object(torch.cuda, 'get_rng_state_all', side_effect=AssertionError('CPU initialized CUDA')):
+        # Adam checks capture status through the accelerator API even for CPU
+        # parameters. Simulate an idle GPU stream without requiring a driver.
+        idle_stream = SimpleNamespace(is_capturing=lambda: False)
+        with patch.object(torch.cuda, 'is_available', return_value=True), \
+                patch.object(torch.accelerator, 'current_stream', return_value=idle_stream), \
+                patch.object(torch.cuda, 'get_rng_state_all', side_effect=AssertionError('CPU checkpoint requested CUDA RNG state')) as cuda_rng:
             result, _, _ = self.run_model(configuration(hidden=(), epochs=1), 'cpu-only')
         self.assertEqual(result['status'], 'completed')
+        cuda_rng.assert_not_called()
 
     def test_nonfinite_values_are_reported_and_previous_checkpoint_kept(self):
         request = configuration(hidden=(), epochs=2)

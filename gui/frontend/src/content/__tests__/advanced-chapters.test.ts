@@ -21,13 +21,16 @@ describe('advanced curriculum',()=>{
   expect(ADVANCED_TUTORIALS['41'].data.en.join(' ')).toContain('“GRPO response budget” 4')
   expect(ADVANCED_CHAPTERS.find(c=>c.id==='39')!.experiments.en.join(' ')).toContain('For QLoRA')
  })
- it('names routing controls and isolates balancing, router penalties and the shared branch',()=>{
+ it('keeps balancing as the guided change and isolates the optional shared branch',()=>{
   expect(ADVANCED_TUTORIALS['21'].network.fr.join(' ')).toContain('« Nombre retenu (top-k) »')
   expect(ADVANCED_TUTORIALS['21'].network.en.join(' ')).toContain('“Balance coefficient”')
   const second=ADVANCED_CHAPTERS.find(c=>c.id==='22')!
-  expect(second.instructions.en.join(' ')).toContain('keeping “Z-loss coefficient” at 0')
-  expect(second.experiments.en.join(' ')).toContain('Return to the baseline')
-  expect(second.experiments.fr.join(' ')).toContain('avec les coefficients de la référence')
+  expect(second.instructions.en.join(' ')).toMatch(/(?:z|Z)-loss coefficient.*0/)
+  expect(second.instructions.en.join(' ')).toMatch(/balance coefficient 0.*0\.01/)
+  expect(second.instructions.en.join(' ')).not.toMatch(/add a shared branch/i)
+  expect(second.experiments.en.join(' ')).toMatch(/Optional:.*0\.01.*0\.1/)
+  expect(second.experiments.en.join(' ')).toMatch(/return to coefficient 0\.01.*add a shared branch.*baseline without this branch/)
+  expect(second.experiments.fr.join(' ')).toMatch(/revenir au coefficient 0,01.*branche partagée.*référence sans cette branche/)
  })
  it('gives a finite GRPO advantage computation for equal rewards',()=>{
   const formula=ADVANCED_CHAPTERS.find(c=>c.number===41)!.formula![0]

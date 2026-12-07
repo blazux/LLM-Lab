@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CHAPTERS } from '../curriculum'
 import { LEARNING_CONCEPTS } from '../learning-concepts'
 import { NUMERIC_TUTORIALS } from '../numeric-tutorial'
+import { chapterActivity } from '../chapter-activities'
 
 const chapter = CHAPTERS.find(item => item.id === '02')!
 const tutorial = NUMERIC_TUTORIALS['02']
@@ -12,19 +13,21 @@ describe('chapter 02: from loss to a recorded update', () => {
     expect(tutorial.fields.optimizer.fr).toContain('SGD')
     expect(tutorial.fields.learning_rate.fr).toContain('0,05')
     expect(tutorial.fields.learning_rate.en).toContain('0.05')
-    expect(tutorial.fields.weight_decay.fr).toContain('Saisir 0')
+    expect(tutorial.fields.weight_decay.fr).toContain('Sans régularisation')
     expect(tutorial.fields.seed.fr).toContain('42')
     expect(tutorial.fields.batch_size.fr).toContain('64')
     expect(tutorial.fields.epochs.fr).toContain('3')
-    expect(tutorial.sections.network.steps[0].body.fr).toContain('Reprendre cette configuration')
-    expect(tutorial.sections.network.steps[0].body.en).toContain('Reuse this configuration')
+    expect(tutorial.sections.network.steps[0].body.fr).toContain('Reprendre le réseau construit au chapitre 1')
+    expect(tutorial.sections.network.steps[0].body.en).toContain('Reuse the network built in chapter 1')
     expect(tutorial.sections.network.steps[0].body.fr).toContain('initialise de nouveaux poids')
     expect(tutorial.sections.network.steps[0].body.en).toContain('initializes new weights')
     expect(tutorial.sections.observation.steps.map(item => item.id)).toEqual(['curves', 'gradient', 'update'])
     expect(tutorial.sections.try.steps).toEqual([])
     const update = tutorial.sections.observation.steps.find(item => item.id === 'update')!
-    expect(update.body.fr).toContain('Suivre une mise à jour')
-    expect(update.body.en).toContain('Follow one update')
+    expect(update.body.fr).toContain('poids après = poids avant − taux × gradient')
+    expect(update.body.fr).toContain('captures espacées')
+    expect(update.body.en).toContain('weight after = weight before − rate × gradient')
+    expect(update.body.en).toContain('spaced captures')
     for (const locale of ['fr', 'en'] as const) {
       expect(chapter.data[locale].join(' ')).not.toMatch(/cercles|circles/i)
       expect(chapter.usage[locale].join(' ')).not.toMatch(/dessin|drawing|Test du modèle|Test the model/)
@@ -52,26 +55,19 @@ describe('chapter 02: from loss to a recorded update', () => {
     expect(trainingConcept.details.fr).toHaveLength(trainingConcept.details.en.length)
   })
 
-  it('places independent optimizer comparisons in optional experiments with the saved reference and matching budget', () => {
-    const fr = chapter.experiments.fr.join(' ')
-    const en = chapter.experiments.en.join(' ')
-    expect(fr).toContain('Charger cette configuration dans l’atelier')
-    expect(en).toContain('Load this configuration into the workshop')
-    expect(fr).toContain('Lancer l’entraînement')
-    expect(en).toContain('Start training')
-    expect(fr).not.toContain('Continuer l’entraînement')
-    expect(en).not.toContain('Continue training')
-    expect(fr).toContain('SGD à 0,05')
-    expect(fr).toContain('Adam et un taux de 0,001')
-    expect(en).toContain('SGD reference at 0.05')
-    expect(en).toContain('Adam and rate 0.001')
-    for (const value of ['3', '64']) {
-      expect(fr).toContain(value)
-      expect(en).toContain(value)
+  it('keeps rate and optimizer experiments optional and separates them from drawing tests', () => {
+    const activity=chapterActivity('02')!
+    const fr=activity.explorations.map(item=>item.change.fr).join(' ')
+    const en=activity.explorations.map(item=>item.change.en).join(' ')
+    for (const word of ['SGD','Adam']) { expect(fr).toContain(word);expect(en).toContain(word) }
+    expect(fr).toContain('0,001');expect(en).toContain('0.001')
+    expect(activity.explorations).toHaveLength(2)
+    expect(chapter.experiments.fr.join(' ')).toContain('0,005')
+    expect(chapter.experiments.en.join(' ')).toContain('0.005')
+    expect(tutorial.sections.try.steps).toEqual([])
+    for(const locale of ['fr','en'] as const) {
+      expect(chapter.usage[locale].join(' ')).not.toMatch(/drawing|dessiner/i)
+      for(const item of activity.explorations) expect(item.observe[locale].length).toBeGreaterThan(20)
     }
-    expect(chapter.usage.fr.join(' ')).toContain('Comparer des entraînements (facultatif)')
-    expect(chapter.usage.en.join(' ')).toContain('Compare training runs (optional)')
-    expect(chapter.usage.fr.join(' ')).toContain('Superposer et comparer')
-    expect(chapter.usage.en.join(' ')).toContain('Overlay and compare')
   })
 })

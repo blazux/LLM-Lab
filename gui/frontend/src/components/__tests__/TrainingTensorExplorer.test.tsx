@@ -103,7 +103,7 @@ describe('Training tensor explorer', () => {
     delete (failed.layers[0] as Partial<typeof failed.layers[0]>).weights_after
     renderExplorer({ locale: 'fr', observation: failed })
     expect(screen.getByLabelText('Valeur du poids').textContent).toBe('Non capturé')
-    fireEvent.change(screen.getByLabelText('Tenseurs'), { target: { value: 'activations' } })
+    fireEvent.change(screen.getByLabelText('Tableaux de valeurs'), { target: { value: 'activations' } })
     expect(screen.getByLabelText('Valeur de l’activation').textContent).toBe('0,1')
     expect(screen.getByLabelText('Valeur du gradient').textContent).toBe('0,01')
     expect(screen.getByRole('region', { name: 'Explorer les valeurs et les gradients' })).toBeTruthy()

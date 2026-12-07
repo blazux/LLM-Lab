@@ -30,7 +30,7 @@ start the work explicitly.
 
 | Menu | What you can do |
 | --- | --- |
-| **Curriculum** | Build models across 44 chapters. Compare generations in 5/7, contexts in 8/9, residual ablations in 11/14 and initial/trained checkpoints in 13. |
+| **Curriculum** | Follow 44 chapters from MNIST recognition to modern text-model mechanisms. Each chapter provides a concept, guided experiment, explained results and optional variations. Chapter 7 studies tokenization without training. |
 | **Projects** | Reopen saved curriculum projects or prepare an independent LLM project through Model, Dataset, Training and Run. |
 | **Model Tools** | Select a saved checkpoint for Playground, Export & Push, or Merge LoRA. Select Curriculum or LLM projects to use the appropriate checkpoint format. See the [capability matrix](../docs/capabilities.md). |
 | **Profile** | View local progress and achievements; connect or remove an optional Hugging Face account for this installation. |

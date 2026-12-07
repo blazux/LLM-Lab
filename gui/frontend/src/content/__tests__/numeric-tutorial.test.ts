@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CHAPTERS, type Locale } from '../curriculum'
+import { chapterActivity } from '../chapter-activities'
 import { NUMERIC_NORMALIZATION_LABELS, NUMERIC_TUTORIAL_STAGES, NUMERIC_TUTORIALS, type NumericTutorialField } from '../numeric-tutorial'
 
 const locales: Locale[] = ['fr', 'en']
@@ -39,143 +40,92 @@ describe('numeric tutorials beside workshop controls', () => {
     }
   })
 
-  it('places first-chapter construction, settings, observation and drawing at their point of use', () => {
-    const { sections } = NUMERIC_TUTORIALS['01']
-    expect(sections.network.steps.map(step => step.id)).toEqual(['01', '02', '03', '04'])
-    expect(sections.data.steps.map(step => step.id)).toEqual(['05', 'variation'])
-    expect(sections.training.steps.map(step => step.id)).toEqual(['09'])
-    expect(sections.try.steps.map(step => step.id)).toEqual(['10', '11'])
-    expect(sections.observation.steps.map(step => step.id)).toEqual(['curves', 'capture'])
-    for (const locale of locales) {
-      const network = sections.network.steps.map(step => step.body[locale]).join(' ')
-      expect(network).toContain('784')
-      expect(network).toContain('256')
-      expect(network).toContain('128')
-      expect(network).toContain('64 → 10')
-      expect(network).toContain('ReLU')
-      expect(network).not.toContain('Adam')
-      expect(network).not.toContain('0,001')
-      expect(network).not.toContain('0.001')
-      expect(sections.training.steps.map(step => step.body[locale]).join(' ')).not.toMatch(/graine|seed/i)
-      for (const stage of NUMERIC_TUTORIAL_STAGES) {
-        expect(sections[stage].steps.every(step => !/^\d+\./.test(step.title[locale]))).toBe(true)
-      }
+  it('keeps the first guided path focused on construction, MNIST, training and drawing', () => {
+    const sections=NUMERIC_TUTORIALS['01'].sections
+    expect(sections.network.steps.map(step=>step.id)).toEqual(['01','02','03','04'])
+    expect(sections.data.steps.map(step=>step.id)).toEqual(['05'])
+    expect(sections.training.steps.map(step=>step.id)).toEqual(['09'])
+    expect(sections.observation.steps.map(step=>step.id)).toEqual(['curves'])
+    expect(sections.try.steps.map(step=>step.id)).toEqual(['11'])
+    for(const locale of locales) {
+      const model=sections.network.steps.map(step=>step.body[locale]).join(' ')
+      for(const width of ['784','256','128','64 → 10']) expect(model).toContain(width)
+      expect(model).toContain('ReLU')
+      expect(model).not.toContain('Adam')
+      expect(sections.data.steps.map(step=>step.body[locale]).join(' ')).toContain('MNIST')
+      expect(sections.try.steps[0].body[locale]).toMatch(/Effacer|Clear/)
     }
   })
 
-  it('uses the workshop controls to guide construction and defines batch size without unrelated dimensions', () => {
-    const tutorial = NUMERIC_TUTORIALS['01']
-    const constructionLabels = {
-      fr: ['+ Entrée', 'Nombre d’entrées', '+ Linéaire', 'Dimension d’entrée', 'Nombre de neurones', 'Sortie →', '← Entrée', '+ Activation', 'Fonction d’activation', 'relu'],
-      en: ['+ Input', 'Input features', '+ Linear', 'Input dimension', 'Number of neurons', 'Output →', '← Input', '+ Activation', 'Activation function', 'relu'],
-    }
-    for (const locale of locales) {
-      const construction = tutorial.sections.network.steps.map(step => step.body[locale]).join(' ')
-      for (const label of constructionLabels[locale]) expect(construction).toContain(label)
-      expect(tutorial.fields.batch_size[locale]).toContain('128')
-      expect(tutorial.fields.batch_size[locale]).not.toMatch(/pixel|circl|cercl/i)
-      expect(tutorial.fields.dataset[locale]).not.toMatch(/circl|cercl/i)
-    }
-    expect(tutorial.fields.batch_size.fr).toContain('mise à jour des poids')
-    expect(tutorial.fields.batch_size.en).toContain('weight update')
-  })
-
-  it('names the actual normalization choices and explains the digit pixel scale beside the field', () => {
-    expect(NUMERIC_NORMALIZATION_LABELS.unit).toEqual({ fr: 'Échelle unité (0 à 1)', en: 'Unit scale (0 to 1)' })
-    expect(NUMERIC_NORMALIZATION_LABELS.none).toEqual({ fr: 'Sans normalisation', en: 'No normalization' })
-    for (const tutorial of Object.values(NUMERIC_TUTORIALS)) {
-      for (const locale of locales) {
-        const hint = tutorial.fields.normalization[locale]
-        expect(hint).toContain(NUMERIC_NORMALIZATION_LABELS.unit[locale])
-        expect(hint).toContain(NUMERIC_NORMALIZATION_LABELS.none[locale])
-        expect(hint).toContain('255')
-      }
-      expect(tutorial.fields.normalization.fr).toContain('diviser par 255')
-      expect(tutorial.fields.normalization.en).toContain('dividing by 255')
+  it('describes the actual port-based construction without resurrecting a second connection form', () => {
+    for(const locale of locales) {
+      const model=NUMERIC_TUTORIALS['01'].sections.network.steps.map(step=>step.body[locale]).join(' ')
+      expect(model).toContain(locale==='fr'?'Sortie →':'Output →')
+      expect(model).toContain(locale==='fr'?'← Entrée':'← Input')
+      expect(model).toContain('relu')
+      expect(model).not.toMatch(/connect button|bouton Relier/i)
+      const batch=NUMERIC_TUTORIALS['01'].fields.batch_size[locale]
+      expect(batch).toContain('64')
+      expect(batch).not.toMatch(/pixel|circl|cercl/i)
     }
   })
 
-  it('adapts recommendations to the learning exercise without selecting them', () => {
-    expect(NUMERIC_TUTORIALS['01'].fields.optimizer.fr).toContain('Adam')
-    expect(NUMERIC_TUTORIALS['02'].fields.optimizer.fr).toContain('SGD')
-    expect(NUMERIC_TUTORIALS['02'].fields.learning_rate.fr).toContain('0,05')
+  it('keeps normalization choices available while explaining the fixed first-lesson scaling directly', () => {
+    expect(NUMERIC_NORMALIZATION_LABELS.unit).toEqual({fr:'Échelle unité (0 à 1)',en:'Unit scale (0 to 1)'})
+    expect(NUMERIC_NORMALIZATION_LABELS.none).toEqual({fr:'Sans normalisation',en:'No normalization'})
+    for(const tutorial of Object.values(NUMERIC_TUTORIALS)) for(const locale of locales) {
+      expect(tutorial.fields.normalization[locale]).toContain('255')
+      expect(tutorial.fields.normalization[locale]).toContain('0')
+      expect(tutorial.fields.normalization[locale]).toContain('1')
+    }
+  })
+
+  it('specifies the guided optimizer and budget without turning reading material into presets', () => {
+    expect(NUMERIC_TUTORIALS['01'].fields.optimizer.en).toContain('Adam')
+    expect(NUMERIC_TUTORIALS['01'].fields.learning_rate.en).toContain('0.001')
+    expect(NUMERIC_TUTORIALS['02'].fields.optimizer.en).toContain('SGD')
     expect(NUMERIC_TUTORIALS['02'].fields.learning_rate.en).toContain('0.05')
-    expect(NUMERIC_TUTORIALS['01'].fields.seed.fr).toContain('découpage')
-    expect(NUMERIC_TUTORIALS['01'].fields.seed.en).toContain('split')
-    for (const locale of locales) {
-      expect(NUMERIC_TUTORIALS['01'].fields.epochs[locale]).toContain('20')
-      expect(NUMERIC_TUTORIALS['01'].fields.batch_size[locale]).toContain('128')
-      expect(NUMERIC_TUTORIALS['01'].fields.learning_rate[locale]).toContain(locale === 'fr' ? '0,001' : '0.001')
-      expect(NUMERIC_TUTORIALS['01'].fields.seed[locale]).toContain('42')
-      for (const id of ['02', '03', '04']) {
-        expect(NUMERIC_TUTORIALS[id].fields.epochs[locale]).toContain('3')
-        expect(NUMERIC_TUTORIALS[id].fields.batch_size[locale]).toContain('64')
-      }
-    }
-    expect(NUMERIC_TUTORIALS['03'].fields.dataset.fr).toContain('dessin personnel')
-    expect(CHAPTERS.find(chapter => chapter.id === '04')!.experiments.fr.join(' ')).toContain('0,2 dans « Probabilité de dropout »')
-    for (const tutorial of Object.values(NUMERIC_TUTORIALS)) {
-      expect(tutorial.fields.device.fr).toContain('CPU')
-      expect(tutorial.fields.device.fr).toContain('CUDA GPU')
+    for(const tutorial of Object.values(NUMERIC_TUTORIALS)) {
+      expect(tutorial.fields.epochs.en).toContain('3')
       expect(tutorial.fields.device.en).toContain('CPU')
-      expect(tutorial.fields.device.en).toContain('CUDA GPU')
+      expect(tutorial.fields.device.en).toContain('CUDA')
+      expect(tutorial).not.toHaveProperty('graph')
+      expect(tutorial).not.toHaveProperty('training')
     }
   })
 
-  it('focuses the first chapter on handwritten MNIST digits and its official test split', () => {
-    const tutorial=NUMERIC_TUTORIALS['01']
-    for(const locale of locales){
+  it('uses classic MNIST and retains its separate official test images across all four chapters', () => {
+    for(const id of ['01','02','03','04']) for(const locale of locales) {
+      const tutorial=NUMERIC_TUTORIALS[id]
       expect(tutorial.fields.dataset[locale]).toContain('MNIST')
-      expect(tutorial.fields.dataset[locale]).not.toMatch(/fashion|vêtements|clothing/i)
-      expect(tutorial.fields.train_fraction[locale]).toContain(locale==='fr'?'54 000':'54,000')
-      expect(tutorial.fields.validation_fraction[locale]).toContain(locale==='fr'?'6 000':'6,000')
+      expect(tutorial.fields.dataset[locale]).not.toMatch(/fashion|clothing|vêtements/i)
       expect(tutorial.fields.test_fraction[locale]).toContain(locale==='fr'?'10 000':'10,000')
     }
-    expect(NUMERIC_TUTORIALS['02'].fields.normalization.fr).toContain('diviser par 255')
-    expect(NUMERIC_TUTORIALS['02'].fields.batch_size.fr).toContain('64')
-    for (const id of ['02','03','04']) {
-      expect(NUMERIC_TUTORIALS[id].sections.network.steps.map(step => step.body.fr).join(' ')).toContain('784')
-      expect(NUMERIC_TUTORIALS[id].sections.network.steps.map(step => step.body.en).join(' ')).toContain('784')
-      expect(NUMERIC_TUTORIALS[id].fields.test_fraction.en).toContain('10,000')
-    }
+    expect(NUMERIC_TUTORIALS['01'].fields.train_fraction.fr).toContain('54 000')
+    expect(NUMERIC_TUTORIALS['01'].fields.validation_fraction.fr).toContain('6 000')
   })
 
-  it('keeps the recommended four-layer MLP consistent when it is rebuilt in later numeric chapters', () => {
-    for (const locale of locales) {
-      const first = NUMERIC_TUTORIALS['01'].sections.network.steps
-      expect(first[1].title[locale]).toContain('256')
-      expect(first[2].body[locale]).toContain('256 → 128')
-      expect(first[2].body[locale]).toContain('128 → 64')
-      expect(first[3].body[locale]).toContain('64 → 10')
-      const second = NUMERIC_TUTORIALS['02'].sections.network.steps.map(step => step.body[locale]).join(' ')
-      for (const dimensions of ['784 → 256', '256 → 128', '128 → 64', '64 → 10']) expect(second).toContain(dimensions)
-      for (const id of ['03', '04']) {
-        expect(NUMERIC_TUTORIALS[id].sections.network.steps[0].body[locale]).toContain('784 → 256 → 128 → 64 → 10')
-      }
-      for (const tutorial of Object.values(NUMERIC_TUTORIALS)) {
-        const network = tutorial.sections.network.steps.map(step => step.body[locale]).join(' ')
-        expect(network).not.toMatch(/64 → 16|16 → 10/)
+  it('keeps the full discovery recipe and saved-network guidance with an explicit rebuild fallback', () => {
+    for(const locale of locales) {
+      const model=NUMERIC_TUTORIALS['01'].sections.network.steps.map(step=>step.body[locale]).join(' ')
+      for(const dimensions of ['256 → 128','128 → 64','64 → 10'])expect(model).toContain(dimensions)
+      expect(model).toMatch(/784.*256/)
+      expect(NUMERIC_TUTORIALS['02'].sections.network.steps[0].body[locale]).toMatch(/chapitre 1|chapter 1/i)
+      for(const id of ['03','04']) {
+        expect(chapterActivity(id)!.setup[locale]).toMatch(/reprendre|reuse/i)
+        const fallback=NUMERIC_TUTORIALS[id].sections.network.steps.map(step=>step.body[locale]).join(' ')
+        expect(fallback).toContain('784 → 256 → 128 → 64 → 10')
+        expect(fallback).toContain('ReLU')
       }
     }
   })
 
-  it('places explicit training-only image variation instructions beside chapter-one data preparation in both languages', () => {
-    const tutorial = NUMERIC_TUTORIALS['01']
-    const variation = tutorial.sections.data.steps.find(step => step.id === 'variation')!
-    expect(variation.body.fr).toContain('Cocher « Varier les images pendant l’entraînement »')
-    expect(variation.body.en).toContain('Check “Vary images during training”')
-    for (const locale of locales) {
-      const body = variation.body[locale]
-      expect(body).toContain('−4')
-      expect(body).toContain('+4 pixels')
-      expect(body).toContain('−15°')
-      expect(body).toContain('+15°')
-      expect(body).toContain(locale === 'fr' ? '0,7 à 1,2' : '0.7 to 1.2')
-      expect(body).toContain(locale === 'fr' ? 'uniquement aux exemples d’entraînement' : 'only to training examples')
-      expect(body).toContain(locale === 'fr' ? 'validation et de test conservent leurs pixels' : 'Validation and test images keep their pixels')
-      expect(body).toContain(locale === 'fr' ? 'dessin libre est transmis au modèle sans transformation' : 'Freehand drawings are sent to the model without transformation')
-      expect(tutorial.sections.network.steps.some(step => step.body[locale].includes('−15°'))).toBe(false)
+  it('does not ask beginners to toggle away the essential image variations', () => {
+    for(const locale of locales) {
+      const text=Object.values(NUMERIC_TUTORIALS['01'].sections).flatMap(section=>section.steps.map(step=>step.body[locale])).join(' ')
+      expect(text).not.toMatch(/Cocher « Varier|Check “Vary/)
+      expect(text).not.toMatch(/Fashion-MNIST/i)
+      expect(NUMERIC_TUTORIALS['01'].sections.try.steps[0].body[locale]).toMatch(/prédiction|prediction/i)
     }
   })
-
 })

@@ -453,7 +453,7 @@ def export(id: str):
 
 
 def build_export(path, checkpoint, record):
-    with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+    with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
         archive.write(checkpoint, 'checkpoint.pt')
         archive.writestr('manifest.json', json.dumps(dict(schema_version=1, run_id=record['id'],
             family=record.get('family', 'classification'),
