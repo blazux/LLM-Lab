@@ -154,26 +154,28 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
   })
 
   it('preserves four explicit 1024-neuron layers with no connections when saving before a requested training run',async()=>{
+    const project=configuredProject();project.graph={nodes:[],edges:[]};store(project)
     const view=render(<CurriculumLab chapterId="01"/>)
+    const construction=within(document.getElementById('numeric-network')!)
+    const editor=within(document.getElementById('numeric-editor')!)
+    const addLinear=construction.getByRole('button',{name:'+ Linéaire'})
     for(let i=0;i<4;i++){
-      fireEvent.click(screen.getByRole('button',{name:'+ Linéaire'}))
-      fireEvent.change(screen.getByLabelText('Dimension d’entrée'),{target:{value:'1024'}})
-      fireEvent.change(screen.getByLabelText('Nombre de neurones'),{target:{value:'1024'}})
+      fireEvent.click(addLinear)
+      fireEvent.change(editor.getByLabelText('Dimension d’entrée'),{target:{value:'1024'}})
+      fireEvent.change(editor.getByLabelText('Nombre de neurones'),{target:{value:'1024'}})
     }
-    fireEvent.change(screen.getByLabelText('Époques'),{target:{value:'3'}})
-    fireEvent.change(screen.getByLabelText('Taille de batch'),{target:{value:'64'}})
-    fireEvent.change(screen.getByLabelText('Taux d’apprentissage'),{target:{value:'.001'}})
-    fireEvent.change(screen.getByLabelText('Périphérique'),{target:{value:'cpu'}})
-    fireEvent.click(screen.getByRole('button',{name:'Entraîner'}))
+    fireEvent.click(within(document.getElementById('chapter-step-3')!).getByRole('button',{name:'Entraîner'}))
     await waitFor(()=>expect(api.startEducationRun).toHaveBeenCalledTimes(1))
+    expect(api.saveEducationProject).toHaveBeenCalledTimes(1)
     const saved=vi.mocked(api.saveEducationProject).mock.calls[0][0]
     expect(saved.graph.nodes).toHaveLength(4)
     expect(saved.graph.edges).toEqual([])
     expect(saved.graph.nodes.every(node=>node.params.in_features===1024&&node.params.out_features===1024)).toBe(true)
+    expect(vi.mocked(api.startEducationRun).mock.calls[0][0].graph).toEqual(saved.graph)
     view.unmount();render(<CurriculumLab chapterId="01"/>)
     expect(draft().graph).toEqual(saved.graph)
-    expect(screen.getAllByLabelText(/^Sélectionner la couche \d+\. Couche linéaire$/)).toHaveLength(4)
-    expect((screen.getByLabelText('Époques') as HTMLInputElement).value).toBe('3')
+    expect(within(document.getElementById('numeric-network')!).getAllByLabelText(/^Sélectionner la couche \d+\. Couche linéaire$/)).toHaveLength(4)
+    expect((within(document.getElementById('chapter-step-3')!).getByLabelText('Époques') as HTMLInputElement).value).toBe('3')
   })
 
   it('changes the full workshop language without altering the configured model',()=>{
