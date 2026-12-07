@@ -43,20 +43,20 @@ const construction: Record<number, Localized<string[]>> = {
     ['Après préparation du nouveau corpus, reporter sa taille V dans l’embedding de tokens et dans la sortie Linéaire 16 → V, et garder le même contexte dans les données et Tokens.', 'After preparing the new corpus, enter its size V in the token embedding and the Linear 16 → V output, retaining the same context length in data and Tokens.'],
   ),
   13: lines(
-    ['Conserver le réseau et les données du chapitre 12 pour suivre l’effet du budget et du programme de taux d’apprentissage.', 'Retain the chapter 12 network and data to follow the effect of the budget and learning rate schedule.'],
-    ['Une première expérience peut utiliser 2 microbatches par mise à jour, un budget de 20 mises à jour et un warmup de 2 mises à jour.', 'A first experiment can use 2 microbatches per update, a budget of 20 updates and a warmup of 2 updates.'],
+    ['Conserver le réseau et les données du chapitre 12. Fixer un budget total de 20 mises à jour, une accumulation de 1 et un taux constant de 0,003.', 'Retain the chapter 12 network and data. Set a total budget of 20 updates, accumulation 1 and constant learning rate 0.003.'],
+    ['Suivre le compteur de mises à jour et les tokens traités. L’accumulation et les programmes de taux sont des explorations facultatives.', 'Follow update counts and processed tokens. Accumulation and learning rate schedules are optional explorations.'],
   ),
   14: lines(
     ['Conserver une référence du chapitre 13, puis changer seulement GELU en ReLU dans le FFN pour une seconde expérience.', 'Retain a chapter 13 baseline, then change only GELU to ReLU in the FFN for a second experiment.'],
     ['Garder les mêmes documents, tokenizer, contexte, seed et budget pour comparer les pertes sur les mêmes cibles.', 'Retain the same documents, tokenizer, context, seed and budget to compare losses on the same targets.'],
   ),
   15: lines(
-    ['Dans le transformer 10, retirer la branche Positions et son addition, puis remplacer les LayerNorm par RMSNorm (largeur 16, epsilon 0,000001).', 'In transformer 10, remove the Positions branch and its addition, then replace LayerNorm layers with RMSNorm (width 16, epsilon 0.000001).'],
+    ['Dans le transformer 10, conserver les positions apprises, toutes les LayerNorm, l’attention et les résidus. Seule la transformation interne du FFN change.', 'In transformer 10, retain learned positions, every LayerNorm, attention and residual paths. Only the internal FFN transformation changes.'],
     ['Après la normalisation du FFN, créer deux Linéaires 16 → 32, appliquer SiLU à l’une et relier les deux branches aux ports a/b de Produit de porte.', 'After the FFN normalization, create two Linear 16 → 32 layers, apply SiLU to one, and connect both branches to Gated product ports a/b.'],
-    ['Projeter le produit par Linéaire 32 → 16 et le relier à l’addition résiduelle du FFN, en gardant la tête RMSNorm (16) → Linéaire 16 → V.', 'Project the product through Linear 32 → 16 and connect it to the FFN residual addition, retaining the RMSNorm (16) → Linear 16 → V head.'],
+    ['Projeter le produit par Linéaire 32 → 16 et le relier à l’addition résiduelle du FFN, en gardant la normalisation finale et la tête Linéaire 16 → V.', 'Project the product with Linear 32 → 16 and connect it to the FFN residual addition, retaining the final normalization and Linear 16 → V head.'],
   ),
   16: lines(
-    ['Dans le modèle 15, insérer RoPE sur Q et K après Séparer les têtes, avant les scores.', 'In model 15, insert RoPE on Q and K after Split heads, before scoring.'],
+    ['Dans le modèle 15, retirer la branche Positions et son addition ; l’embedding de tokens alimente maintenant directement le premier bloc. Insérer RoPE sur Q et K après Séparer les têtes, avant les scores.', 'In model 15, remove the Positions branch and its addition; token embeddings now feed the first block directly. Insert RoPE on Q and K after Split heads, before scoring.'],
     ['Régler chaque RoPE sur une dimension rotative de 4 et une base de 10 000, en gardant les 4 têtes et V sans rotation.', 'Set each RoPE to rotary width 4 and base 10,000, retaining 4 heads and leaving V unrotated.'],
   ),
   17: lines(
@@ -65,8 +65,7 @@ const construction: Record<number, Localized<string[]>> = {
   ),
   18: lines(
     ['Régler la fenêtre locale du masque du modèle 17 sur 4 : chaque requête peut lire sa position et les trois précédentes.', 'Set model 17’s mask local window to 4: each query can read its position and the preceding three.'],
-    ['Cliquer sur « Ajouter un étage identique » pour relier un second bloc attention + FFN au premier, avec ses propres paramètres.', 'Click “Add an identical stage” to connect a second attention + FFN block after the first, with its own parameters.'],
-    ['Vider la fenêtre et la taille de bloc du second masque pour une attention globale ; l’unique tête RMSNorm (16) → Linéaire 16 → V reste après ce second bloc.', 'Clear the second mask’s window and block size for global attention; the single RMSNorm (16) → Linear 16 → V head stays after that second block.'],
+    ['Conserver la profondeur, les données et tous les autres réglages pour comparer cette fenêtre à la référence globale. L’alternance de blocs locaux et globaux est une exploration facultative.', 'Retain depth, data and every other setting to compare this window with the global baseline. Alternating local and global blocks is an optional exploration.'],
   ),
   19: lines(
     ['Utiliser un modèle causal déjà entraîné du chapitre 18 et générer un même préfixe avec le protocole compact, d’abord sans cache puis avec cache K/V.', 'Use an already trained causal model from chapter 18 and generate from the same prefix with compact positioning, first without and then with a K/V cache.'],
@@ -83,7 +82,6 @@ const construction: Record<number, Localized<string[]>> = {
   ),
   22: lines(
     ['Conserver les quatre experts et le Top-k 2 du chapitre 21, puis comparer le coefficient d’équilibrage 0 à 0,01 en gardant le coefficient de perte z à 0.', 'Retain chapter 21’s four experts and Top-k 2, then compare balance coefficient 0 with 0.01 while retaining z-loss coefficient 0.'],
-    ['Pour étudier séparément une branche partagée, construire depuis la même normalisation Linéaire 16 → 32 → SiLU → Linéaire 32 → 16, puis additionner cette sortie au mélange avant le résidu.', 'To study a shared branch separately, build Linear 16 → 32 → SiLU → Linear 32 → 16 from the same normalization, then add its output to the mixture before the residual.'],
   ),
   23: lines(
     ['Dans le modèle 16, remplacer le chemin d’attention par Convolution causale (largeur 16, noyau 3, groupes 16), depuis la même normalisation, en gardant les résidus et le FFN.', 'In model 16, replace the attention path with Causal convolution (width 16, kernel 3, groups 16), from the same normalization, retaining the residual paths and FFN.'],
@@ -91,7 +89,7 @@ const construction: Record<number, Localized<string[]>> = {
     ['Relier Mémoire delta → Réunir les têtes → Linéaire 8 → 16 à l’addition résiduelle qui recevait l’ancienne attention.', 'Connect Delta memory → Merge heads → Linear 8 → 16 to the residual addition that previously received attention.'],
   ),
   24: lines(
-    ['Depuis le résidu qui suit la mémoire 23, ajouter RMSNorm (16), puis Q 16 → 16 à 4 têtes et K/V 16 → 8 à 2 têtes.', 'From the residual following chapter 23’s memory, add RMSNorm (16), then Q 16 → 16 with 4 heads and K/V 16 → 8 with 2 heads.'],
+    ['Depuis le résidu qui suit la mémoire 23, ajouter LayerNorm (16), puis Q 16 → 16 à 4 têtes et K/V 16 → 8 à 2 têtes.', 'From the residual following chapter 23’s memory, add LayerNorm (16), then Q 16 → 16 with 4 heads and K/V 16 → 8 with 2 heads.'],
     ['Appliquer RoPE (dimension 4, base 10 000) sur Q/K, répéter K/V deux fois, puis relier scores → masque causal → Softmax et mélange comme au chapitre 17.', 'Apply RoPE (width 4, base 10,000) on Q/K, repeat K/V twice, then connect scoring → causal mask → Softmax and mixing as in chapter 17.'],
     ['Réunir les têtes, projeter 16 → 16 et additionner à l’entrée de cette attention, puis relier cette somme au FFN conservé.', 'Merge heads, project 16 → 16 and add to this attention stage’s input, then connect the sum to the retained FFN.'],
   ),
@@ -108,11 +106,11 @@ const construction: Record<number, Localized<string[]>> = {
   27: lines(
     ['Depuis Tokens du modèle 16, créer une nouvelle table Embedding (V, 4), puis Linéaire 4 → 16 : cette branche porte l’identité du token.', 'From model 16’s Tokens, create a new Embedding (V, 4) table, then Linear 4 → 16: this branch carries token identity.'],
     ['Depuis le dernier résidu de largeur 16, créer Linéaire 16 → 16 → Sigmoid et multiplier cette porte par la nouvelle branche avec Produit de porte.', 'From the final width 16 residual, create Linear 16 → 16 → Sigmoid and multiply this gate by the new branch using Gated product.'],
-    ['Additionner le produit à ce résidu avant la tête RMSNorm (16) → Linéaire 16 → V.', 'Add the product to that residual before the RMSNorm (16) → Linear 16 → V head.'],
+    ['Additionner le produit à ce résidu avant la tête LayerNorm (16) → Linéaire 16 → V.', 'Add the product to that residual before the LayerNorm (16) → Linear 16 → V head.'],
   ),
   28: lines(
     ['Depuis l’embedding du modèle 27, créer deux flux : x1 est cet embedding et x2 est sa projection Linéaire 16 → 16, en retirant l’ancienne injection et le chemin d’attention.', 'From model 27’s embedding, create two streams: x1 is this embedding and x2 is its Linear 16 → 16 projection, removing the previous injection and attention path.'],
-    ['Additionner x1 et x2, puis appliquer RMSNorm (16) → Linéaire 16 → 32 → SiLU → Linéaire 32 → 16 pour obtenir une transformation commune u.', 'Add x1 and x2, then apply RMSNorm (16) → Linear 16 → 32 → SiLU → Linear 32 → 16 to obtain a shared transformation u.'],
+    ['Additionner x1 et x2, puis appliquer LayerNorm (16) → Linéaire 16 → 32 → SiLU → Linéaire 32 → 16 pour obtenir une transformation commune u.', 'Add x1 and x2, then apply LayerNorm (16) → Linear 16 → 32 → SiLU → Linear 32 → 16 to obtain a shared transformation u.'],
     ['Depuis chaque flux, créer une porte Linéaire 16 → 16 → Sigmoid, multiplier u par cette porte et ajouter le produit au flux correspondant ; additionner les deux flux mis à jour avant la tête de sortie.', 'From each stream, create a Linear 16 → 16 → Sigmoid gate, multiply u by that gate and add the product to its corresponding stream; add both updated streams before the output head.'],
   ),
   29: lines(
@@ -129,8 +127,8 @@ const construction: Record<number, Localized<string[]>> = {
     ['Pour Muon, essayer un momentum de 0,95, Nesterov activé et 5 itérations Newton–Schulz, en gardant la seed et le budget de la référence.', 'For Muon, try momentum 0.95, Nesterov enabled and 5 Newton–Schulz iterations, retaining the baseline seed and budget.'],
   ),
   32: lines(
-    ['Dans le modèle 16, remplacer la normalisation finale par Prédiction multi-token (largeur 16, vocabulaire V, horizon maximal 3, coefficient auxiliaire 0,2).', 'In model 16, replace the final normalization with Multi-token prediction (width 16, vocabulary V, maximum horizon 3, auxiliary coefficient 0.2).'],
-    ['Relier le dernier résidu à cette brique, puis à l’unique Linéaire 16 → V : la sortie principale prédit t+1 et les têtes auxiliaires t+2 et t+3.', 'Connect the final residual to this brick, then to the single Linear 16 → V: the main output predicts t+1 and auxiliary heads predict t+2 and t+3.'],
+    ['Dans le modèle 16, conserver la normalisation finale et insérer juste après Prédiction multi-token (largeur 16, vocabulaire V, horizon maximal 3). Saisir d’abord un coefficient auxiliaire de 0 pour la référence.', 'In model 16, retain the final normalization and insert Multi-token prediction directly after it (width 16, vocabulary V, maximum horizon 3). Start with auxiliary coefficient 0 for the baseline.'],
+    ['Relier la normalisation finale à cette brique, puis à l’unique Linéaire 16 → V : la sortie principale prédit t+1 et les têtes auxiliaires t+2 et t+3. Comparer ensuite au coefficient 0,2, avec le même graphe et le même budget.', 'Connect the final normalization to this brick, then to the single Linear 16 → V: the main output predicts t+1 and auxiliary heads predict t+2 and t+3. Then compare with coefficient 0.2 using the same graph and budget.'],
   ),
   33: lines(
     ['Choisir deux modèles déjà entraînés avec le même tokenizer et le même contexte : une cible et un brouillon plus petit.', 'Choose two already trained models with the same tokenizer and context: a target and a smaller draft.'],
@@ -167,5 +165,28 @@ export function languageConstruction(chapterId: string, locale: Locale, prepared
       [`Ajouter Linéaire (entrée ${width}, sortie 64) → ReLU → Linéaire (entrée 64, sortie ${vocabulary}). Relier Aplatir à cette chaîne. La sortie donne un score pour chacun des ${vocabulary} tokens possibles, sans softmax final.`, `Add Linear (input ${width}, output 64) → ReLU → Linear (input 64, output ${vocabulary}). Connect Flatten to this chain. The output gives one score for each of the ${vocabulary} possible tokens, without a final softmax.`],
     )[locale]
   }
-  return construction[Number(chapterId)]?.[locale] || []
+  if (Number(chapterId) === 6 && prepared?.vocabSize && prepared?.contextLength) {
+    const size = prepared.vocabSize, context = prepared.contextLength
+    return lines(
+      [`Reprendre le réseau du chapitre 05. Remplacer One-hot par Embedding : saisir ${size} dans « Taille du vocabulaire » et 16 dans « Dimension des embeddings ». Garder le contexte ${context} dans les données et Tokens.`, `Reuse the chapter 05 network. Replace One-hot with Embedding: enter ${size} in “Vocabulary size” and 16 in “Embedding dimension”. Keep context length ${context} in the data and Tokens.`],
+      [`Garder Aplatir : ${context} positions × 16 coordonnées donnent ${context * 16} valeurs. Régler la suite sur Linéaire ${context * 16} → 64 → ReLU → Linéaire 64 → ${size}.`, `Keep Flatten: ${context} positions × 16 coordinates give ${context * 16} values. Set the following layers to Linear ${context * 16} → 64 → ReLU → Linear 64 → ${size}.`],
+    )[locale]
+  }
+  const instructions = construction[Number(chapterId)]?.[locale] || []
+  if (!prepared?.vocabSize) {
+    const needsVocabulary = instructions.some(line => /(?:vocabulaire |vocabulary |Embedding \(|→ )V\b/.test(line))
+    return needsVocabulary ? [locale === 'fr'
+      ? 'Reprendre la référence et préparer les textes à l’étape 1. Les dimensions exactes de construction apparaîtront ici avec la taille du vocabulaire obtenue.'
+      : 'Reuse the baseline and prepare texts in step 1. Exact construction dimensions will appear here with the resulting vocabulary size.'] : instructions
+  }
+  const size = String(prepared.vocabSize)
+  // Vocabulary dimensions only: the V projection in Q/K/V keeps its name.
+  return instructions.map(line => line
+    .replace(/(vocabulaire |vocabulary |taille |size )V\b/g, `$1${size}`)
+    .replace(/(Embedding \()V(?=,)/g, `$1${size}`)
+    .replace(/(→ )V\b/g, `$1${size}`)
+    .replace(/\ble V obtenu\b/g, `la taille ${size}`)
+    .replace(/\bthe resulting V\b/g, size)
+    .replace(/\bwith the V from the prepared corpus\b/g, `using vocabulary size ${size}`)
+    .replace(/\bavec le V du corpus préparé\b/g, `avec un vocabulaire de ${size} tokens`))
 }

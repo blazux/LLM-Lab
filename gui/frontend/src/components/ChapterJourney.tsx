@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { CHAPTERS, type Chapter, type Locale } from '../content/curriculum'
 import { CHAPTER_ONE_CONCLUSION } from '../content/numeric-tutorial'
 import { CHAPTER_CONCLUSIONS } from '../content/chapter-conclusions'
+import { ChapterExplorations } from './ChapterActivityGuide'
 
 export interface JourneyStep {
   id: string
@@ -55,7 +56,7 @@ export function ChapterStep({ number, title, children }: { number: number; title
 }
 
 export function ChapterJourneyNav({ locale, steps }: { locale: Locale; steps: JourneyStep[] }) {
-  const links = [{ id: 'chapter-introduction', shortTitle: 'Introduction' }, ...steps, { id: 'chapter-conclusion', shortTitle: 'Conclusion' }]
+  const links = [{ id: 'chapter-introduction', shortTitle: 'Introduction' }, { id: 'chapter-experiment', shortTitle: locale === 'fr' ? 'Expérience guidée' : 'Guided experiment' }, ...steps, { id: 'chapter-conclusion', shortTitle: 'Conclusion' }, { id: 'chapter-exploration', shortTitle: locale === 'fr' ? 'Exploration facultative' : 'Optional exploration' }]
   return <nav aria-label={locale === 'fr' ? 'Parcours du chapitre' : 'Chapter journey'} className="mb-5 flex flex-wrap gap-x-4 gap-y-2 text-xs text-cyan-200">
     {links.map(({ id, shortTitle }) => <a key={id} href={`#${id}`} onClick={event => {
       event.preventDefault()
@@ -72,5 +73,6 @@ export function ChapterConclusion({ chapter, locale, onNext }: { chapter: Chapte
     <h2 id="chapter-conclusion-title" className="text-lg font-semibold">Conclusion</h2>
     <div className="mt-3 space-y-2 text-sm leading-relaxed text-slate-300">{(conclusion?.paragraphs || []).map((paragraph, index) => <p key={index}>{paragraph[locale]}</p>)}</div>
     {next && onNext && <button className="mt-4 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 hover:border-cyan-400" onClick={() => onNext(next.id)}>{t('Chapitre', 'Chapter')} {next.number} — {next.title[locale]} →</button>}
+    <ChapterExplorations chapterId={chapter.id} locale={locale}/>
   </section>
 }

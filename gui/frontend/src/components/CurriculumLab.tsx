@@ -1,3 +1,4 @@
+import { GuidedExperiment, ExperimentReadout } from './ChapterActivityGuide'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactFlow, { Background, Handle, Position, applyNodeChanges, applyEdgeChanges, type NodeProps, type Connection } from 'reactflow'
 import 'reactflow/dist/style.css'
@@ -747,6 +748,7 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
       {chapter.availability === 'planned' ? <section className={panel}><h2 className="text-xl">{t('Chapitre à venir', 'Chapter coming later')}</h2><p className="mt-3 text-slate-300">{chapter.objective[locale]}</p></section> : <>
       <div id="chapter-introduction" className="scroll-mt-4"><h2 className="mb-3 text-lg font-semibold">Introduction</h2><ChapterIntroduction key={chapter.id} chapter={chapter} locale={locale} section="all"/></div>
       <ChapterJourneyNav locale={locale} steps={journeySteps}/>
+      <GuidedExperiment chapterId={chapter.id} locale={locale}/>
       {!tutorial&&chapter.number<5&&<section className="mb-5 grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"><div className={panel}><h2 className="text-lg font-semibold">{chapter.learning?t('Construire pas à pas','Build step by step'):t('À construire', 'What to build')}</h2>{!chapter.learning&&<p className="mt-2 text-sm text-slate-300">{chapter.objective[locale]}</p>}<p className="mt-2 text-xs text-slate-400">{t('Prérequis conseillés', 'Suggested prerequisites')}: {chapter.prerequisites.length ? chapter.prerequisites.map(id => CHAPTERS.find(item => item.id === id)?.title[locale]).join(' · ') : t('aucun', 'none')}</p><ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-300">{chapter.instructions[locale].map((instruction, i) => <li key={i}>{instruction}</li>)}</ol></div><div className={panel}>{(['data','observations','experiments','usage'] as const).map((key, i) => <details key={key} className="border-b border-slate-800 py-2 last:border-0"><summary className="cursor-pointer text-sm text-cyan-200">{[t('Choisir et préparer les données', 'Choose and prepare data'),t('Ce que les observations montrent', 'What observations show'),t('Pistes à essayer', 'Things to try'),t('Utiliser le modèle', 'Use the model')][i]}</summary><ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-slate-400">{chapter[key][locale].map((line, j) => <li key={j}>{line}</li>)}</ul></details>)}</div></section>}
       {chapter.number >= 5 ? <LanguageWorkshop key={chapter.id} chapterId={chapter.id} locale={locale} conclusion={<ChapterConclusion chapter={chapter} locale={locale} onNext={openChapter}/>}/> : <>
       {needsMnist?<section className={panel}>
@@ -764,24 +766,24 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
           <ChapterStep number={1} title={journeySteps[0].title}>{chapterOneModelPreparation}</ChapterStep>
           <ChapterStep number={2} title={journeySteps[1].title}><LearningData dataset={project.task.dataset} locale={locale} onSelect={chooseLearningData} disabled={running||startingTraining||busy}/></ChapterStep>
           <ChapterStep number={3} title={journeySteps[2].title}><div className="grid grid-cols-[minmax(330px,.9fr)_minmax(0,1.3fr)] items-start gap-3">{learningControls}{learningCurves}</div></ChapterStep>
-          <ChapterStep number={4} title={journeySteps[3].title}>{learningTest}</ChapterStep>
+          <ChapterStep number={4} title={journeySteps[3].title}><ExperimentReadout chapterId={chapter.id} locale={locale}/>{learningTest}</ChapterStep>
         </>:<>
           <ChapterStep number={1} title={journeySteps[0].title}>{learningNetwork}</ChapterStep>
           <div className="grid grid-cols-[minmax(330px,.9fr)_minmax(0,1.3fr)] items-start gap-3">
             <ChapterStep number={2} title={journeySteps[1].title}>{learningControls}</ChapterStep>
             <ChapterStep number={3} title={journeySteps[2].title}>{learningCurves}</ChapterStep>
           </div>
-          <ChapterStep number={4} title={journeySteps[3].title}>{learningReplay}</ChapterStep>
+          <ChapterStep number={4} title={journeySteps[3].title}><ExperimentReadout chapterId={chapter.id} locale={locale}/>{learningReplay}</ChapterStep>
         </>}
       </>:chapter.id==='03'?<>
         <ChapterStep number={1} title={journeySteps[0].title}>{studyReuse}</ChapterStep>
         <ChapterStep number={2} title={journeySteps[1].title}>{collectionView}</ChapterStep>
         <ChapterStep number={3} title={journeySteps[2].title}><div className="grid grid-cols-[minmax(330px,.9fr)_minmax(0,1.3fr)] items-start gap-3">{studyControls}{studyCurves}</div></ChapterStep>
-        <ChapterStep number={4} title={journeySteps[3].title}><div className="space-y-3">{classResults}{learningTest}</div></ChapterStep>
+        <ChapterStep number={4} title={journeySteps[3].title}><ExperimentReadout chapterId={chapter.id} locale={locale}/><div className="space-y-3">{classResults}{learningTest}</div></ChapterStep>
       </>:<>
         <ChapterStep number={1} title={journeySteps[0].title}>{studyReuse}</ChapterStep>
         <ChapterStep number={2} title={journeySteps[1].title}>{variantView}</ChapterStep>
-        <ChapterStep number={3} title={journeySteps[2].title}><div className="grid grid-cols-[minmax(330px,.9fr)_minmax(0,1.3fr)] items-start gap-3">{studyControls}{studyCurves}</div></ChapterStep>
+        <ChapterStep number={3} title={journeySteps[2].title}><ExperimentReadout chapterId={chapter.id} locale={locale}/><div className="grid grid-cols-[minmax(330px,.9fr)_minmax(0,1.3fr)] items-start gap-3">{studyControls}{studyCurves}</div></ChapterStep>
         <ChapterStep number={4} title={journeySteps[3].title}>{learningTest}</ChapterStep>
       </>}
       <ChapterConclusion chapter={chapter} locale={locale} onNext={openChapter}/>

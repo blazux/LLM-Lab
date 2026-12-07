@@ -80,7 +80,7 @@ export default function LessonMechanismObservation({ chapterId, observation, res
   const chapter = Number(chapterId)
   const operationLabels: Record<string, string> = languageOperationLabels(t)
   const layers: Record<string, any>[] = Array.isArray(observation?.layers) ? observation!.layers : []
-  const kinds: Record<number, string[]> = { 6:['embedding'], 8:['attention_scores','causal_mask','softmax','attention_mix'], 9:['softmax','positions','split_heads','merge_heads'], 10:['layer_norm','add'], 15:['rms_norm','multiply'], 16:['rope'], 17:['repeat_kv'], 18:['causal_mask'], 21:['top_k','expert_bank'], 22:['top_k','expert_bank'], 23:['delta_rule','causal_conv'], 24:['delta_rule','softmax'], 25:['latent_expand'], 27:['embedding','add'], 28:['add','multiply'], 29:['ngram_lookup'], 30:['selected_attention','block_indexer'], 31:['linear'], 32:['mtp'] }
+  const kinds: Record<number, string[]> = { 6:['embedding'], 8:['attention_scores','causal_mask','softmax','attention_mix'], 9:['softmax','positions','split_heads','merge_heads'], 10:['layer_norm','add'], 15:['layer_norm','rms_norm','multiply'], 16:['rope'], 17:['repeat_kv'], 18:['causal_mask'], 21:['top_k','expert_bank'], 22:['top_k','expert_bank'], 23:['delta_rule','causal_conv'], 24:['delta_rule','softmax'], 25:['latent_expand'], 27:['embedding','multiply','add'], 28:['add','multiply'], 29:['ngram_lookup'], 30:['selected_attention','block_indexer'], 31:['linear'], 32:['mtp'] }
   const focus = kinds[chapter] || getLanguageLesson(chapterId).observationKinds
   const candidates = layers.filter(layer => focus.includes(layer.kind))
   const [selectedId, setSelectedId] = useState('')

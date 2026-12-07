@@ -1,3 +1,4 @@
+import { ExperimentReadout } from './ChapterActivityGuide'
 import { useEffect, useRef, useState } from 'react'
 import { CHAPTERS, type Locale } from '../content/curriculum'
 import * as api from '../services/education'
@@ -182,6 +183,6 @@ export default function LanguageRuntimeLesson({ chapterId, run, runs, locale, on
     </fieldset>
     </div></ChapterStep>
     <ChapterStep number={3} title={steps[2]?.title || t('Étape 3 — Exécuter', 'Step 3 — Execute')}><div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/40 p-4"><button className={button} disabled={busy || !ready || !prompt.trim() || speculation && !draftId} onClick={execute}>{busy ? t('Expérience en cours…', 'Experiment in progress…') : t('Lancer l’expérience', 'Run experiment')}</button><span className="text-xs text-slate-400" role="status">{busy ? t('Calcul sur le backend', 'Computing on the backend') : report ? t('Expérience terminée', 'Experiment complete') : t('Génération gloutonne · seed 42', 'Greedy generation · seed 42')}</span></div></ChapterStep>
-    <ChapterStep number={4} title={steps[3]?.title || t('Étape 4 — Observer', 'Step 4 — Observe')}><div className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">{report && run ? speculation ? <SpeculationResult report={report} run={run} locale={locale}/> : <ProfileResult report={report} cacheLesson={cacheLesson} locale={locale}/> : <p className="text-sm text-slate-400">{busy ? t('Les résultats apparaîtront à la fin du calcul.', 'Results will appear when computation finishes.') : t('Lancer l’expérience pour observer les résultats.', 'Run the experiment to observe the results.')}</p>}</div></ChapterStep>
+    <ChapterStep number={4} title={steps[3]?.title || t('Étape 4 — Observer', 'Step 4 — Observe')}><ExperimentReadout chapterId={chapterId} locale={locale}/><div className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">{report && run ? speculation ? <SpeculationResult report={report} run={run} locale={locale}/> : <ProfileResult report={report} cacheLesson={cacheLesson} locale={locale}/> : <p className="text-sm text-slate-400">{busy ? t('Les résultats apparaîtront à la fin du calcul.', 'Results will appear when computation finishes.') : t('Lancer l’expérience pour observer les résultats.', 'Run the experiment to observe the results.')}</p>}</div></ChapterStep>
   </>
 }

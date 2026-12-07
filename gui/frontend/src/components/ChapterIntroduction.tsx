@@ -1,3 +1,4 @@
+import ChapterConceptVisual from './ChapterConceptVisual'
 import type { Chapter, Locale } from '../content/curriculum'
 import { chapterTeaching } from '../content/chapter-teaching'
 import { LEARNING_CONCEPTS } from '../content/learning-concepts'
@@ -74,7 +75,7 @@ export default function ChapterIntroduction({ chapter, locale, section = 'all' }
         {teaching?<article>
           <h3 className="text-base font-semibold text-cyan-200">{teaching.concept.title[locale]}</h3>
           <p className="mt-2 text-sm leading-relaxed text-slate-300">{teaching.concept.body[locale]}</p>
-          <p className="mt-2 text-sm leading-relaxed text-slate-400"><span className="font-medium text-slate-200">{t('Technique étudiée : ','Technique being studied: ')}</span>{teaching.technique[locale]}</p>
+          <p className="mt-2 text-sm leading-relaxed text-slate-400"><span className="font-medium text-slate-200">{t('Technique étudiée : ','Technique being studied: ')}</span>{teaching.technique[locale]}</p><ChapterConceptVisual chapterId={chapter.id} locale={locale}/>
         </article>:discovered.map(concept=><article key={concept.id}>
           <h3 className="text-base font-semibold text-cyan-200">{concept.title[locale]}</h3>
           <p className="mt-2 text-sm leading-relaxed text-slate-300">{concept.summary[locale]}</p>
