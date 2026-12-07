@@ -9,9 +9,7 @@ const lines = (...pairs: Pair[]): Localized<string[]> => ({
 /** Construction guidance for the model used by each lesson; it never edits the graph. */
 const construction: Record<number, Localized<string[]>> = {
   5: lines(
-    ['Relier Tokens (contexte 8) → One-hot (vocabulaire V) → Aplatir : V est la taille du vocabulaire affichée après préparation des données.', 'Connect Tokens (context 8) → One-hot (vocabulary V) → Flatten: V is the vocabulary size reported after data preparation.'],
-    ['One-hot crée V valeurs par position. Aplatir met les 8 positions bout à bout, dans leur ordre, pour que le MLP lise tout le contexte dans un vecteur de 8 × V valeurs.', 'One-hot creates V values per position. Flatten places the 8 positions end to end, in order, so the MLP reads the whole context as one vector of 8 × V values.'],
-    ['Ajouter Linéaire (8 × V) → 64 → ReLU → Linéaire 64 → V : ces derniers scores prédisent le prochain caractère, sans softmax final.', 'Add Linear (8 × V) → 64 → ReLU → Linear 64 → V: these final scores predict the next character, without a final softmax.'],
+    ['Choisir les textes à l’étape 1 et attendre la préparation des exemples. Les dimensions à saisir seront indiquées ici à partir du vocabulaire obtenu.', 'Choose the texts in step 1 and wait for examples to be prepared. The dimensions to enter will appear here using the resulting vocabulary.'],
   ),
   6: lines(
     ['Dans le réseau du chapitre 05, remplacer One-hot par Embedding (vocabulaire V, dimension 16), en gardant Tokens 8 et Aplatir.', 'In the chapter 05 network, replace One-hot with Embedding (vocabulary V, width 16), retaining Tokens 8 and Flatten.'],
@@ -160,6 +158,14 @@ const construction: Record<number, Localized<string[]>> = {
   ),
 }
 
-export function languageConstruction(chapterId: string, locale: Locale): string[] {
+export function languageConstruction(chapterId: string, locale: Locale, prepared?: { vocabSize?: number; contextLength?: number }): string[] {
+  if (Number(chapterId) === 5 && prepared && [prepared.vocabSize, prepared.contextLength].every(value => typeof value === 'number' && Number.isSafeInteger(value) && value > 0)) {
+    const vocabulary = prepared.vocabSize!, context = prepared.contextLength!, width = context * vocabulary
+    return lines(
+      [`Ajouter Tokens et saisir ${context} dans « Longueur du contexte ». Ajouter One-hot et saisir ${vocabulary} dans « Taille du vocabulaire » : les textes préparés utilisent ${vocabulary} tokens différents. Relier Tokens → One-hot → Aplatir.`, `Add Tokens and enter ${context} in “Context length”. Add One-hot and enter ${vocabulary} in “Vocabulary size”: the prepared texts use ${vocabulary} distinct tokens. Connect Tokens → One-hot → Flatten.`],
+      [`One-hot produit ${vocabulary} valeurs pour chacune des ${context} positions. Aplatir les met bout à bout, dans leur ordre : ${context} × ${vocabulary} = ${width} valeurs pour le MLP.`, `One-hot produces ${vocabulary} values for each of the ${context} positions. Flatten places them end to end, in order: ${context} × ${vocabulary} = ${width} values for the MLP.`],
+      [`Ajouter Linéaire (entrée ${width}, sortie 64) → ReLU → Linéaire (entrée 64, sortie ${vocabulary}). Relier Aplatir à cette chaîne. La sortie donne un score pour chacun des ${vocabulary} tokens possibles, sans softmax final.`, `Add Linear (input ${width}, output 64) → ReLU → Linear (input 64, output ${vocabulary}). Connect Flatten to this chain. The output gives one score for each of the ${vocabulary} possible tokens, without a final softmax.`],
+    )[locale]
+  }
   return construction[Number(chapterId)]?.[locale] || []
 }

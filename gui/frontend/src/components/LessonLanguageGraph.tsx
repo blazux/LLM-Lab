@@ -40,18 +40,18 @@ const edgeKey = (edge: LanguageGraph['edges'][number]) => JSON.stringify([edge.s
 
 function LessonNode({ data, selected }: NodeProps) {
   return <div className={`w-[190px] rounded-xl border-2 bg-slate-900 p-2 text-slate-100 ${data.error?'border-rose-400':selected?'border-cyan-300':data.group?'border-cyan-900':'border-slate-700'}`}>
-    <button className="w-full text-left text-xs font-semibold text-cyan-100" onClick={event=>{event.stopPropagation();data.select()}}>{data.title}</button>
+    <button type="button" className="nodrag w-full text-left text-xs font-semibold text-cyan-100" aria-pressed={selected} onClick={event=>{event.stopPropagation();data.select()}}>{data.title}</button>
     <p className="mt-1 break-words font-mono text-[10px] text-slate-400">{data.summary}</p>
     {data.group&&<p className="mt-1 text-[10px] text-cyan-300">{data.expandLabel}</p>}
     <div className="mt-2 flex flex-wrap gap-1">
       {data.inputs.map((input:InputPort,index:number)=><div key={input.id} className="relative">
         <Handle id={input.id} type="target" position={Position.Left} style={{left:-10,top:11,opacity:.75}}/>
-        <button className={`${control} ${data.pending?'border-cyan-700':''}`} disabled={data.pendingDisplay===data.id} aria-label={`${input.label} · ${data.title}`} onClick={event=>{event.stopPropagation();data.connectInput(input)}}>{input.label}</button>
+        <button type="button" className={`nodrag ${control} ${data.pending?'border-cyan-700':''}`} disabled={data.pendingDisplay===data.id} aria-label={`${input.label} · ${data.title}`} onClick={event=>{event.stopPropagation();data.connectInput(input)}}>{input.label}</button>
       </div>)}
     </div>
     <div className="mt-2 flex flex-wrap justify-end gap-1">
       {data.outputs.map((output:OutputPort)=><div key={output.id} className="relative">
-        <button className={`${control} ${data.pendingSource===output.source?'border-cyan-300 bg-cyan-950':''}`} aria-pressed={data.pendingSource===output.source} aria-label={`${output.label} · ${data.title}`} onClick={event=>{event.stopPropagation();data.chooseOutput(output)}}>{output.label}</button>
+        <button type="button" className={`nodrag ${control} ${data.pendingSource===output.source?'border-cyan-300 bg-cyan-950':''}`} aria-pressed={data.pendingSource===output.source} aria-label={`${output.label} · ${data.title}`} onClick={event=>{event.stopPropagation();data.chooseOutput(output)}}>{output.label}</button>
         <Handle id={output.id} type="source" position={Position.Right} style={{right:-10,top:11,opacity:.75}}/>
       </div>)}
     </div>
@@ -132,7 +132,10 @@ export default function LessonLanguageGraph({graph,locale,chapterId,focusKinds,s
     if(removed.size)onGraphChange({...graph,edges:graph.edges.filter(edge=>!removed.has(edgeKey(edge)))})
     setSelectedEdge('')
   }
-  const positions=(changes:NodeChange[])=>{
+  const changeNodes=(changes:NodeChange[])=>{
+    const selection=changes.find((change):change is Extract<NodeChange,{type:'select'}>=>change.type==='select'&&change.selected)
+    const selectedDisplay=selection&&displayed.find(item=>item.id===selection.id)
+    if(selectedDisplay){setSelectedEdge('');onSelectNode(selectedDisplay.members[0])}
     const moved=changes.filter((change):change is Extract<NodeChange,{type:'position'}>=>change.type==='position'&&!!change.position)
     if(!moved.length)return
     const delta=new Map<string,{x:number;y:number}>()
@@ -146,11 +149,11 @@ export default function LessonLanguageGraph({graph,locale,chapterId,focusKinds,s
   const focusedGroup=groups.find(group=>group.nodeIds.includes(selectedNode||'')&&expanded(group))
   return <section aria-label={t('Construction du mécanisme','Mechanism construction')} className="min-w-0">
     {focusKinds.length>0&&<div role="toolbar" aria-label={t('Ajouter une opération','Add an operation')} className="mb-2 flex flex-wrap gap-2">{[...new Set(focusKinds)].map(kind=><button key={kind} className={control} onClick={()=>onAddNode(kind)}>+ {labels[kind]}</button>)}</div>}
-    <div className="mb-2 flex items-center gap-2 text-xs text-slate-400"><p className="flex-1">{pending?`${t('Sortie choisie','Selected output')} : ${sourceName(pending.source)}. ${t('Choisir son entrée d’arrivée.','Choose its destination input.')}`:t('Relier « Sortie → » à une entrée. Pour retirer une connexion : cliquer sur le trait, puis Suppr.','Connect “Output →” to an input. To remove a connection, click its line and press Delete.')}</p>{pending&&<button className={control} onClick={()=>{pendingRef.current=undefined;setPending(undefined)}}>{t('Annuler','Cancel')}</button>}</div>
+    <div className="mb-2 flex items-center gap-2 text-xs text-slate-400"><p className="flex-1">{pending?`${t('Sortie choisie','Selected output')} : ${sourceName(pending.source)}. ${t('Choisir son entrée d’arrivée.','Choose its destination input.')}`:t('Cliquer sur une brique pour modifier ses réglages à droite. Relier « Sortie → » à une entrée. Pour retirer une connexion : cliquer sur le trait, puis Suppr.','Click a brick to edit its settings on the right. Connect “Output →” to an input. To remove a connection, click its line and press Delete.')}</p>{pending&&<button className={control} onClick={()=>{pendingRef.current=undefined;setPending(undefined)}}>{t('Annuler','Cancel')}</button>}</div>
     <div tabIndex={0} className="relative h-[430px] overflow-hidden rounded-xl border border-slate-800 bg-slate-950" onKeyDown={event=>{
       if(selectedEdge&&['Delete','Backspace'].includes(event.key)){event.preventDefault();event.stopPropagation();removeEdge(selectedEdge)}
     }}>
-      <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onConnect={connect} onNodesChange={positions} onEdgesChange={(changes:EdgeChange[])=>{const choices=changes.filter((change):change is Extract<EdgeChange,{type:'select'}>=>change.type==='select');if(choices.length)setSelectedEdge(choices.find(change=>change.selected)?.id||'')}} onEdgeClick={(_,edge)=>setSelectedEdge(edge.id)} onPaneClick={()=>setSelectedEdge('')} deleteKeyCode={null} fitView minZoom={.12} maxZoom={1.6}>
+      <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onConnect={connect} onNodeClick={(_,node)=>node.data.select()} onNodesChange={changeNodes} onEdgesChange={(changes:EdgeChange[])=>{const choices=changes.filter((change):change is Extract<EdgeChange,{type:'select'}>=>change.type==='select');if(choices.length)setSelectedEdge(choices.find(change=>change.selected)?.id||'')}} onEdgeClick={(_,edge)=>setSelectedEdge(edge.id)} onPaneClick={()=>setSelectedEdge('')} nodeDragThreshold={3} deleteKeyCode={null} fitView minZoom={.12} maxZoom={1.6}>
         <Background gap={20} color="#233249"/><FlowControls/>
       </ReactFlow>
       {!nodes.length&&<p className="pointer-events-none absolute inset-0 flex items-center justify-center px-5 text-center text-sm text-slate-400">{t('Ajouter les opérations du mécanisme à construire.','Add the operations for the mechanism being built.')}</p>}
