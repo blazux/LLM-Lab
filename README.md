@@ -3,7 +3,7 @@
 **Learn how neural networks work by building and experimenting with them.**
 
 <p align="center">
-  <img src="assets/science.jpg" alt="LLM-Lab logo" width="200">
+  <img src="assets/image.png" alt="LLM-Lab logo" width="200">
 </p>
 
 LLM-Lab is a local learning and experimentation environment for neural networks
@@ -145,10 +145,16 @@ artifact contents and export verification.
 
 ## Saved projects, runs and exports
 
-Projects are saved by the Lab server in its configured data directory. Browsers
-connected to the same installation can open the same project links. Existing
-browser projects are imported on the first successful connection; a project
-already saved on the server takes precedence over an old browser copy.
+Chapter work and curriculum progress are saved automatically on the Lab server,
+including construction, data choices and training settings. Reopening a chapter
+restores its saved work and recorded experiments. A browser recovery copy keeps
+pending edits available if the server is temporarily unreachable. Restoring a
+model or report does not restart training or generation.
+
+Browsers connected to the same installation share its saved projects and progress.
+Independent projects previously kept in the browser are imported on the first
+successful connection; an existing server project takes precedence over that
+legacy copy. See the [interface guide](docs/interface.md) for storage details.
 
 The API stores its registry in `data/runs.sqlite3` and its default outputs under
 `data/runs/<run-id>/`. Set `LLMLAB_DATA_DIR` before startup to choose another

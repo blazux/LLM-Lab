@@ -4,12 +4,15 @@ import { CURRICULUM_THEMES } from '../content/curriculum-themes'
 interface Props {
   locale: Locale
   progress: Record<string, { visited?: boolean; attempts?: string[] }>
+  resumeChapterId?: string
   onOpen: (id: string) => void
 }
 
-export default function CurriculumIndex({ locale, progress, onOpen }: Props) {
+export default function CurriculumIndex({ locale, progress, resumeChapterId, onOpen }: Props) {
   const t = (fr: string, en: string) => locale === 'fr' ? fr : en
+  const resume=CHAPTERS.find(chapter=>chapter.id===resumeChapterId)
   return <div>
+    {resume&&<button className="mb-4 rounded-lg border border-cyan-800 bg-cyan-950/40 px-4 py-3 text-left text-sm text-cyan-100 hover:border-cyan-400" onClick={()=>onOpen(resume.id)}>{t('Reprendre','Continue')} · {resume.number}. {resume.title[locale]}</button>}
     <nav aria-label={t('Thèmes du cursus', 'Curriculum themes')} className="mb-5 flex flex-wrap gap-x-4 gap-y-2 text-xs text-cyan-200">
       {CURRICULUM_THEMES.map(theme => <a key={theme.id} href={`#curriculum-theme-${theme.id}`} className="rounded hover:text-cyan-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={event => {
         event.preventDefault()

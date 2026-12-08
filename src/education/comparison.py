@@ -46,6 +46,12 @@ def compare_runs(a, b):
     ra, rb = _result(a), _result(b)
     ta, tb = _training(a), _training(b)
     family_a, family_b = a.get('family', ra.get('family')), b.get('family', rb.get('family'))
+    # Classification may use training-only image variations. Their full data
+    # identities remain distinct, but clean evaluation can still use identical
+    # images and splits. Old records must retain the full-identity requirement.
+    evaluation_identity = (family_a == family_b == 'classification'
+                           and ra.get('evaluation_fingerprint') is not None
+                           and rb.get('evaluation_fingerprint') is not None)
     checks = {}
 
     def check(name, av, bv, required=False):
@@ -62,7 +68,7 @@ def compare_runs(a, b):
             if name == 'tokenizer_fingerprint':
                 return 'not_applicable:classification'
             if name == 'source_fingerprint':
-                return result.get('dataset_fingerprint')
+                return result.get('evaluation_fingerprint' if evaluation_identity else 'dataset_fingerprint')
             if name == 'output_mode':
                 return 'classification'
             if name == 'protocol':
@@ -70,8 +76,10 @@ def compare_runs(a, b):
         return None
 
     check('family', family_a, family_b, True)
+    if evaluation_identity:
+        check('evaluation_fingerprint', ra.get('evaluation_fingerprint'), rb.get('evaluation_fingerprint'), True)
     for name in ('dataset_fingerprint', 'tokenizer_fingerprint', 'source_fingerprint', 'output_mode', 'protocol', 'metric_definition'):
-        check(name, field(a, ra, name), field(b, rb, name), True)
+        check(name, field(a, ra, name), field(b, rb, name), name != 'dataset_fingerprint' or not evaluation_identity)
     # Preference losses depend on beta; sampled rewards also depend on the
     # generation policy and random stream used by evaluation.
     definition = field(a, ra, 'metric_definition')
@@ -112,4 +120,4 @@ def compare_runs(a, b):
                 checks=checks, config_differences=_differences(_config(a), _config(b)),
                 metrics_comparable=comparable,
                 perplexity_comparable=comparable and family_a != 'classification' and has_perplexity, metrics=metrics, warnings=warnings,
-                difference_definition='Metric delta is run B minus run A. Deltas require matching data, tokenizer, provenance and output protocol; budgets and hardware remain explicit experimental differences.')
+                difference_definition='Metric delta is run B minus run A. Deltas require matching evaluation data, tokenizer, provenance and output protocol; training data, budgets and hardware remain explicit experimental differences.')

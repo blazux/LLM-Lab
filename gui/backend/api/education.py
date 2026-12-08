@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, Response
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, ConfigDict, Field
 
-from education_store import DraftConflict, get_education_store
+from education_store import DraftConflict, StateConflict, get_education_store
 from education_process import ROOT, get_education_processes
 
 router = APIRouter()
@@ -155,6 +155,27 @@ class AcknowledgeAchievements(BaseModel):
     award_ids: list[str]
 
 
+class CurriculumStateChanges(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    expected_revision: int = Field(ge=0, strict=True)
+    changes: dict = Field(max_length=128)
+
+
+@router.get('/state')
+def curriculum_state():
+    return get_education_store().curriculum_state()
+
+
+@router.patch('/state')
+def update_curriculum_state(request: CurriculumStateChanges):
+    try:
+        return get_education_store().save_curriculum_state(request.changes, request.expected_revision)
+    except StateConflict as error:
+        raise HTTPException(409, dict(message='Saved curriculum progress changed in another client. Reload before saving.', current=error.current))
+    except ValueError as error:
+        raise HTTPException(422, str(error))
+
+
 @router.get('/achievements')
 def achievements():
     return get_education_store().achievement_catalog()
@@ -235,8 +256,10 @@ def update_project(id: str, request: EditDraft):
 
 
 @router.get('/runs')
-def runs(project_id: str | None = None):
-    return dict(runs=get_education_store().runs(project_id))
+def runs(project_id: str | None = None, chapter_id: str | None = None):
+    if chapter_id is not None and chapter_id not in {f'{number:02}' for number in range(1, 45)}:
+        raise HTTPException(422, 'Choose an existing curriculum chapter.')
+    return dict(runs=get_education_store().runs(project_id, chapter_id))
 
 
 @router.get('/comparisons')

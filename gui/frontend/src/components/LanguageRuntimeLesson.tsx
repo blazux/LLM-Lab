@@ -1,14 +1,28 @@
 import { ExperimentReadout } from './ChapterActivityGuide'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type SetStateAction } from 'react'
 import { CHAPTERS, type Locale } from '../content/curriculum'
 import * as api from '../services/education'
 import type { LanguageRun, LanguageRuntimeOptions } from '../services/education'
 import { ChapterStep, chapterJourneySteps } from './ChapterJourney'
 import { ObservationGuide, TechniqueOptions } from './ChapterTeaching'
+import { useChapterState } from './useChapterState'
 
 type Props = { chapterId: string; run?: LanguageRun; runs: LanguageRun[]; locale: Locale; onError: (message: string) => void }
 type Report = Record<string, any>
 type Translate = (fr: string, en: string) => string
+interface SavedRuntimeView {
+  modelId: string
+  prompt: string
+  budget: string
+  draftTokens: string
+  draftId: string
+  device: 'cpu' | 'cuda'
+  precision: LanguageRuntimeOptions['precision']
+  quantization: LanguageRuntimeOptions['quantization']
+  attention: LanguageRuntimeOptions['attention_backend']
+  artifact?: {runId:string;path:string} | null
+  reports?: {runId:string;path:string}[]
+}
 const field = 'mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50'
 const button = 'rounded-lg border border-cyan-700 bg-cyan-950 px-4 py-2 text-sm text-cyan-100 hover:border-cyan-400 disabled:opacity-40'
 const hasCheckpoint = (run?: LanguageRun) => !!run && (run.family === 'language' || !run.family && (run.result?.family === 'language' || run.request?.graph?.nodes.some(node => node.kind === 'tokens'))) && !['queued', 'starting', 'running', 'stopping'].includes(run.status) && !!(run.result?.checkpoint || run.events?.some(event => event.type === 'checkpoint' && event.artifact))
@@ -100,17 +114,21 @@ function SpeculationResult({ report, run, locale }: { report: Report; run: Langu
 
 export default function LanguageRuntimeLesson({ chapterId, run, runs, locale, onError }: Props) {
   const t: Translate = (fr, en) => locale === 'fr' ? fr : en
-  const [prompt, setPrompt] = useState('')
-  const [budget, setBudget] = useState('16')
-  const [draftTokens, setDraftTokens] = useState('4')
-  const [draftId, setDraftId] = useState('')
-  const [device, setDevice] = useState<'cpu' | 'cuda'>('cpu')
-  const [precision, setPrecision] = useState<LanguageRuntimeOptions['precision']>('float32')
-  const [quantization, setQuantization] = useState<LanguageRuntimeOptions['quantization']>('none')
-  const [attention, setAttention] = useState<LanguageRuntimeOptions['attention_backend']>('manual')
+  const savedView=useChapterState<SavedRuntimeView>(chapterId,'runtime',{modelId:run?.id||'',prompt:'',budget:'16',draftTokens:'4',draftId:'',device:run?.request?.training?.device==='cuda'?'cuda':'cpu',precision:'float32',quantization:'none',attention:'manual'},{localStorageKey:`llmlab-runtime-view:${chapterId}`})
+  const {prompt,budget,draftTokens,draftId,device,precision,quantization,attention}=savedView.value
+  const setField=<K extends keyof SavedRuntimeView>(key:K,value:SetStateAction<SavedRuntimeView[K]>)=>savedView.setValue(previous=>({...previous,[key]:typeof value==='function'?(value as (current:SavedRuntimeView[K])=>SavedRuntimeView[K])(previous[key]):value}))
+  const setPrompt=(value:string)=>setField('prompt',value)
+  const setBudget=(value:string)=>setField('budget',value)
+  const setDraftTokens=(value:string)=>setField('draftTokens',value)
+  const setDraftId=(value:string)=>setField('draftId',value)
+  const setDevice=(value:'cpu'|'cuda')=>setField('device',value)
+  const setPrecision=(value:LanguageRuntimeOptions['precision'])=>setField('precision',value)
+  const setQuantization=(value:LanguageRuntimeOptions['quantization'])=>setField('quantization',value)
+  const setAttention=(value:LanguageRuntimeOptions['attention_backend'])=>setField('attention',value)
   const [report, setReport] = useState<Report>()
   const [busy, setBusy] = useState(false)
   const request = useRef(0)
+  const loadedArtifact=useRef('')
   const cacheLesson = chapterId === '19'
   const speculation = chapterId === '33'
   const chapter = CHAPTERS.find(item => item.id === chapterId)
@@ -122,12 +140,41 @@ export default function LanguageRuntimeLesson({ chapterId, run, runs, locale, on
     request.current += 1
     setReport(undefined)
     setBusy(false)
-    setDraftId('')
-    setDevice(run?.request?.training?.device === 'cuda' ? 'cuda' : 'cpu')
+    loadedArtifact.current=''
     return () => { request.current += 1 }
   }, [run?.id, chapterId])
+  useEffect(()=>{
+    if(!savedView.ready||!run||savedView.value.modelId===run.id)return
+    savedView.setValue(previous=>({...previous,modelId:run.id,draftId:'',device:run.request?.training?.device==='cuda'?'cuda':'cpu',artifact:undefined}))
+  },[run?.id,savedView.ready,savedView.value.modelId])
+  useEffect(()=>{
+    if(!savedView.ready||!run||savedView.value.modelId!==run.id)return
+    const selected=savedView.value.artifact
+    if(selected===null)return
+    const paths=selected?.runId===run.id?[selected.path]:[...(run.events||[])].reverse().filter(event=>speculation?event.type==='inference'&&event.mode==='speculate':event.type==='profile').flatMap(event=>event.artifact?[event.artifact]:[])
+    const version=request.current,owner=run.id
+    let active=true
+    const restore=async()=>{
+      for(const path of paths){
+        if(loadedArtifact.current===`${owner}:${path}`)return
+        const value=await api.getEducationArtifact(owner,path)
+        if(!active||request.current!==version)return
+        const scenarios=value.options?.scenarios
+        const matches=speculation?value.inference_mode==='speculate':value.inference_mode==='profile'&&Array.isArray(scenarios)&&scenarios.some(item=>item?.name===(cacheLesson?'with_cache':'selected_runtime'))
+        if(!matches)continue
+        loadedArtifact.current=`${owner}:${path}`
+        setReport(value)
+        const options=value.options||{}
+        const runtime=(options.scenarios||[]).find((item:Report)=>item.name==='selected_runtime')?.options||{}
+        savedView.setValue(previous=>({...previous,modelId:owner,prompt:typeof options.prompt==='string'?options.prompt:previous.prompt,budget:options.max_new_tokens===undefined?previous.budget:String(options.max_new_tokens),draftTokens:options.draft_tokens===undefined?previous.draftTokens:String(options.draft_tokens),draftId:options.draft_run_id||previous.draftId,device:options.device==='cuda'?'cuda':'cpu',precision:runtime.precision||previous.precision,quantization:runtime.quantization||previous.quantization,attention:runtime.attention_backend||previous.attention,artifact:{runId:owner,path},reports:(previous.reports||[]).some(item=>item.runId===owner&&item.path===path)?previous.reports:[{runId:owner,path},...(previous.reports||[])]}))
+        return
+      }
+    }
+    if(paths.length)void restore().catch(error=>{if(active&&request.current===version)onError(api.educationError(error))})
+    return()=>{active=false}
+  },[run?.id,savedView.ready,savedView.value.modelId,savedView.value.artifact?.path])
 
-  const edit = (change: () => void) => { request.current += 1; setReport(undefined); change() }
+  const edit = (change: () => void) => { request.current += 1;loadedArtifact.current='';setField('artifact',null);setReport(undefined); change() }
   const execute = async () => {
     if (!run || !ready || busy) return
     const maxNewTokens = Number(budget), count = Number(draftTokens)
@@ -155,7 +202,14 @@ export default function LanguageRuntimeLesson({ chapterId, run, runs, locale, on
             { name: 'selected_runtime', options: { use_cache: false, precision, quantization, attention_backend: attention, device } },
           ],
         })
-      if (request.current === version) setReport(result)
+      if (request.current === version) {
+        setReport(result)
+        if(typeof result.saved_artifact==='string'){
+          const path=result.saved_artifact
+          loadedArtifact.current=`${run.id}:${path}`
+          savedView.setValue(previous=>({...previous,modelId:run.id,artifact:{runId:run.id,path},reports:[{runId:run.id,path},...(previous.reports||[]).filter(item=>item.runId!==run.id||item.path!==path)]}))
+        }
+      }
     } catch (error) {
       if (request.current === version) onError(api.educationError(error))
     } finally {
@@ -163,11 +217,15 @@ export default function LanguageRuntimeLesson({ chapterId, run, runs, locale, on
     }
   }
 
+  const history=(savedView.value.reports||[]).filter(item=>item.runId===run?.id)
+  const reportSelector=history.length>0&&<label className="mb-3 block max-w-lg text-xs text-slate-400">{t('Calcul enregistré','Saved calculation')}<select className={field} aria-label={t('Calcul enregistré','Saved calculation')} value={savedView.value.artifact?.runId===run?.id?savedView.value.artifact?.path||'':''} disabled={busy} onChange={event=>{request.current+=1;loadedArtifact.current='';setReport(undefined);setField('artifact',event.target.value&&run?{runId:run.id,path:event.target.value}:null)}}><option value="">{t('Choisir un calcul…','Choose a calculation…')}</option>{history.map((item,index)=><option key={item.path} value={item.path}>{t('Calcul','Calculation')} {history.length-index}</option>)}</select></label>
+
   return <>
+    {savedView.error&&<div role="alert" className="rounded-lg border border-amber-700 p-3 text-xs text-amber-200"><p>{t('La progression de cette expérience ne peut pas être enregistrée pour le moment.','Progress for this experiment cannot be saved right now.')}</p><button className={`${button} mt-2`} onClick={()=>void savedView.retry()}>{t('Réessayer','Retry')}</button></div>}
     <ChapterStep number={2} title={steps[1]?.title || t('Étape 2 — Préparer l’expérience', 'Step 2 — Prepare the experiment')}><div className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
     {!ready && <p className="mt-3 text-sm text-amber-200">{t('Sélectionner un modèle entraîné et sauvegardé pour réaliser cette expérience.', 'Select a trained, saved model to run this experiment.')}</p>}
     {cacheLesson&&<TechniqueOptions chapterId={chapterId} optionKeys={['cache:off','cache:on']} locale={locale}/>}
-    <fieldset disabled={busy || !ready} className="mt-4 space-y-3">
+    <fieldset disabled={busy || !ready || !savedView.ready} className="mt-4 space-y-3">
       {speculation && <label className="block text-xs text-slate-300">{t('Modèle brouillon', 'Draft model')}<select className={field} value={draftId} onChange={event => edit(() => setDraftId(event.target.value))}><option value="">{t('Choisir un modèle…', 'Choose a model…')}</option>{drafts.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.id.slice(0, 8)} · {t('chapitre', 'chapter')} {candidate.chapter_id || '—'}</option>)}</select><span className="mt-1 block text-slate-500">{t('Le brouillon et la cible doivent partager exactement le même tokenizer.', 'The draft and target must share exactly the same tokenizer.')}</span></label>}
       <label className="block text-xs text-slate-300">{t('Début du texte', 'Text prefix')}<textarea rows={2} className={field} value={prompt} placeholder={t('Un début de phrase des textes d’apprentissage…', 'The start of a sentence from the corpus…')} onChange={event => edit(() => setPrompt(event.target.value))}/></label>
       <div className={`grid gap-3 ${speculation ? 'grid-cols-3' : 'grid-cols-2'}`}>
@@ -182,7 +240,7 @@ export default function LanguageRuntimeLesson({ chapterId, run, runs, locale, on
       </div><TechniqueOptions chapterId={chapterId} optionKeys={[`precision:${precision}`,`quantization:${quantization}`,`attention:${attention}`]} locale={locale}/></>}
     </fieldset>
     </div></ChapterStep>
-    <ChapterStep number={3} title={steps[2]?.title || t('Étape 3 — Exécuter', 'Step 3 — Execute')}><div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/40 p-4"><button className={button} disabled={busy || !ready || !prompt.trim() || speculation && !draftId} onClick={execute}>{busy ? t('Expérience en cours…', 'Experiment in progress…') : t('Lancer l’expérience', 'Run experiment')}</button><span className="text-xs text-slate-400" role="status">{busy ? t('Calcul sur le serveur', 'Computing on the backend') : report ? t('Expérience terminée', 'Experiment complete') : t('Token le plus probable · graine 42', 'Choosing the most likely token · seed 42')}</span></div></ChapterStep>
-    <ChapterStep number={4} title={steps[3]?.title || t('Étape 4 — Observer', 'Step 4 — Observe')}><ExperimentReadout chapterId={chapterId} locale={locale}/><div className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">{report && run ? speculation ? <SpeculationResult report={report} run={run} locale={locale}/> : <ProfileResult report={report} cacheLesson={cacheLesson} locale={locale}/> : <p className="text-sm text-slate-400">{busy ? t('Les résultats apparaîtront à la fin du calcul.', 'Results will appear when computation finishes.') : t('Lancer l’expérience pour observer les résultats.', 'Run the experiment to observe the results.')}</p>}</div></ChapterStep>
+    <ChapterStep number={3} title={steps[2]?.title || t('Étape 3 — Exécuter', 'Step 3 — Execute')}><div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/40 p-4"><button className={button} disabled={busy || !ready || !savedView.ready || !prompt.trim() || speculation && !draftId} onClick={execute}>{busy ? t('Expérience en cours…', 'Experiment in progress…') : t('Lancer l’expérience', 'Run experiment')}</button><span className="text-xs text-slate-400" role="status">{busy ? t('Calcul sur le serveur', 'Computing on the backend') : report ? t('Expérience terminée', 'Experiment complete') : t('Token le plus probable · graine 42', 'Choosing the most likely token · seed 42')}</span></div></ChapterStep>
+    <ChapterStep number={4} title={steps[3]?.title || t('Étape 4 — Observer', 'Step 4 — Observe')}><ExperimentReadout chapterId={chapterId} locale={locale}/><div className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">{reportSelector}{report && run ? speculation ? <SpeculationResult report={report} run={run} locale={locale}/> : <ProfileResult report={report} cacheLesson={cacheLesson} locale={locale}/> : <p className="text-sm text-slate-400">{busy ? t('Les résultats apparaîtront à la fin du calcul.', 'Results will appear when computation finishes.') : t('Lancer l’expérience pour observer les résultats.', 'Run the experiment to observe the results.')}</p>}</div></ChapterStep>
   </>
 }

@@ -18,12 +18,16 @@ import TrainingStatus from './TrainingStatus'
 import TrainingTensorExplorer from './TrainingTensorExplorer'
 import CaptureTimeline from './CaptureTimeline'
 import useCaptureReplay from './useCaptureReplay'
+import useCurriculumPersistence from './useCurriculumPersistence'
+import { useChapterState } from './useChapterState'
+import { getCurriculumState, peekCurriculumState, subscribeCurriculumState, getChapterProgress, markChapterVisited, selectChapterRun, retryCurriculumState, stageChapterProgress, flushCurriculumState } from '../services/curriculumProgress'
 import LearningData from './LearningData'
 import PredictionCalculation from './PredictionCalculation'
 import LearningTrainingControls from './LearningTrainingControls'
 import LearningUpdateExplorer, { LearningUpdateGuide } from './LearningUpdateExplorer'
 import CapturedBatch from './CapturedBatch'
 import NumericRunComparison from './NumericRunComparison'
+import ChapterFourDrawings from './ChapterFourDrawings'
 import Curves from './NumericMetrics'
 import { localizeError } from '../utils/error-messages'
 import PersonalExamples from './PersonalExamples'
@@ -41,6 +45,7 @@ import { NumericComponentGuide, NumericTutorialSteps } from './NumericLearningGu
 import { NUMERIC_NORMALIZATION_LABELS, type NumericTutorialField } from '../content/numeric-tutorial'
 import { numericSettingsIssues, type NumericSettingField } from '../utils/numeric-settings'
 import { RECOMMENDED_IMAGE_AUGMENTATION } from '../utils/image-augmentation'
+import { GENERALIZATION_VARIANTS, generalizationBaseline, generalizationVariant, generalizationConfiguration, latestGeneralizationRun, type GeneralizationVariant } from '../utils/generalization-study'
 import { openEducationEvidence, useEducationEvidence, useEducationProject } from './educationEvidence'
 import type { EducationGraph, EducationNode, EducationProject, EducationRun } from '../services/education'
 
@@ -51,6 +56,7 @@ const DRAFT_KEY = 'llmlab-education-draft:'
 const STUDY_BASELINE_KEY = 'llmlab-education-study-baseline:04:'
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v))
 const uid = () => globalThis.crypto?.randomUUID?.() || `n${Date.now()}${Math.random().toString(16).slice(2)}`
+const runningStatus = (status:string) => ['queued','running','starting','stopping'].includes(status)
 const emptyProject = (chapter: string): EducationProject => ({ chapter_id: chapter, curriculum_version: CURRICULUM_VERSION, name: '', graph: { nodes: [], edges: [] }, task: chapter==='01'?{dataset:'mnist'}:{}, training: {} })
 function readDraft(id: string): EducationProject {
   try { const draft = JSON.parse(localStorage.getItem(DRAFT_KEY + id) || 'null'); if (draft?.chapter_id === id && Array.isArray(draft.graph?.nodes)) return draft } catch { /* Corrupt local storage does not prevent a new draft. */ }
@@ -127,14 +133,19 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
   const [observationIndex, setObservationIndex] = useState(''), [layerIndex, setLayerIndex] = useState('0')
   const [startingTraining,setStartingTraining]=useState(false)
   const [loadingTestImage,setLoadingTestImage]=useState(false)
-  const [studyBaseline,setStudyBaseline]=useState<EducationProject|undefined>(()=>readStudyBaseline(readDraft(chapterId||'01')))
-  const [studyChange,setStudyChange]=useState<'none'|'capacity'|'dropout'|'weight_decay'>('none')
+  const baselineMemory=useChapterState<EducationProject|null>('04',`baseline:${project.id||'draft'}`,readStudyBaseline(project)||null,{enabled:activeId==='04',localStorageKey:studyBaselineKey(project)})
+  const studyBaseline=baselineMemory.value||undefined
+  const setStudyBaseline=(value:EducationProject|undefined)=>baselineMemory.setValue(value||null)
+  const [studyChange,setStudyChange]=useState<GeneralizationVariant|'capacity'|'weight_decay'>('none')
+  const [studyDetails,setStudyDetails]=useState<Record<string,EducationRun>>({})
+  const [studyChecks,setStudyChecks]=useState<Record<string,Record<string,any>>>({})
+  const [studyLoadError,setStudyLoadError]=useState(''),[studyReload,setStudyReload]=useState(0)
   const [studyWidth,setStudyWidth]=useState('32'),[studyNextWidth,setStudyNextWidth]=useState('32')
-  const [studyDropout,setStudyDropout]=useState('0.2'),[studyDecay,setStudyDecay]=useState('0.01')
+  const studyDropout=.2
+  const [studyDecay,setStudyDecay]=useState('0.01')
   const [collectionIndex,setCollectionIndex]=useState(0)
   const [studyProblem,setStudyProblem]=useState('')
   useEffect(()=>{setStudyChange('none');setCollectionIndex(0);setStudyProblem('')},[activeId])
-  useEffect(()=>{setStudyBaseline(activeId==='04'?readStudyBaseline(project):undefined)},[activeId,project.chapter_id,project.id,numericGraphIdentity(project.graph)])
   const testImageOffset=useRef(0)
   const [editingSample, setEditingSample] = useState<number>()
   const [pixels, setPixelsState] = useState<number[]>(Array(784).fill(0)), [sampleLabel, setSampleLabel] = useState(''), [sampleSplit, setSampleSplit] = useState<'train'|'validation'|'test'>('train')
@@ -177,7 +188,21 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
   const [progress, setProgress] = useState<Record<string,{visited?:boolean;attempts?:string[]}>>(() => { try { return JSON.parse(localStorage.getItem('llmlab-education-progress') || '{}') } catch { return {} } })
   const [achievementRevision,setAchievementRevision] = useState(0)
   const editGeneration = useRef(0)
+  const [progressError,setProgressError]=useState(false),[resumeChapter,setResumeChapter]=useState<string>()
   const chapter = CHAPTERS.find(item => item.id === activeId)
+  const studyReference=activeId==='04'?generalizationBaseline(studyBaseline||readStudyBaseline(project)||{...project,task:studyTask(project.task)}):undefined
+  const studyReferenceRef=useRef(studyReference);studyReferenceRef.current=studyReference
+  const studyLabels={none:t('Référence','Baseline'),dropout:t('Dropout seul','Dropout only'),augmentation:t('Variations d’images seules','Image variations only')}
+  const studyRecords=runs.map(item=>run&&item.id===run.id?run:item)
+  if(run&&!studyRecords.some(item=>item.id===run.id))studyRecords.unshift(run)
+  const studyCases=studyReference?GENERALIZATION_VARIANTS.map(kind=>{
+    let configuration:EducationProject|undefined
+    try {configuration=generalizationVariant(studyReference,kind,Number(studyDropout))} catch { /* An incomplete graph is explained when the version is selected. */ }
+    const completed=configuration?latestGeneralizationRun(studyRecords,configuration):undefined
+    const active=configuration&&run&&runningStatus(run.status)&&run.request&&generalizationConfiguration(run.request)===generalizationConfiguration(configuration)?run:undefined
+    return {kind,label:studyLabels[kind],configuration,completed,active,record:active||(completed&&(studyDetails[completed.id]||completed))}
+  }):[]
+  const studyCompletedIds=studyCases.map(item=>item.completed?.id||'').join(':')
   const [validationScope,setValidationScope] = useState<'data'|'training'>()
   useEffect(()=>setValidationScope(undefined),[activeId])
   const journeySteps = chapter ? chapterJourneySteps(chapter,locale) : []
@@ -213,31 +238,63 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
   const predictionReady=!!currentPrediction
   const numericViewDataset = currentGraphMatches && (numericSource==='capture'&&captureReady || numericSource==='prediction'&&predictionReady) ? run?.request?.task.dataset : project.task.dataset||'mnist'
   const neuronSourceReady=numericSource==='architecture'||numericSource==='capture'&&captureReady||numericSource==='prediction'&&predictionReady
+  const persistence=useCurriculumPersistence<EducationProject>({
+    chapterId:activeId||project.chapter_id,project,setProject,storageKey:DRAFT_KEY+(activeId||project.chapter_id),
+    enabled:!!activeId&&Number(activeId)<5,
+    saveProject:async value=>{
+      const baseline=value.chapter_id==='04'?clone(studyReferenceRef.current||generalizationBaseline(value)):undefined
+      const result=await api.saveEducationProject({...value,name:value.name||CHAPTERS.find(item=>item.id===value.chapter_id)?.title[locale]||value.chapter_id})
+      if(baseline&&result.id){
+        writeStudyBaseline(result,baseline)
+        stageChapterProgress('04',{[`baseline:${result.id}`]:baseline})
+        void flushCurriculumState().catch(()=>setProgressError(true))
+      }
+      setProjects(previous=>[result,...previous.filter(item=>item.id!==result.id)])
+      return result
+    },
+    onRestore:()=>{
+      projectSession.current++;runSelection.current++;setBusy(false);setStartingTraining(false);invalidatePrediction();setRun(undefined);setRuns([])
+      setObservationIndex('');setRunDataset(undefined);setSelectedNode(undefined);setSaved(true);setError('');setConflict(undefined)
+    },
+  })
 
   const achievementRefresh = `${run?.id}:${run?.status}:${running?'active':run?.events?.length}:${achievementRevision}`
   const openEvidence = (id:string) => { void openEducationEvidence(id).catch(problem=>setError(api.educationError(problem))) }
-  useEducationEvidence(activeId && Number(activeId)<5 ? activeId : undefined,(savedProject,savedRun)=>{projectSession.current++;setBusy(false);setStartingTraining(false);runSelection.current++;setProject(savedProject);setRun(savedRun);setRuns(previous=>[savedRun,...previous.filter(item=>item.id!==savedRun.id)]);setObservationIndex(savedRun.events.some(event=>event.type==='observation')?'1':'');setPrediction(undefined);setError('')},problem=>setError(api.educationError(problem)))
-  useEducationProject(activeId && Number(activeId)<5 ? activeId : undefined, savedProject => {projectSession.current++;setBusy(false);setStartingTraining(false);runSelection.current++;setProject(savedProject);setRun(undefined);setRuns([]);setObservationIndex('');setPrediction(undefined);setSelectedNode(undefined);setSaved(true);setError('')}, problem => setError(api.educationError(problem)))
+  useEducationEvidence(activeId && Number(activeId)<5 ? activeId : undefined,(savedProject,savedRun)=>{projectSession.current++;setBusy(false);setStartingTraining(false);runSelection.current++;persistence.restore({...savedProject,...(savedRun.request?{graph:clone(savedRun.request.graph),task:clone(savedRun.request.task),training:clone(savedRun.request.training)}:{})},{dirty:true});setRun(savedRun);setRuns(previous=>[savedRun,...previous.filter(item=>item.id!==savedRun.id)]);setObservationIndex(savedRun.events.some(event=>event.type==='observation')?'1':'');setPrediction(undefined);setError('');void selectChapterRun(savedProject.chapter_id,savedRun.id,savedProject.id).catch(()=>setProgressError(true))},problem=>setError(api.educationError(problem)))
+  useEducationProject(activeId && Number(activeId)<5 ? activeId : undefined, savedProject => {projectSession.current++;setBusy(false);setStartingTraining(false);runSelection.current++;persistence.restore(savedProject);setRun(undefined);setRuns([]);setObservationIndex('');setPrediction(undefined);setSelectedNode(undefined);setSaved(true);setError('')}, problem => setError(api.educationError(problem)))
   const updateProject = (update: Partial<EducationProject> | ((current:EducationProject)=>Partial<EducationProject>)) => { if (typeof update!=='function'&&(update.task || update.training && update.training.seed !== project.training.seed)) setPreview(undefined); editGeneration.current += 1; setSaved(false); setProject(previous => ({ ...previous, ...(typeof update==='function'?update(previous):update) })) }
   useEffect(() => { if (chapterId !== undefined && chapterId !== activeId) {projectSession.current++;setBusy(false);setStartingTraining(false); setActiveId(chapterId); setProject(readDraft(chapterId)); setRun(undefined); setRuns([]); setSelectedNode(undefined); setError('') } }, [chapterId])
-  useEffect(() => { if (!activeId) return; setProgress(previous => { const next = {...previous,[activeId]:{...previous[activeId],visited:true}}; localStorage.setItem('llmlab-education-progress',JSON.stringify(next)); return next }) }, [activeId])
-  useEffect(() => { if (!run?.id || !activeId) return; setProgress(previous => { const ids = previous[activeId]?.attempts || []; if (ids.includes(run.id)) return previous; const next = {...previous,[activeId]:{...previous[activeId],attempts:[...ids,run.id]}}; localStorage.setItem('llmlab-education-progress',JSON.stringify(next)); return next }) }, [run?.id,activeId])
-  useEffect(() => { localStorage.setItem(DRAFT_KEY + project.chapter_id, JSON.stringify(project)) }, [project])
+  useEffect(()=>{
+    const sync=()=>{
+      const state=peekCurriculumState();if(!state)return
+      setProgress(previous=>({...previous,...Object.fromEntries(CHAPTERS.map(item=>[item.id,(state.data[`chapter:${item.id}`]||previous[item.id]||{}) as {visited?:boolean;attempts?:string[]}]))}))
+      setResumeChapter(typeof state.data.last_chapter==='string'?state.data.last_chapter:undefined);setProgressError(false)
+    }
+    let active=true
+    const unsubscribe=subscribeCurriculumState(sync)
+    void getCurriculumState().then(()=>{if(active)sync()}).catch(()=>{if(active)setProgressError(true)})
+    return()=>{active=false;unsubscribe()}
+  },[])
+  useEffect(()=>{if(activeId)void markChapterVisited(activeId).catch(()=>setProgressError(true))},[activeId])
+  useEffect(()=>{if(run?.id&&activeId&&run.project_id)void selectChapterRun(activeId,run.id,run.project_id).catch(()=>setProgressError(true))},[run?.id,activeId])
   useEffect(() => { api.listEducationProjects().then(setProjects).catch(problem => setError(api.educationError(problem))) }, [])
   useEffect(() => {
+    if(!activeId||Number(activeId)>=5||!persistence.ready)return
     let active=true
-    const selection=runSelection.current, session=projectSession.current
-    if(project.id)void api.listEducationRuns(project.id).then(async value=>{
+    const selection=runSelection.current,session=projectSession.current,owner=project.id
+    void api.listEducationRuns(undefined,activeId).then(async value=>{
       if(!active)return
-      const retained=['01','02','03','04'].includes(project.chapter_id)?value.filter(item=>item.request?.task.dataset==='mnist'):value
+      const retained=value.filter(item=>item.request?.task.dataset==='mnist')
       setRuns(retained)
-      if(['01','02','03','04'].includes(project.chapter_id)&&retained.length&&!currentRunRef.current&&runSelection.current===selection){
-        const latest=await api.getEducationRun(retained[0].id)
+      const previous=await getChapterProgress(activeId)
+      const candidate=retained.find(item=>item.id===previous.run_id&&item.project_id===owner)||retained.find(item=>item.project_id===owner)
+      if(candidate&&!currentRunRef.current&&runSelection.current===selection){
+        const latest=await api.getEducationRun(candidate.id)
         if(active&&projectSession.current===session&&runSelection.current===selection&&!currentRunRef.current){setRun(latest);setObservationIndex(latest.events.some(event=>event.type==='observation')?'1':'')}
       }
     }).catch(problem=>{if(active)setError(api.educationError(problem))})
     return()=>{active=false}
-  },[project.id])
+  },[activeId,project.id,persistence.ready])
   useEffect(() => {
     if (!running || !run) return
     let active = true
@@ -245,6 +302,25 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
     const timer = window.setInterval(poll, 750); poll()
     return () => { active = false; window.clearInterval(timer) }
   }, [run?.id, running])
+  useEffect(()=>{
+    if(activeId!=='04')return
+    let active=true
+    const records=studyCases.flatMap(item=>item.completed?[item.completed]:[])
+    setStudyLoadError('');setStudyChecks({})
+    const load=async()=>{
+      try {
+        const details=await Promise.all(records.map(item=>api.getEducationRun(item.id)))
+        if(!active)return
+        setStudyDetails(Object.fromEntries(details.map(item=>[item.id,item])))
+        const baseline=records.find(item=>item.id===studyCases[0]?.completed?.id)
+        if(!baseline)return
+        const reports=await Promise.all(records.filter(item=>item.id!==baseline.id).map(async item=>[item.id,await api.getEducationComparison(baseline.id,item.id)] as const))
+        if(active)setStudyChecks(Object.fromEntries(reports))
+      }catch(problem){if(active)setStudyLoadError(api.educationError(problem))}
+    }
+    if(records.length)void load()
+    return()=>{active=false}
+  },[activeId,studyCompletedIds,studyReload])
   useEffect(() => {
     setRunDataset(undefined)
     if (!run || !dataset || ['01','02','03','04'].includes(activeId||'')) return
@@ -259,39 +335,37 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
     invalidatePrediction();setBusy(false);setStartingTraining(false);setSelectedNode(undefined);setRun(undefined);setRuns([])
     setObservationIndex('');setPreview(undefined);setRunDataset(undefined)
     setSaved(false);setConflict(undefined);setError('');setValidationScope(undefined)
-    setProject({...emptyProject('02'),graph:clone(source.graph),task:clone(source.task),training:clone(source.training)})
+    persistence.restore({...emptyProject('02'),graph:clone(source.graph),task:clone(source.task),training:clone(source.training)})
   }
   const reuseStudy = (source:EducationProject) => {
     projectSession.current++;runSelection.current++;editGeneration.current++
-    const next={...emptyProject(activeId!),graph:clone(source.graph),task:studyTask(clone(source.task)),training:{...clone(source.training),weight_decay:0}}
+    const copied={...emptyProject(activeId!),graph:clone(source.graph),task:studyTask(clone(source.task)),training:{...clone(source.training),weight_decay:0}}
+    const next=activeId==='04'?generalizationBaseline({...copied,training:{...copied.training,optimizer:'adam',seed:42,epochs:3,batch_size:64,learning_rate:.001}}):copied
     invalidatePrediction();setRun(undefined);setRuns([]);setRunDataset(undefined);setObservationIndex('');setPreview(undefined);setSelectedNode(undefined);setError('');setStartError('');setSaved(false);setStudyChange('none')
     if(activeId==='04')writeStudyBaseline(next,next)
-    setProject(next);setStudyBaseline(activeId==='04'?clone(next):undefined)
+    if(activeId==='04'){studyReferenceRef.current=clone(next);setStudyBaseline(clone(next))}
+    persistence.restore(next)
   }
-  const applyStudyChange = () => {
-    const baseline=readStudyBaseline(project)||studyBaseline||clone(project)
+  const applyStudyChange = (change:typeof studyChange=studyChange) => {
+    const baseline=studyReference||readStudyBaseline(project)||studyBaseline||clone(project)
     const graph=clone(baseline.graph),training={...clone(baseline.training)}
     const ordered=neuronStructure(graph).nodes
-    if(studyChange==='capacity'){
+    if(GENERALIZATION_VARIANTS.includes(change as GeneralizationVariant)){
+      try{
+        const next=generalizationVariant(baseline,change as GeneralizationVariant,Number(studyDropout))
+        writeStudyBaseline(project,baseline);writeStudyBaseline(next,baseline)
+        setStudyBaseline(baseline);setStudyChange(change);setStudyProblem('');setStartError('')
+        updateProject({graph:next.graph,task:next.task,training:next.training});invalidatePrediction()
+      }catch(problem){setStudyProblem(problem instanceof Error&&problem.message==='dropout_probability'?t('Le dropout doit être supérieur à 0 et inférieur à 1.','Dropout must be above 0 and below 1.'):t('Une connexion après une couche cachée est nécessaire. Reprendre le réseau de l’étape 1.','A connection after a hidden layer is needed. Reuse the network in step 1.'))}
+      return
+    }
+    if(change==='capacity'){
       const linear=ordered.filter(node=>node.kind==='linear'),width=Number(studyWidth),nextWidth=Number(studyNextWidth)
       if(linear.length<2){setStudyProblem(t('La capacité se règle sur un réseau avec une couche cachée. Reprendre le réseau du chapitre 3.','Capacity is adjusted on a network with a hidden layer. Reuse the chapter 3 network.'));return}
       if(!Number.isSafeInteger(width)||width<1||!Number.isSafeInteger(nextWidth)||nextWidth<1){setStudyProblem(t('Saisir deux dimensions entières positives.','Enter two positive integer dimensions.'));return}
       if(width!==nextWidth){setStudyProblem(t('La couche suivante doit recevoir le même nombre de valeurs que la couche cachée en produit.','The next layer must receive the same number of values produced by the hidden layer.'));return}
       linear[0].params.out_features=width;linear[1].params.in_features=nextWidth
-    }else if(studyChange==='dropout'){
-      const probability=Number(studyDropout)
-      if(studyDropout===''||!Number.isFinite(probability)||probability<0||probability>=1){setStudyProblem(t('Le dropout doit être compris entre 0 inclus et 1 exclu.','Dropout must be at least 0 and below 1.'));return}
-      const existing=graph.nodes.find(node=>node.kind==='dropout')
-      if(existing)existing.params.p=probability
-      else{
-        const origin=ordered.find(node=>node.kind==='activation')||ordered.find(node=>node.kind==='linear')
-        const edge=origin&&graph.edges.find(item=>item.source===origin.id)
-        if(!edge){setStudyProblem(t('Une connexion entre couches est nécessaire pour insérer le dropout.','A connection between layers is needed to insert dropout.'));return}
-        const id=uid();graph.nodes.push({id,kind:'dropout',params:{p:probability}})
-        graph.edges=graph.edges.filter(item=>item.source!==edge.source||item.target!==edge.target)
-        graph.edges.push({source:edge.source,target:id},{source:id,target:edge.target})
-      }
-    }else if(studyChange==='weight_decay'){
+    }else if(change==='weight_decay'){
       const value=Number(studyDecay)
       if(studyDecay===''||!Number.isFinite(value)||value<0){setStudyProblem(t('La régularisation doit être positive ou nulle.','Weight decay must be nonnegative.'));return}
       training.weight_decay=value
@@ -300,14 +374,13 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
     writeStudyBaseline(project,baseline);writeStudyBaseline(next,baseline)
     setStudyBaseline(baseline);setStudyProblem('');setStartError('');updateProject({graph,task:next.task,training});invalidatePrediction()
   }
-  const chooseStudyComparison = (id:string) => {
-    const epoch=++comparisonEpoch.current,owner=run?.id
-    setCompareId(id);setComparison(undefined);setComparisonReport(undefined)
-    if(!id||!owner)return
-    void act(async()=>{
-      const [other,report]=await Promise.all([api.getEducationRun(id),api.compareEducationRuns(owner,id)])
-      if(comparisonEpoch.current===epoch&&currentRunRef.current?.id===owner){setComparison(other);setComparisonReport(report)}
-    },()=>comparisonEpoch.current===epoch&&currentRunRef.current?.id===owner)
+  const updateStudyTraining = (key:string,value:string|number) => {
+    const training={...project.training,[key]:value}
+    if(studyReference){
+      const baseline={...studyReference,training:{...studyReference.training,[key]:value}}
+      writeStudyBaseline(project,baseline);setStudyBaseline(baseline)
+    }
+    updateProject({training})
   }
   const changeNode = (key: string, value: string | number | boolean) => updateProject({ graph: { ...project.graph, nodes: project.graph.nodes.map(node => node.id === selectedNode ? { ...node, params: { ...node.params, [key]: value } } : node) } })
   const addNode = (kind: EducationNode['kind']) => { const id = uid(); updateProject({ graph: { ...project.graph, nodes: [...project.graph.nodes, { id, kind, params: {}, position: { x: 25 + project.graph.nodes.length % 4 * 205, y: 30 + Math.floor(project.graph.nodes.length / 4) * 110 } }] } }); setSelectedNode(id) }
@@ -329,7 +402,9 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
   const graphNodes = project.graph.nodes.map((node, i) => ({ id: node.id, type: 'educational', position: node.position || { x: 25 + i % 4 * 205, y: 30 + Math.floor(i / 4) * 110 }, selected: node.id === selectedNode, data: { ...node, title: nodeTitle(node), summary: nodeSummary(node), error: !!run?.error && typeof run.error === 'object' && run.error.node_id === node.id } }))
   const graphEdges = project.graph.edges.map(edge => ({ ...edge, id: `e-${edge.source}-${edge.target}` }))
   const save = async (): Promise<EducationProject> => {
-    const generation = editGeneration.current,session=projectSession.current,reference=readStudyBaseline(project)||studyBaseline;const result = await api.saveEducationProject(project);writeStudyBaseline(result,reference);if(projectSession.current!==session){setProjects(previous=>[result,...previous.filter(item=>item.id!==result.id)]);return result}setProject(current => editGeneration.current === generation ? result : {...current,id:result.id,revision:result.revision}); setSaved(editGeneration.current === generation); setConflict(undefined); setProjects(previous => [result, ...previous.filter(item => item.id !== result.id)]); return result
+    const result=await persistence.flush()
+    setSaved(true);setConflict(undefined);setProjects(previous=>[result,...previous.filter(item=>item.id!==result.id)])
+    return result
   }
   const act = async (action: () => Promise<unknown>,isCurrent:()=>boolean=()=>true) => {const session=projectSession.current;setBusy(true);setError('');try{await action()}catch(problem:any){if(projectSession.current!==session||!isCurrent())return;setError(api.educationError(problem));if(problem?.response?.status===409)setConflict(problem.response.data.detail?.current)}finally{if(projectSession.current===session)setBusy(false)}}
   const start = (resumeRunId?: string) => {if(!requireSettings('training'))return;const session=projectSession.current;setStartError('');setStartingTraining(true);return act(async () => {try{const persisted = await save(); const result = await api.startEducationRun(persisted, resumeRunId);if(projectSession.current!==session)return;setRun(result); setRuns(previous => [result, ...previous]); setObservationIndex(''); setPrediction(undefined)}catch(problem){if(projectSession.current===session)setStartError(api.educationError(problem));throw problem} }).finally(()=>{if(projectSession.current===session)setStartingTraining(false)})}
@@ -338,11 +413,11 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
     const effective:EducationProject={...project,task:activeId==='03'||activeId==='04'?studyTask(project.task):learningTask(activeId==='01'?{...project.task,dataset:'mnist'}:project.task),training:{...project.training,optimizer:activeId==='01'?'adam':activeId==='03'||activeId==='04'?project.training.optimizer||'adam':project.training.optimizer,weight_decay:activeId==='04'?project.training.weight_decay??0:0,seed:typeof project.training.seed==='number'&&Number.isSafeInteger(project.training.seed)?project.training.seed:42}}
     const issues=numericSettingsIssues(effective,'training')
     if(issues.length){setError(issues[0].message[locale]);window.setTimeout(()=>focusSetting(issues[0].field),0);return}
-    const session=projectSession.current,generation=editGeneration.current,selection=++runSelection.current,reference=readStudyBaseline(project)||studyBaseline
+    const session=projectSession.current,generation=editGeneration.current,selection=++runSelection.current,reference=activeId==='04'?studyReference:readStudyBaseline(project)||studyBaseline
     setStartError('');setStartingTraining(true)
     void act(async()=>{
       try{
-        const persisted=await api.saveEducationProject(effective)
+        const persisted=await persistence.flush(effective)
         writeStudyBaseline(persisted,reference)
         if(projectSession.current!==session)return
         setProject(current=>editGeneration.current===generation?persisted:{...current,id:persisted.id,revision:persisted.revision})
@@ -380,7 +455,34 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
     const selection=++runSelection.current
     setObservationIndex('');setPrediction(undefined);setComparison(undefined);setCompareId('')
     if(!id){setRun(undefined);return}
-    void act(async()=>{const value=await api.getEducationRun(id);if(runSelection.current===selection)setRun(value)},()=>runSelection.current===selection)
+    void act(async()=>{
+      await persistence.flush()
+      const value=await api.getEducationRun(id)
+      const owner=value.project_id&&value.project_id!==project.id?await api.getEducationProject(value.project_id):project
+      if(runSelection.current!==selection)return
+      if(value.request)persistence.restore({...owner,graph:clone(value.request.graph),task:clone(value.request.task),training:clone(value.request.training)},{dirty:true})
+      setRun(value);setRuns(previous=>[value,...previous.filter(item=>item.id!==value.id)])
+      setObservationIndex(value.events.some(event=>event.type==='observation')?'1':'')
+      if(activeId&&value.project_id)await selectChapterRun(activeId,value.id,value.project_id)
+    })
+  }
+  const openSavedProject = (id:string) => {
+    if(!id)return
+    const selection=++runSelection.current
+    void act(async()=>{
+      await persistence.flush()
+      const next=await api.getEducationProject(id)
+      if(runSelection.current!==selection)return
+      if(next.chapter_id!==activeId){
+        localStorage.setItem((Number(next.chapter_id)>=5?'llmlab-language-draft:':DRAFT_KEY)+next.chapter_id,JSON.stringify(next))
+        void selectChapterRun(next.chapter_id,null,next.id).catch(()=>setProgressError(true))
+        openChapter(next.chapter_id)
+        return
+      }
+      const changed=next.id!==project.id
+      persistence.restore(clone(next));clearSampleEditor();setSaved(true)
+      if(changed){setRun(undefined);setRuns([]);setObservationIndex('');invalidatePrediction()}
+    })
   }
   const saveBlock = () => {
     if (!blockName.trim() || !project.graph.nodes.length) return
@@ -529,7 +631,7 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
     </div>
   </section>
   const modelPreparation = chapter && chapter.number<5 ? <>
-<details className="mb-3 rounded-xl border border-slate-800 p-3"><summary className="cursor-pointer text-sm text-slate-300">{t('Projet','Project')}</summary><div className="mt-3 flex flex-wrap items-end gap-3"><label className="min-w-44 flex-1 text-xs text-slate-400">{t('Nom du projet', 'Project name')}<input aria-label={t('Nom du projet', 'Project name')} value={project.name} onChange={event => updateProject({ name: event.target.value })} className={`${field} mt-1`} /></label><button className={button} disabled={busy} onClick={() => act(save)}>{saved ? t('Enregistré', 'Saved') : t('Enregistrer', 'Save')}</button><button className={button} disabled={busy} onClick={() => { projectSession.current++;setBusy(false);setStartingTraining(false);runSelection.current++;invalidatePrediction();setPixelsState(Array(784).fill(0));setPointXState('');setPointYState('');editGeneration.current += 1; setPersonalPixels(Array(784).fill(0));setPersonalX('');setPersonalY('');setSampleLabel('');setSampleError('');setSampleNotice('');setEditingSample(undefined);setProject(emptyProject(activeId!)); setSelectedNode(undefined); setRun(undefined); setRuns([]); setSaved(false); setError('') }}>{t('Nouvel atelier vide', 'New empty workshop')}</button><select disabled={busy} aria-label={t('Ouvrir un projet enregistré', 'Open a saved project')} className={`${field} w-auto max-w-xs`} value="" onChange={event => { const next = projects.find(item => item.id === event.target.value); if (next) {projectSession.current++;setBusy(false);setStartingTraining(false);runSelection.current++;localStorage.setItem((Number(next.chapter_id) >= 5 ? 'llmlab-language-draft:' : DRAFT_KEY) + next.chapter_id,JSON.stringify(next)); setProject(clone(next)); setActiveId(next.chapter_id); onChapter?.(next.chapter_id); clearSampleEditor(); setRun(undefined); setSaved(true) } }}><option value="">{t('Projets enregistrés…', 'Saved projects…')}</option>{projects.map(item => <option key={item.id} value={item.id}>{item.name || item.id} · {item.chapter_id}</option>)}</select><span className="text-xs text-slate-500">{t('Le brouillon est conservé dans ce navigateur. Enregistrer permet de retrouver le projet dans cette installation.','The draft is kept in this browser. Save makes the project available in this installation.')}</span></div></details>
+<details className="mb-3 rounded-xl border border-slate-800 p-3"><summary className="cursor-pointer text-sm text-slate-300">{t('Projet','Project')}</summary><div className="mt-3 flex flex-wrap items-end gap-3"><label className="min-w-44 flex-1 text-xs text-slate-400">{t('Nom du projet', 'Project name')}<input aria-label={t('Nom du projet', 'Project name')} value={project.name} onChange={event => updateProject({ name: event.target.value })} className={`${field} mt-1`} /></label><button className={button} disabled={busy} onClick={() => { projectSession.current++;setBusy(false);setStartingTraining(false);runSelection.current++;invalidatePrediction();setPixelsState(Array(784).fill(0));setPointXState('');setPointYState('');editGeneration.current += 1; setPersonalPixels(Array(784).fill(0));setPersonalX('');setPersonalY('');setSampleLabel('');setSampleError('');setSampleNotice('');setEditingSample(undefined);persistence.restore(emptyProject(activeId!)); setSelectedNode(undefined); setRun(undefined); setRuns([]); setSaved(false); setError('') }}>{t('Nouvel atelier vide', 'New empty workshop')}</button><select disabled={busy} aria-label={t('Ouvrir un projet enregistré', 'Open a saved project')} className={`${field} w-auto max-w-xs`} value="" onChange={event=>openSavedProject(event.target.value)}><option value="">{t('Projets enregistrés…', 'Saved projects…')}</option>{projects.map(item => <option key={item.id} value={item.id}>{item.name || item.id} · {item.chapter_id}</option>)}</select><span className="text-xs text-slate-500">{t('Les modifications sont enregistrées automatiquement dans cette installation.','Changes are saved automatically in this installation.')}</span></div></details>
       <section className={panel} id="numeric-network"><h3 className="mr-auto text-lg font-semibold">{t('Réseau', 'Network')}</h3><NumericTutorialSteps section={chapter.id==='02'&&tutorial?.sections.network?{...tutorial.sections.network,steps:tutorial.sections.network.steps.filter(step=>step.id!=='reuse')}:tutorial?.sections.network} locale={locale} compact/><div className="mb-3 flex flex-wrap items-center gap-2">{(['input','linear','activation','dropout'] as const).map(kind => <button key={kind} className={button} onClick={() => addNode(kind)}>+ {nodeTitle({ id:'',kind,params:{} })}</button>)}</div><p className="mb-3 text-sm text-slate-400">{t('Ajouter une entrée, des couches de neurones et des activations. Sélectionner une couche pour régler ses dimensions, puis relier les opérations.','Add an input, neuron layers and activations. Select a layer to set its dimensions, then connect its operations.')}</p>
 <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_270px]"><div className="min-w-0">
 <div className="mb-3"><label className="text-xs text-slate-400">{t('Valeurs affichées dans le réseau','Values shown in the network')} <select aria-label={t('Source des valeurs neuronales','Neuron value source')} value={numericSource} onChange={event=>setNumericSource(event.target.value as typeof numericSource)} className={`${field} w-auto`}><option value="architecture">{t('Architecture','Architecture')}</option><option value="capture" disabled={!captureReady||!currentGraphMatches}>{t('Capture sélectionnée','Selected capture')}</option>{chapter.id!=='02'&&<option value="prediction" disabled={!predictionReady||!currentGraphMatches}>{t('Dernière prédiction','Last prediction')}</option>}</select></label></div>
@@ -639,11 +741,11 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
     {run&&terminalFailure&&<a href={api.educationLogUrl(run.id)} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs underline">{t('Détails de l’erreur','Error details')}</a>}
   </div>:null
   const learningControls=isFoundation?<>
-    <LearningTrainingControls chapterId={chapter!.id as '01'|'02'} training={project.training} locale={locale} running={running} pending={startingTraining} disabled={busy&&!startingTraining} onChange={patch=>{setError('');updateProject({training:{...project.training,...patch}})}} onStart={startLearning} onStop={()=>void act(async()=>{if(run){const stopped=await api.stopEducationRun(run.id);setRun(previous=>previous?{...previous,...stopped}:previous)}})}/>
+    <LearningTrainingControls chapterId={chapter!.id as '01'|'02'} training={project.training} locale={locale} running={running} pending={startingTraining} disabled={busy&&!startingTraining||!persistence.ready} onChange={patch=>{setError('');updateProject({training:{...project.training,...patch}})}} onStart={startLearning} onStop={()=>void act(async()=>{if(run){const stopped=await api.stopEducationRun(run.id);setRun(previous=>previous?{...previous,...stopped}:previous)}})}/>
     {learningError}
   </>:null
   const learningCurves=<section className={panel}>
-    {chapter?.id==='02'&&runs.length>1&&<label className="mb-3 block text-xs text-slate-400">{t('Entraînement à observer','Training to inspect')}<select aria-label={t('Entraînement enregistré','Saved training run')} disabled={running||startingTraining||busy} value={run?.id||''} onChange={event=>selectRun(event.target.value)} className={`${field} mt-1`}><option value="">{t('Choisir un entraînement','Choose training')}</option>{runs.map((item,index)=><option key={item.id} value={item.id}>{learningRunLabel(item,index)}</option>)}</select></label>}
+    {(runs.length>1||runs.length===1&&run?.id!==runs[0].id)&&<label className="mb-3 block text-xs text-slate-400">{t('Entraînement à observer','Training to inspect')}<select aria-label={t('Entraînement enregistré','Saved training run')} disabled={running||startingTraining||busy} value={run?.id||''} onChange={event=>selectRun(event.target.value)} className={`${field} mt-1`}><option value="">{t('Choisir un entraînement','Choose training')}</option>{runs.map((item,index)=><option key={item.id} value={item.id}>{learningRunLabel(item,index)}</option>)}</select></label>}
     {run?<>
       <div className="mx-auto max-w-3xl [&_svg]:max-h-48"><Curves runs={[run]} t={t} learning/></div>
       {metric&&<p className="mt-2 text-xs text-slate-400">{t('Époque','Epoch')} {metric.epoch??'—'} · {t('Perte entraînement','Training loss')} {typeof metric.train_loss==='number'?metric.train_loss.toFixed(4):'—'} · {t('Perte validation','Validation loss')} {typeof metric.validation_loss==='number'?metric.validation_loss.toFixed(4):'—'}</p>}
@@ -688,10 +790,10 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
   const prepared=visiblePreview
   const countFor=(split:string)=>{const value=prepared?.splits?.[split];return typeof value==='number'?value:typeof value?.count==='number'?value.count:'—'}
   const studyReuse=<section className={panel}>
-    <p className="text-sm text-slate-300">{chapter?.id==='03'?t('Reprendre le reconnaisseur pour étudier les exemples qui lui permettent d’apprendre.','Reuse the recognizer to study the examples it learns from.'):t('Conserver les mêmes données et la même graine pour comparer une référence et une modification.','Keep the same data and seed to compare a baseline and one change.')}</p>
+    <p className="text-sm text-slate-300">{chapter?.id==='03'?t('Reprendre le reconnaisseur pour étudier les exemples qui lui permettent d’apprendre.','Reuse the recognizer to study the examples it learns from.'):t('Reprendre le réseau et les données pour comparer trois façons de l’entraîner. La référence du chapitre 4 retire le dropout et les variations d’images.','Reuse the network and data to compare three ways of training it. The chapter 4 baseline removes dropout and image variations.')}</p>
     {project.graph.nodes.length>0&&<p className="mt-2 text-xs text-cyan-100">{String(project.task.dataset||'MNIST')} · {parameters.toLocaleString(locale)} {t('paramètres','parameters')} · {neuronStructure(project.graph).nodes.filter(node=>node.kind==='linear').map(node=>String(node.params.out_features??'?')).join(' → ')}</p>}
     {studySource?<button className={`${button} mt-3`} disabled={busy||running} onClick={()=>reuseStudy(studySource)}>{t('Reprendre le réseau du chapitre','Reuse the network from chapter')} {Number(studySource.chapter_id)}</button>:<button className={`${button} mt-3`} onClick={()=>openChapter('01')}>{t('Construire le réseau au chapitre 1','Build the network in chapter 1')}</button>}
-    {isMnistDataset(project.task.dataset)&&<p className="mt-2 text-xs text-slate-400">{t('La préparation des images est conservée. Les dessins réservés à la validation et au test restent séparés.','Image preparation is retained. Drawings held out for validation and test remain separate.')}</p>}
+    {isMnistDataset(project.task.dataset)&&<p className="mt-2 text-xs text-slate-400">{chapter?.id==='04'?t('La normalisation et les groupes de données sont conservés pour les trois versions.','Normalization and data splits are retained for all three versions.'):t('La préparation des images est conservée. Les dessins de validation et de test restent séparés.','Image preparation is retained. Validation and test drawings remain separate.')}</p>}
   </section>
   const collectionView=<section className={panel}>
     <p className="mb-3 text-sm text-slate-300">{t('Dessiner, indiquer la réponse attendue et choisir le groupe de l’exemple. Des dessins différents en validation et en test permettent d’évaluer de nouvelles écritures.','Draw, enter the expected answer and choose the example’s split. Different validation and test drawings measure new handwriting styles.')}</p>
@@ -718,32 +820,59 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
     </div>
     <ObservationGuide chapterId="03" place="data" locale={locale}/>
   </section>
+  const selectedStudyCase=studyCases.find(item=>item.configuration&&generalizationConfiguration(item.configuration)===generalizationConfiguration(project))
   const variantView=<section className={panel}>
-    <p className="mb-3 text-sm text-slate-300">{t('Entraîner la référence, puis modifier un seul facteur. Les données, leurs variations et la graine restent celles de la référence.','Train the baseline, then change one factor. Data, image variations and seed stay the same as the baseline.')}</p>
-    <label className="text-xs text-slate-400">{t('Facteur étudié','Factor to study')}<select aria-label={t('Facteur étudié','Factor to study')} value={studyChange} disabled={busy||running} onChange={event=>{setStudyChange(event.target.value as typeof studyChange);setStudyProblem('')}} className={`${field} mt-1`}><option value="none">{t('Référence sans modification','Unchanged baseline')}</option><option value="capacity">{t('Capacité du réseau','Network capacity')}</option><option value="dropout">Dropout</option><option value="weight_decay">{t('Régularisation des poids','Weight decay')}</option></select></label>
-    <TechniqueOptions chapterId="04" optionKeys={['capacity','dropout','weight_decay']} locale={locale}/>
-    {studyChange==='capacity'&&<div className="mt-3 grid grid-cols-2 gap-3"><label className="text-xs text-slate-400">{t('Neurones de la première couche cachée','First hidden layer neurons')}<input aria-label={t('Neurones de la première couche cachée','First hidden layer neurons')} type="number" min="1" value={studyWidth} onChange={event=>setStudyWidth(event.target.value)} className={`${field} mt-1`}/></label><label className="text-xs text-slate-400">{t('Entrées de la couche linéaire suivante','Inputs of the next linear layer')}<input aria-label={t('Entrées de la couche linéaire suivante','Inputs of the next linear layer')} type="number" min="1" value={studyNextWidth} onChange={event=>setStudyNextWidth(event.target.value)} className={`${field} mt-1`}/></label><p className="col-span-2 text-xs text-slate-500">{t('Renseigner les deux dimensions compatibles ; elles ne sont pas corrigées automatiquement.','Enter both compatible dimensions; they are not corrected automatically.')}</p></div>}
-    {studyChange==='dropout'&&<label className="mt-3 block text-xs text-slate-400">{t('Probabilité de dropout','Dropout probability')}<input aria-label={t('Probabilité de dropout','Dropout probability')} type="number" min="0" max="0.999" step="any" value={studyDropout} onChange={event=>setStudyDropout(event.target.value)} className={`${field} mt-1`}/><span className="mt-1 block">{t('Une probabilité de 0,2 masque en moyenne 20 % des activations.','A probability of 0.2 masks 20% of activations on average.')}</span></label>}
-    {studyChange==='weight_decay'&&<label className="mt-3 block text-xs text-slate-400">{t('Régularisation des poids','Weight decay')}<input aria-label={t('Régularisation des poids','Weight decay')} type="number" min="0" step="any" value={studyDecay} onChange={event=>setStudyDecay(event.target.value)} className={`${field} mt-1`}/></label>}
-    <button className={`${button} mt-3`} disabled={busy||running||!project.graph.nodes.length} onClick={applyStudyChange}>{studyChange==='none'?t('Revenir à la référence','Restore the baseline'):t('Appliquer la modification','Apply the change')}</button>
+    <p className="text-sm text-slate-300">{t('Entraîner les trois versions, une par une. Chaque choix repart de la même référence : réseau, données, graine et réglages d’entraînement.','Train the three versions one at a time. Each choice starts from the same baseline: network, data, seed and training settings.')}</p>
+    <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label={t('Version à entraîner','Version to train')}>
+      {studyCases.map(item=><button key={item.kind} className={`${button} text-left ${selectedStudyCase?.kind===item.kind?'border-cyan-400 bg-cyan-950':''}`} aria-pressed={selectedStudyCase?.kind===item.kind} disabled={busy||running||!project.graph.nodes.length||!persistence.ready||!baselineMemory.ready} onClick={()=>applyStudyChange(item.kind)}>
+        <span className="block font-medium">{item.label}</span>
+        <span className="mt-1 block text-xs text-slate-400">{item.kind==='none'?t('Sans dropout ni variations','No dropout or image variations'):item.kind==='dropout'?t('Dropout 0,2 · sans variations','Dropout 0.2 · no image variations'):t('Variations · sans dropout','Image variations · no dropout')}</span>
+      </button>)}
+    </div>
+    <TechniqueOptions chapterId="04" optionKeys={['dropout','augmentation']} locale={locale}/>
     {studyProblem&&<p role="alert" className="mt-2 text-xs text-rose-200">{studyProblem}</p>}
-    <p className="mt-2 text-xs text-cyan-100">{parameters.toLocaleString(locale)} {t('paramètres','parameters')} · Dropout {project.graph.nodes.find(node=>node.kind==='dropout')?.params.p??0} · {t('Régularisation','Weight decay')} {String(project.training.weight_decay??0)}</p>
+    <details className="mt-4 border-t border-slate-800 pt-3">
+      <summary className="cursor-pointer text-xs text-cyan-200">{t('Autres expériences (facultatif) : capacité et pénalité des poids','Other experiments (optional): capacity and weight penalty')}</summary>
+      <TechniqueOptions chapterId="04" optionKeys={['capacity','weight_decay']} locale={locale}/>
+      <label className="mt-3 block text-xs text-slate-400">{t('Facteur étudié','Factor to study')}<select aria-label={t('Facteur étudié','Factor to study')} value={studyChange==='capacity'||studyChange==='weight_decay'?studyChange:''} disabled={busy||running} onChange={event=>{setStudyChange(event.target.value as typeof studyChange);setStudyProblem('')}} className={`${field} mt-1`}><option value="">{t('Choisir…','Choose…')}</option><option value="capacity">{t('Capacité du réseau','Network capacity')}</option><option value="weight_decay">{t('Pénalité des poids','Weight penalty')}</option></select></label>
+      {studyChange==='capacity'&&<div className="mt-3 grid grid-cols-2 gap-3"><label className="text-xs text-slate-400">{t('Neurones de la première couche cachée','First hidden layer neurons')}<input aria-label={t('Neurones de la première couche cachée','First hidden layer neurons')} type="number" min="1" value={studyWidth} onChange={event=>setStudyWidth(event.target.value)} className={`${field} mt-1`}/></label><label className="text-xs text-slate-400">{t('Entrées de la couche linéaire suivante','Inputs of the next linear layer')}<input aria-label={t('Entrées de la couche linéaire suivante','Inputs of the next linear layer')} type="number" min="1" value={studyNextWidth} onChange={event=>setStudyNextWidth(event.target.value)} className={`${field} mt-1`}/></label><p className="col-span-2 text-xs text-slate-500">{t('Les deux dimensions doivent être compatibles.','The two dimensions must match.')}</p></div>}
+      {studyChange==='weight_decay'&&<label className="mt-3 block text-xs text-slate-400">{t('Pénalité des poids','Weight penalty')}<input aria-label={t('Pénalité des poids','Weight penalty')} type="number" min="0" step="any" value={studyDecay} onChange={event=>setStudyDecay(event.target.value)} className={`${field} mt-1`}/></label>}
+      {(studyChange==='capacity'||studyChange==='weight_decay')&&<button className={`${button} mt-3`} disabled={busy||running||!project.graph.nodes.length} onClick={()=>applyStudyChange()}>{t('Appliquer la modification','Apply the change')}</button>}
+    </details>
   </section>
   const studyControls=isDataStudy?<div><section className={panel}>
+    {chapter?.id==='04'&&<p className="mb-3 text-sm text-cyan-100">{t('Version à entraîner','Version to train')} : {selectedStudyCase?.label||t('Expérience facultative','Optional experiment')}</p>}
+    {chapter?.id==='04'&&<p className="mb-3 text-xs text-slate-400">{t('Ces réglages sont communs aux trois versions. Les changer démarre une nouvelle comparaison.','These settings are shared by all three versions. Changing them starts a new comparison.')}</p>}
     <p className="mb-3 text-xs text-slate-400">{t('Optimiseur conservé','Retained optimizer')} : {String(project.training.optimizer||'adam').toUpperCase()} · {t('Graine','Seed')} {String(project.training.seed??42)}</p>
-    <div className="grid grid-cols-2 gap-3">{([['epochs',t('Époques','Epochs')],['batch_size',t('Taille de batch','Batch size')],['learning_rate',t('Taux d’apprentissage','Learning rate')]] as const).map(([key,label])=><label key={key} className="text-xs text-slate-400">{label}<input id={`education-setting-${key}`} aria-label={label} type="number" step={key==='learning_rate'?'any':'1'} disabled={running||busy} value={String(project.training[key]??'')} onChange={event=>updateProject({training:{...project.training,[key]:event.target.value===''?'':Number(event.target.value)}})} className={`${field} mt-1`}/></label>)}<label className="text-xs text-slate-400">{t('Périphérique','Device')}<select id="education-setting-device" aria-label={t('Périphérique','Device')} value={String(project.training.device||'')} disabled={running||busy} onChange={event=>updateProject({training:{...project.training,device:event.target.value}})} className={`${field} mt-1`}><option value="">{t('Choisir…','Choose…')}</option><option value="cpu">CPU</option><option value="cuda">CUDA GPU</option></select></label></div>
-    <button className={`${button} mt-3 ${running?'border-rose-700':'border-cyan-700 bg-cyan-950'}`} disabled={busy||startingTraining} onClick={running?()=>void act(async()=>{if(run){const stopped=await api.stopEducationRun(run.id);setRun(previous=>previous?{...previous,...stopped}:previous)}}):startLearning}>{startingTraining?t('Démarrage…','Starting…'):running?t('Arrêter','Stop'):t('Entraîner','Train')}</button>
+    <div className="grid grid-cols-2 gap-3">{([['epochs',t('Époques','Epochs')],['batch_size',t('Taille de batch','Batch size')],['learning_rate',t('Taux d’apprentissage','Learning rate')]] as const).map(([key,label])=><label key={key} className="text-xs text-slate-400">{label}<input id={`education-setting-${key}`} aria-label={label} type="number" step={key==='learning_rate'?'any':'1'} disabled={running||busy} value={String(project.training[key]??'')} onChange={event=>updateStudyTraining(key,event.target.value===''?'':Number(event.target.value))} className={`${field} mt-1`}/></label>)}<label className="text-xs text-slate-400">{t('Périphérique','Device')}<select id="education-setting-device" aria-label={t('Périphérique','Device')} value={String(project.training.device||'')} disabled={running||busy} onChange={event=>updateStudyTraining('device',event.target.value)} className={`${field} mt-1`}><option value="">{t('Choisir…','Choose…')}</option><option value="cpu">CPU</option><option value="cuda">CUDA GPU</option></select></label></div>
+    <button className={`${button} mt-3 ${running?'border-rose-700':'border-cyan-700 bg-cyan-950'}`} disabled={busy||startingTraining||!persistence.ready} onClick={running?()=>void act(async()=>{if(run){const stopped=await api.stopEducationRun(run.id);setRun(previous=>previous?{...previous,...stopped}:previous)}}):startLearning}>{startingTraining?t('Démarrage…','Starting…'):running?t('Arrêter','Stop'):t('Entraîner','Train')}</button>
   </section>{learningError}</div>:null
+  const guidedCurves=studyCases.flatMap(item=>item.record?[{record:item.record,label:item.label}]:[])
+  const optionalCurve=chapter?.id==='04'&&(studyChange==='capacity'||studyChange==='weight_decay')&&run&&run.request&&generalizationConfiguration(run.request)===generalizationConfiguration(project)&&!studyCases.some(item=>item.configuration&&generalizationConfiguration(item.configuration)===generalizationConfiguration(run.request!))?run:undefined
+  const comparedCurves=optionalCurve?[...guidedCurves,{record:optionalCurve,label:t('Expérience facultative','Optional experiment')}]:guidedCurves
   const studyCurves=<section className={panel}>
-    {chapter?.id==='04'&&run&&runs.some(item=>item.id!==run.id&&item.status==='completed')&&<label className="mb-3 block text-xs text-slate-400">{t('Référence à comparer','Baseline to compare')}<select aria-label={t('Référence à comparer','Baseline to compare')} value={compareId} disabled={busy||running} onChange={event=>chooseStudyComparison(event.target.value)} className={`${field} mt-1`}><option value="">{t('Choisir la référence…','Choose the baseline…')}</option>{runs.filter(item=>item.id!==run.id&&item.status==='completed').map((item,index)=><option key={item.id} value={item.id}>{learningRunLabel(item,index)}</option>)}</select></label>}
-    {run?<><div className="mx-auto max-w-3xl [&_svg]:max-h-52"><Curves runs={comparison?[run,comparison]:[run]} t={t} learning/></div>{metric&&<p className="mt-2 text-xs text-slate-400">{t('Époque','Epoch')} {metric.epoch??'—'} · {t('Perte entraînement','Training loss')} {typeof metric.train_loss==='number'?metric.train_loss.toFixed(4):'—'} · {t('Perte validation','Validation loss')} {typeof metric.validation_loss==='number'?metric.validation_loss.toFixed(4):'—'}</p>}{comparison&&<table className="mt-3 w-full text-left text-xs"><thead><tr><th></th><th>{t('Référence','Baseline')}</th><th>{t('Essai affiché','Displayed run')}</th></tr></thead><tbody>{[[t('Paramètres','Parameters'),graphEstimate(comparison.request?.graph||{nodes:[],edges:[]}),graphEstimate(run.request?.graph||{nodes:[],edges:[]})],[t('Dropout','Dropout'),comparison.request?.graph.nodes.find(node=>node.kind==='dropout')?.params.p??0,run.request?.graph.nodes.find(node=>node.kind==='dropout')?.params.p??0],[t('Régularisation','Weight decay'),comparison.request?.training.weight_decay??'—',run.request?.training.weight_decay??'—']].map(([label,a,b])=><tr key={String(label)} className="border-t border-slate-800"><th className="py-2 font-normal text-slate-400">{String(label)}</th><td>{String(a)}</td><td>{String(b)}</td></tr>)}</tbody></table>}{comparisonReport?.metrics_comparable===false&&<p className="mt-2 text-xs text-amber-200">{t('Les données ou les conditions de mesure diffèrent : ces courbes ne permettent pas d’attribuer l’écart à ce seul facteur.','Data or measurement conditions differ: these curves cannot attribute the gap to this factor alone.')}</p>}</>:<p className="text-sm text-slate-400">{t('Les courbes d’entraînement et de validation apparaîtront ici.','Training and validation curves will appear here.')}</p>}
+    {(runs.length>1||runs.length===1&&run?.id!==runs[0].id)&&<label className="mb-3 block text-xs text-slate-400">{t('Expérience enregistrée','Saved experiment')}<select aria-label={t('Entraînement enregistré','Saved training run')} disabled={running||startingTraining||busy||!persistence.ready} value={run?.id||''} onChange={event=>selectRun(event.target.value)} className={`${field} mt-1`}><option value="">{t('Choisir un entraînement','Choose training')}</option>{runs.map((item,index)=><option key={item.id} value={item.id}>{learningRunLabel(item,index)}</option>)}</select></label>}
+    {chapter?.id==='04'?<>
+      <h3 className="text-sm font-semibold">{t('Résultats des trois versions','Results of the three versions')}</h3>
+      {comparedCurves.length?<div className="mx-auto mt-3 max-w-3xl [&_svg]:max-h-52"><Curves runs={comparedCurves.map(item=>item.record)} labels={comparedCurves.map(item=>item.label)} t={t} learning/></div>:<p className="mt-2 text-xs text-slate-400">{t('Les courbes apparaîtront pendant l’entraînement.','Curves will appear during training.')}</p>}
+      <table className="mt-3 w-full text-left text-xs" aria-label={t('Résultats MNIST des trois versions','MNIST results of the three versions')}><thead><tr><th className="py-2">{t('Version','Version')}</th><th>{t('État','Status')}</th><th>Validation MNIST</th><th>Test MNIST</th></tr></thead><tbody>{studyCases.map(item=>{
+        const accuracy=(split:string)=>{const value=item.record?.result?.evaluation?.[split]?.accuracy;return typeof value==='number'&&Number.isFinite(value)?new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:1}).format(value):'—'}
+        return <tr key={item.kind} className="border-t border-slate-800"><th className="py-2 font-normal text-slate-300">{item.label}</th><td className={item.active?'text-amber-200':item.completed?'text-cyan-200':'text-slate-500'}>{item.active?t('En cours','Training'):item.completed?t('Terminé','Completed'):t('À entraîner','Not trained')}</td><td>{accuracy('validation')}</td><td>{accuracy('test')}</td></tr>
+      })}</tbody></table>
+      <p className="mt-2 text-xs text-slate-400">{t('Les pourcentages comptent les bonnes réponses sur de nouvelles images MNIST. Les dessins personnels seront comparés à l’étape 4.','Percentages count correct answers on new MNIST images. Personal drawings are compared in step 4.')}</p>
+      {Object.values(studyChecks).some(report=>report.metrics_comparable===false)&&<p role="alert" className="mt-2 text-xs text-amber-200">{t('Les images ou les conditions d’évaluation ne sont pas confirmées identiques. Réentraîner les trois versions avec les mêmes réglages avant d’attribuer un écart à la méthode.','Identical images or evaluation conditions could not be confirmed. Train all three versions with the same settings before attributing a difference to the method.')}</p>}
+      {studyLoadError&&<div role="alert" className="mt-2 text-xs text-rose-200">{studyLoadError}<button className={`${button} ml-2`} onClick={()=>setStudyReload(value=>value+1)}>{t('Recharger les résultats','Reload results')}</button></div>}
+    </>:run?<><div className="mx-auto max-w-3xl [&_svg]:max-h-52"><Curves runs={[run]} t={t} learning/></div>{metric&&<p className="mt-2 text-xs text-slate-400">{t('Époque','Epoch')} {metric.epoch??'—'} · {t('Perte entraînement','Training loss')} {typeof metric.train_loss==='number'?metric.train_loss.toFixed(4):'—'} · {t('Perte validation','Validation loss')} {typeof metric.validation_loss==='number'?metric.validation_loss.toFixed(4):'—'}</p>}</>:<p className="text-sm text-slate-400">{t('Les courbes d’entraînement et de validation apparaîtront ici.','Training and validation curves will appear here.')}</p>}
     <ObservationGuide chapterId={chapter?.id||'03'} place={chapter?.id==='04'?'comparison':'training'} locale={locale}/>
   </section>
   const classResults=<section className={panel}><h3 className="text-sm font-semibold">{t('Chiffres confondus par le modèle','Digits confused by the model')}</h3><p className="mt-1 text-xs text-slate-400">{t('Une ligne correspond au chiffre attendu, une colonne à la réponse du modèle. La diagonale regroupe les bonnes réponses.','Rows are expected digits and columns are model answers. The diagonal contains correct answers.')}</p>{run?.result?<div className="mt-3 grid grid-cols-2 gap-4">{['validation','test'].map(split=>{const evaluation=run.result?.evaluation?.[split]||run.result?.[split];const confusion=evaluation?.confusion_matrix||evaluation?.confusion;return <div key={split}><h4 className="mb-2 text-xs text-cyan-100">{split==='test'?'Test':'Validation'} · {typeof evaluation?.accuracy==='number'?new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:1}).format(evaluation.accuracy):'—'}</h4>{Array.isArray(confusion)?<table aria-label={`${t('Confusions','Confusions')} · ${split}`} className="w-full table-fixed text-center text-[10px]"><thead><tr><th>↓ / →</th>{confusion.map((_:unknown,label:number)=><th key={label}>{label}</th>)}</tr></thead><tbody>{confusion.map((row:number[],label:number)=><tr key={label}><th>{label}</th>{row.map((count,index)=><td key={index} className={`border border-slate-800 py-1 ${label===index?'bg-cyan-950 text-cyan-100':'text-slate-300'}`}>{count}</td>)}</tr>)}</tbody></table>:<p className="text-xs text-slate-500">{t('Aucune mesure disponible.','No measurement available.')}</p>}</div>})}</div>:<p className="mt-3 text-sm text-slate-500">{t('Les confusions apparaîtront après l’entraînement.','Confusions will appear after training.')}</p>}<ObservationGuide chapterId="03" place="mechanism" locale={locale}/></section>
   return <main className="min-h-screen bg-slate-950 px-4 py-4 text-slate-100 sm:px-6"><div className="mx-auto max-w-[1500px]">
     <header className="mb-4 flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.22em] text-cyan-300">LLM-Lab · {t('Construire pour comprendre', 'Build to understand')}</p><h1 className="mt-1 text-2xl font-semibold">{chapter ? `${chapter.number}. ${chapter.title[locale]}` : t('Du premier réseau aux LLM', 'From the first network to LLMs')}</h1></div><LanguageSelect standaloneOnly/></header>
+    {activeId&&Number(activeId)<5&&!persistence.ready&&!persistence.error&&<p role="status" className="mb-3 text-xs text-slate-400">{t('Chargement de l’expérience sauvegardée…','Loading the saved experiment…')}</p>}
+    {activeId&&Number(activeId)<5&&persistence.saving&&<p role="status" className="mb-3 text-xs text-slate-400">{t('Enregistrement automatique…','Saving automatically…')}</p>}
+    {(progressError||baselineMemory.error||activeId&&Number(activeId)<5&&persistence.error)&&<div role="alert" className="mb-3 rounded-lg border border-amber-700 p-3 text-xs text-amber-200"><p>{activeId&&Number(activeId)<5&&persistence.error||baselineMemory.error||t('La progression n’a pas pu être enregistrée. Les changements restent en attente.','Progress could not be saved. Changes remain pending.')}</p><button className={`${button} mt-2`} onClick={()=>{void persistence.retry().catch(()=>{});void baselineMemory.retry();void retryCurriculumState().then(()=>setProgressError(false)).catch(()=>setProgressError(true))}}>{t('Réessayer la sauvegarde','Retry saving')}</button></div>}
     {error && !isFoundation && !isDataStudy && <div role="alert" className="mb-4 whitespace-pre-wrap rounded-xl border border-rose-500/50 bg-rose-950/40 p-4 text-sm text-rose-200">{error}{conflict && <button className={`${button} ml-3`} onClick={() => { setProject(conflict); setConflict(undefined); setError('') }}>{t('Recharger la version enregistrée', 'Reload saved version')}</button>}</div>}
-    {!chapter ? <><CurriculumIndex locale={locale} progress={progress} onOpen={openChapter}/><CurriculumContinuation/></> : <>
+    {!chapter ? <><CurriculumIndex locale={locale} progress={progress} resumeChapterId={resumeChapter} onOpen={openChapter}/><CurriculumContinuation/></> : <>
       <div className="mb-4 flex flex-wrap items-center gap-2"><button className={button} onClick={() => { setActiveId(undefined); onChapter?.('') }}>{t('← Tous les chapitres', '← All chapters')}</button><label className="text-sm text-slate-400">{t('Chapitre', 'Chapter')} <select aria-label={t('Choisir un chapitre', 'Choose a chapter')} value={activeId} onChange={event => openChapter(event.target.value)} className={`${field} ml-2 inline w-auto`}>{CURRICULUM_THEMES.map(theme=><optgroup key={theme.id} label={theme.title[locale]}>{theme.chapterIds.map(id=>CHAPTERS.find(item=>item.id===id)!).map(item=><option key={item.id} value={item.id}>{item.number}. {item.title[locale]}</option>)}</optgroup>)}</select></label></div>
       {chapter.availability === 'planned' ? <section className={panel}><h2 className="text-xl">{t('Chapitre à venir', 'Chapter coming later')}</h2><p className="mt-3 text-slate-300">{chapter.objective[locale]}</p></section> : <>
       <div id="chapter-introduction" className="scroll-mt-4"><h2 className="mb-3 text-lg font-semibold">Introduction</h2><ChapterIntroduction key={chapter.id} chapter={chapter} locale={locale} section="all"/></div>
@@ -784,7 +913,7 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
         <ChapterStep number={1} title={journeySteps[0].title}>{studyReuse}</ChapterStep>
         <ChapterStep number={2} title={journeySteps[1].title}>{variantView}</ChapterStep>
         <ChapterStep number={3} title={journeySteps[2].title}><ExperimentReadout chapterId={chapter.id} locale={locale}/><div className="grid grid-cols-[minmax(330px,.9fr)_minmax(0,1.3fr)] items-start gap-3">{studyControls}{studyCurves}</div></ChapterStep>
-        <ChapterStep number={4} title={journeySteps[3].title}>{learningTest}</ChapterStep>
+        <ChapterStep number={4} title={journeySteps[3].title}><ChapterFourDrawings locale={locale} storageKey="llmlab-education-generalization-drawings:04" runs={studyCases.map(item=>({label:item.label,id:!item.active&&persistence.ready&&baselineMemory.ready?item.completed?.id:undefined}))}/><ObservationGuide chapterId="04" place="generation" locale={locale}/></ChapterStep>
       </>}
       <ChapterConclusion chapter={chapter} locale={locale} onNext={openChapter}/>
       </>}

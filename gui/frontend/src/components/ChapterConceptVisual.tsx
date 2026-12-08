@@ -23,10 +23,14 @@ export default function ChapterConceptVisual({ chapterId, locale }: { chapterId:
   let drawing: ReactNode
   let caption = activity.visual.caption[locale]
   if (chapter === 4) {
-    drawing = <svg viewBox="0 0 620 110" role="img" aria-label={t('Exemple de dropout : un neurone masqué pendant l’apprentissage, tous actifs en prédiction', 'Dropout example: one neuron masked during learning, all active at prediction')} className="h-28 w-full">
-      <Label x={105} y={32}>{t('Apprentissage', 'Learning')}</Label><Label x={105} y={86}>{t('Prédiction', 'Prediction')}</Label>
-      {[0, 1, 2, 3, 4].map(index => <g key={index}><circle cx={240 + index * 65} cy={28} r={16} fill={index === 2 ? '#0f172a' : '#164e63'} stroke={index === 2 ? muted : cyan} strokeDasharray={index === 2 ? '3 3' : undefined}/>{index === 2 && <path d="M361 19l18 18m0-18l-18 18" stroke={muted}/>}<circle cx={240 + index * 65} cy={82} r={16} fill="#164e63" stroke={cyan}/></g>)}
-    </svg>
+    drawing = <div><div className="grid grid-cols-3 gap-3">{['none','dropout','augmentation'].map(kind=><div key={kind} className="rounded-lg border border-slate-800 p-2 text-center">
+      <p className="text-xs text-cyan-100">{kind==='none'?t('Référence','Baseline'):kind==='dropout'?t('Dropout seul','Dropout only'):t('Variations d’images seules','Image variations only')}</p>
+      <svg viewBox="0 0 180 92" role="img" aria-label={kind==='none'?t('Image d’origine et neurones actifs','Original image and active neurons'):kind==='dropout'?t('Même image, un neurone masqué','Same image, one masked neuron'):t('Chiffres déplacés, inclinés et redimensionnés','Shifted, tilted and resized digits')} className="mx-auto h-24 w-full">
+        {(kind==='augmentation'?[{x:38,y:29,a:-12,s:.8},{x:90,y:25,a:0,s:1},{x:143,y:32,a:12,s:1.15}]:[{x:90,y:28,a:0,s:1}]).map((digit,index)=><g key={index} transform={`translate(${digit.x} ${digit.y}) rotate(${digit.a}) scale(${digit.s})`}><rect x={-20} y={-21} width={40} height={42} rx={3} fill="#0f172a" stroke={muted}/><path d="M-11 -13H12L-4 15" fill="none" stroke={ink} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round"/></g>)}
+        <Arrow x1={90} y1={51} x2={90} y2={63}/>
+        {[0,1,2,3,4].map(index=><g key={index}><circle cx={42+index*24} cy={78} r={7} fill={kind==='dropout'&&index===2?'#0f172a':'#164e63'} stroke={kind==='dropout'&&index===2?muted:cyan} strokeDasharray={kind==='dropout'&&index===2?'2 2':undefined}/>{kind==='dropout'&&index===2&&<path d="M85 73l10 10m0-10l-10 10" stroke={muted}/>}</g>)}
+      </svg>
+    </div>)}</div><p className="mt-2 text-center text-xs text-slate-400">{t('À l’évaluation : mêmes images pour les trois modèles, sans masque ni variations.','At evaluation: the same images for all three models, with no masking or image variations.')}</p></div>
   } else if (chapter === 5) {
     caption = t('Exemple réduit : deux caractères et un vocabulaire de trois lettres. Chaque ligne one-hot active une seule case ; Aplatir juxtapose les deux lignes, sans changer leurs valeurs.', 'Reduced example: two characters and a three-letter vocabulary. Each one-hot row activates one cell; Flatten places both rows end to end without changing their values.')
     drawing = <svg viewBox="0 0 620 125" role="img" aria-label={caption} className="h-32 w-full">

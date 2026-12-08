@@ -305,6 +305,14 @@ def prepare_image_dataset(task, seed):
     if augmentation is not None:
         identity['augmentation_protocol'] = augmentation_policy(augmentation)
     fingerprint = _hash(identity)
+    # Affine variations are used only by training_batch. Evaluation reads the
+    # same source images through __getitem__, with the saved normalization.
+    # Keep the full identity for resume, and a separate identity for comparing
+    # evaluation metrics across training-augmentation experiments.
+    evaluation_identity = copy.deepcopy(identity)
+    evaluation_identity['task'].pop('augmentation', None)
+    evaluation_identity.pop('augmentation_protocol', None)
+    evaluation_fingerprint = _hash(evaluation_identity)
     metadata = dict(image=dict(width=28, height=28, pixel_max=255),
                     class_labels=copy.deepcopy(RESOURCES[dataset]['class_labels']),
                     official_splits=dict(train=official_training, test=official_test),
@@ -313,4 +321,5 @@ def prepare_image_dataset(task, seed):
     return dict(raw=ImageValues(raw, assignments, seed, noise, 'none') if noise else raw,
         inputs=ImageValues(raw, assignments, seed, noise, normalization, augmentation), targets=targets, indices=indices,
         assignments=assignments, classes=10, features=784, class_counts=counts, fingerprint=fingerprint,
+        evaluation_fingerprint=evaluation_fingerprint,
         source=RESOURCES[dataset]['source'], augmentation=augmentation_policy(augmentation), **metadata)

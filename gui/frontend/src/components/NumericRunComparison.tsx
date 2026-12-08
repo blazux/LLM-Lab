@@ -44,7 +44,8 @@ export default function NumericRunComparison({ a, b, report, locale }: Props) {
   const ta = record(a.request?.training), tb = record(b.request?.training)
   const ra = record(a.result), rb = record(b.result)
   const reportMatches = !!report && (report.run_a === undefined || report.run_a === a.id) && (report.run_b === undefined || report.run_b === b.id)
-  const dataStatus = reportMatches ? report?.checks?.dataset_fingerprint?.status : undefined
+  const evaluationStatus = reportMatches ? report?.checks?.evaluation_fingerprint?.status : undefined
+  const dataStatus = evaluationStatus === 'equal' || evaluationStatus === 'different' ? evaluationStatus : reportMatches ? report?.checks?.dataset_fingerprint?.status : undefined
   const comparable = reportMatches && report?.metrics_comparable === true && dataStatus === 'equal'
   const labels: Record<string, string> = {
     optimizer: t('Optimiseur', 'Optimizer'), learning_rate: t('Taux d’apprentissage', 'Learning rate'),

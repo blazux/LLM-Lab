@@ -1,6 +1,6 @@
 import { LanguageFieldHelp } from './LanguageLearningGuide'
 import { ExperimentReadout } from './ChapterActivityGuide'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type SetStateAction } from 'react'
 import type { Connection } from 'reactflow'
 import { languageOperationLabels } from '../utils/language-operations'
 import { CHAPTERS, CURRICULUM_VERSION, type Locale } from '../content/curriculum'
@@ -24,6 +24,9 @@ import TrainingStatus from './TrainingStatus'
 import { ObservationGuide, TechniqueOptions } from './ChapterTeaching'
 import CaptureTimeline from './CaptureTimeline'
 import useCaptureReplay from './useCaptureReplay'
+import { useCurriculumPersistence } from './useCurriculumPersistence'
+import { useChapterState } from './useChapterState'
+import { getChapterProgress, selectChapterRun } from '../services/curriculumProgress'
 
 const button = 'rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 hover:border-cyan-400 disabled:opacity-40'
 const field = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100'
@@ -36,6 +39,16 @@ const read = <T,>(key: string, fallback: T): T => { try { return JSON.parse(loca
 const PARAMETERS: Partial<Record<LanguageKind,string[]>> = { tokens:['context_length'], one_hot:['vocab_size'], embedding:['vocab_size','embedding_dim'], linear:['in_features','out_features'], dropout:['p'], layer_norm:['features','eps'], rms_norm:['features','eps'], rope:['rotary_dim','base'], repeat_kv:['repeats'], causal_mask:['window_size','block_size'], split_heads:['heads'],router:['in_features','experts'],top_k:['top_k','aux_weight','z_weight'],expert_bank:['in_features','hidden_features','out_features','experts'],causal_conv:['features','kernel_size','groups'],latent_expand:['in_features','out_features','heads'],ngram_lookup:['vocab_size','embedding_dim','order','buckets'],block_indexer:['features','index_dim','block_size'],selected_attention:['block_size','top_k','index_loss_weight'],mtp:['features','vocab_size','horizons','loss_weight'] }
 
 function numericValue(text: string): string | number { return text === '' ? '' : Number(text) }
+interface SavedLanguageView {
+  prompt: string
+  generationOptions: Record<string,string>
+  objective: string
+  evaluationText: string
+  externalResult: string
+  selectedRunId: string
+  captureIndex: string
+  lastInference?: {runId:string;artifact:string;mode:'generate'|'inspect'} | null
+}
 export default function LanguageWorkshop({ chapterId, locale, conclusion }: { chapterId: string; locale: Locale; conclusion?: ReactNode }) {
   const t: Translate = (fr,en) => locale === 'fr' ? fr : en
   const lesson = getLanguageLesson(chapterId)
@@ -50,19 +63,27 @@ export default function LanguageWorkshop({ chapterId, locale, conclusion }: { ch
   const [previewIdentity,setPreviewIdentity] = useState('')
   const [savedRuns,setSavedRuns] = useState<LanguageRun[]>([])
   const [runs,setRuns] = useState<LanguageRun[]>([]), [run,setRun] = useState<LanguageRun>()
-  const [captureIndex,setCaptureIndex] = useState('')
+  const savedView = useChapterState<SavedLanguageView>(chapterId,'language',{
+    prompt:'',generationOptions:{max_new_tokens:'20',temperature:chapterId==='43'?'0':'.8',seed:'42',use_cache:'false',padding_protocol:'compact_causal',precision:'float32',quantization:'none',attention_backend:'manual',prompt_mode:project.training.stage?'assistant':'raw',device:String(project.training.device||'cpu')},
+    objective:read<string>('llmlab-final-objective',''),evaluationText:read<string>('llmlab-final-evaluation',''),externalResult:'',selectedRunId:'',captureIndex:'',
+  },{localStorageKey:`llmlab-language-view:${chapterId}`})
+  const viewRef=useRef(savedView.value);viewRef.current=savedView.value
+  const {prompt,generationOptions,objective,evaluationText,externalResult,captureIndex}=savedView.value
+  const setViewField=<K extends keyof SavedLanguageView>(key:K,value:SetStateAction<SavedLanguageView[K]>)=>savedView.setValue(previous=>({...previous,[key]:typeof value==='function'?(value as (current:SavedLanguageView[K])=>SavedLanguageView[K])(previous[key]):value}))
+  const setPrompt=(value:SetStateAction<string>)=>setViewField('prompt',value)
+  const setGenerationOptions=(value:SetStateAction<Record<string,string>>)=>setViewField('generationOptions',value)
+  const setObjective=(value:SetStateAction<string>)=>setViewField('objective',value)
+  const setEvaluationText=(value:SetStateAction<string>)=>setViewField('evaluationText',value)
+  const setExternalResult=(value:SetStateAction<string>)=>setViewField('externalResult',value)
+  const setCaptureIndex=(value:SetStateAction<string>)=>setViewField('captureIndex',value)
   const replay = useCaptureReplay(['runtime','delivery','project','tokenizer'].includes(lesson.mode)?undefined:run as unknown as api.EducationRun, captureIndex || '1')
   const capture = replay.observation
   const [compareId,setCompareId] = useState(''), [comparison,setComparison] = useState<LanguageRun>(), [comparisonReport,setComparisonReport] = useState<Record<string,any>>()
   const [resumeCheckpoint,setResumeCheckpoint] = useState('')
-  const [prompt,setPrompt] = useState(''), [generationOptions,setGenerationOptions] = useState<Record<string,string>>({max_new_tokens:'20',temperature:chapterId==='43'?'0':'.8',seed:'42',use_cache:'false',padding_protocol:'compact_causal',precision:'float32',quantization:'none',attention_backend:'manual',prompt_mode:project.training.stage?'assistant':'raw',device:String(project.training.device||'cpu')})
   const [reuseId,setReuseId] = useState('')
   const [previewError,setPreviewError] = useState('')
   const [preparing,setPreparing] = useState(false)
   const [starting,setStarting] = useState(false)
-  const [objective,setObjective] = useState(() => read<string>('llmlab-final-objective',''))
-  const [evaluationText,setEvaluationText] = useState(() => read<string>('llmlab-final-evaluation',''))
-  const [externalResult,setExternalResult] = useState('')
   const [reloadComparison,setReloadComparison] = useState<string>()
   const [generation,setGeneration] = useState<Record<string,any>>(), [traceIndex,setTraceIndex] = useState(0)
   const [inspection,setInspection] = useState<Record<string,any>>()
@@ -70,6 +91,7 @@ export default function LanguageWorkshop({ chapterId, locale, conclusion }: { ch
   const runRef = useRef(run)
   runRef.current = run
   const viewVersion = useRef(0), inferenceVersion = useRef(0), comparisonVersion = useRef(0), runSelectionVersion = useRef(0)
+  const loadedInferenceArtifact=useRef('')
   const comparisonIdRef = useRef(compareId)
   comparisonIdRef.current = compareId
   const [achievementRevision,setAchievementRevision] = useState(0)
@@ -79,8 +101,20 @@ export default function LanguageWorkshop({ chapterId, locale, conclusion }: { ch
   const steps = chapter ? chapterJourneySteps(chapter, locale) : []
   const postTraining = isPostTrainingChapter(chapterId) || chapterId==='44' && !!project.training.stage
   const requiresPromptFormat = Number(chapterId)>=38
-  useEducationEvidence(chapterId,(savedProject,savedRun)=>{setProject(savedProject as unknown as LanguageProject);adoptRun(savedRun as unknown as LanguageRun);setRuns(previous=>[savedRun as unknown as LanguageRun,...previous.filter(item=>item.id!==savedRun.id)]);setCaptureIndex(savedRun.events.some(event=>event.type==='observation')?'1':'');setGeneration(undefined);setInspection(undefined);setError('')},problem=>setError(api.educationError(problem)))
-  useEducationProject(chapterId, savedProject => selectProject(savedProject as unknown as LanguageProject), problem => setError(api.educationError(problem)))
+  useEducationEvidence(chapterId,(savedProject,savedRun)=>{
+    const selection=++runSelectionVersion.current,version=editVersion.current
+    void (async()=>{
+      if(persistence.ready)await persistence.flush()
+      if(selection!==runSelectionVersion.current||version!==editVersion.current)return
+      const request=savedRun.request
+      const restored={...savedProject,...(request?{graph:copy(request.graph),task:copy(request.task),training:copy(request.training)}:{})} as unknown as LanguageProject
+      editVersion.current+=1;persistence.restore(restored,{dirty:true});projectRef.current=restored;adoptRun(savedRun as unknown as LanguageRun);setRuns(previous=>[savedRun as unknown as LanguageRun,...previous.filter(item=>item.id!==savedRun.id)]);setCaptureIndex(savedRun.events.some(event=>event.type==='observation')?'1':'');setError('')
+    })().catch(problem=>{if(selection===runSelectionVersion.current)setError(api.educationError(problem))})
+  },problem=>setError(api.educationError(problem)))
+  useEducationProject(chapterId, savedProject => {
+    const selection=++runSelectionVersion.current,version=editVersion.current
+    void (async()=>{if(persistence.ready)await persistence.flush();if(selection===runSelectionVersion.current&&version===editVersion.current)selectProject(savedProject as unknown as LanguageProject)})().catch(problem=>{if(selection===runSelectionVersion.current)setError(api.educationError(problem))})
+  }, problem => setError(api.educationError(problem)))
   const selected = project.graph.nodes.find(node => node.id === selectedNode)
   const flattenInput = selected?.kind === 'flatten' ? project.graph.nodes.find(node => node.id === project.graph.edges.find(edge => edge.target === selected.id)?.source) : undefined
   const flattenTokens = flattenInput && ['one_hot','embedding'].includes(flattenInput.kind) ? project.graph.nodes.find(node => node.id === project.graph.edges.find(edge => edge.target === flattenInput.id)?.source && node.kind === 'tokens') : undefined
@@ -109,20 +143,35 @@ export default function LanguageWorkshop({ chapterId, locale, conclusion }: { ch
   const updateTraining = (key: string,value: unknown) => { const training = {...project.training,[key]:value}; if (value === '' && ['initialization','gradient_clip'].includes(key)) delete training[key]; update({training}) }
   const updateParam = (key: string,value: string|number|boolean) => update({graph:{...project.graph,nodes:project.graph.nodes.map(node => {if(node.id!==selectedNode)return node;const params={...node.params};if(value===''&&['window_size','block_size'].includes(key))delete params[key];else params[key]=value;return {...node,params}})}})
   const act = async (action: () => Promise<void>) => { setBusy(true);setError('');try { await action() } catch (problem) { setError(api.educationError(problem)); const current = (problem as any)?.response?.data?.detail?.current; if (current) setConflict(current) } finally { setBusy(false) } }
+  const persistence=useCurriculumPersistence<LanguageProject>({chapterId,project,setProject,storageKey:DRAFT_KEY+chapterId,saveProject:value=>api.saveLanguageProject({...value,name:value.name||chapter?.title[locale]||chapterId}),onRestore:value=>{
+    projectRef.current=value;editVersion.current+=1;runSelectionVersion.current+=1
+    adoptRun(undefined,true);setRuns([]);setError('');setConflict(undefined);setPreview(undefined)
+  }})
 
-  function clearInference() { inferenceVersion.current+=1;setGeneration(undefined);setInspection(undefined);setReloadComparison(undefined);setTraceIndex(0);return inferenceVersion.current }
+  function clearInference(preserveSaved=false) { inferenceVersion.current+=1;loadedInferenceArtifact.current='';setGeneration(undefined);setInspection(undefined);setReloadComparison(undefined);setTraceIndex(0);if(!preserveSaved)setViewField('lastInference',null);return inferenceVersion.current }
   function changePrompt(value:string) { clearInference();setPrompt(value) }
   function changeGenerationOptions(values:Record<string,string>) { clearInference();setGenerationOptions(values) }
   function clearComparison() { comparisonVersion.current+=1;setCompareId('');comparisonIdRef.current='';setComparison(undefined);setComparisonReport(undefined) }
-  function adoptRun(value:LanguageRun|undefined) {
-    viewVersion.current+=1;clearInference();clearComparison();setViewingCaptures(false);setCaptureIndex('');setRunData(undefined);setResumeCheckpoint('');runRef.current=value;setRun(value)
-    if(value?.request)setGenerationOptions(previous=>({...previous,device:String(value.request!.training.device||'cpu'),prompt_mode:lesson.mode==='adaptation'||value.request!.training.stage?'assistant':'raw',checkpoint:'final'}))
+  function adoptRun(value:LanguageRun|undefined,preserveView=false) {
+    viewVersion.current+=1;clearInference(true);clearComparison();setViewingCaptures(false);if(!preserveView)setCaptureIndex('');setRunData(undefined);setResumeCheckpoint('');runRef.current=value;setRun(value)
+    if(value){
+      const last=[...(value.events||[])].reverse().find(event=>event.type==='inference'&&['generate','inspect'].includes(event.mode)&&event.artifact)
+      const previous=viewRef.current
+      savedView.setValue(current=>({...current,selectedRunId:value.id,lastInference:preserveView&&previous.selectedRunId===value.id?previous.lastInference:last?{runId:value.id,artifact:last.artifact!,mode:last.mode}:null}))
+    }
+    if(value?.request&&!preserveView)setGenerationOptions(previous=>({...previous,device:String(value.request!.training.device||'cpu'),prompt_mode:lesson.mode==='adaptation'||value.request!.training.stage?'assistant':'raw',checkpoint:'final'}))
   }
   async function selectRun(id:string) {
     const request=++runSelectionVersion.current
-    adoptRun(undefined)
+    const version=editVersion.current
+    await persistence.flush()
+    if(request!==runSelectionVersion.current||version!==editVersion.current)return
+    adoptRun(undefined,true)
     if(!id)return
-    try{const value=await api.getLanguageRun(id);if(request===runSelectionVersion.current)adoptRun(value)}catch(problem){if(request===runSelectionVersion.current)throw problem}
+    try{const value=await api.getLanguageRun(id);const owner=value.project_id?await api.getEducationProject(value.project_id) as unknown as LanguageProject:projectRef.current;if(request===runSelectionVersion.current&&version===editVersion.current){
+      if(value.request){const restored={...owner,graph:copy(value.request.graph),task:copy(value.request.task),training:copy(value.request.training)};editVersion.current+=1;persistence.restore(restored,{dirty:true});projectRef.current=restored;setSelectedNode(undefined);setPreview(undefined)}
+      adoptRun(value)
+    }}catch(problem){if(request===runSelectionVersion.current)throw problem}
   }
   async function prepareData() {
     const task=copy(projectRef.current.task), seed=projectRef.current.training.seed, base=postTraining?String(projectRef.current.training.base_run_id||''):undefined
@@ -147,15 +196,31 @@ export default function LanguageWorkshop({ chapterId, locale, conclusion }: { ch
     }catch(problem){if(runRef.current?.id===id&&comparisonIdRef.current===otherId&&request===comparisonVersion.current)throw problem}
   }
 
-  useEffect(() => { localStorage.setItem(DRAFT_KEY+chapterId,JSON.stringify(project)) },[project,chapterId])
   useEffect(()=>{
+    if(!persistence.ready||!savedView.ready)return
     if(!['runtime','delivery','project'].includes(lesson.mode)||!project.training.base_run_id)return
     let active=true
-    api.getLanguageRun(String(project.training.base_run_id)).then(value=>{if(active&&hasLanguageCheckpoint(value)){adoptRun(value);setGenerationOptions(previous=>({...previous,device:String(value.request?.training.device||'cpu'),prompt_mode:value.request?.training.stage?'assistant':'raw'}))}}).catch(problem=>{if(active)setError(api.educationError(problem))})
+    const version=editVersion.current,selection=runSelectionVersion.current
+    api.getLanguageRun(String(project.training.base_run_id)).then(value=>{if(active&&version===editVersion.current&&selection===runSelectionVersion.current&&hasLanguageCheckpoint(value)){adoptRun(value,true)}}).catch(problem=>{if(active)setError(api.educationError(problem))})
     return()=>{active=false}
-  },[project.training.base_run_id,lesson.mode])
+  },[project.training.base_run_id,lesson.mode,persistence.ready,savedView.ready])
   useEffect(() => { let active=true;api.listLanguageRuns().then(values=>{if(active)setSavedRuns(values)}).catch(()=>{});return()=>{active=false} },[run?.id,run?.status])
-  useEffect(() => { let active=true;setRuns([]);if(project.id) api.listLanguageRuns(project.id).then(values => {if(active){setRuns(values);if(!runRef.current&&values.length)adoptRun(values[0])}}).catch(problem => {if(active)setError(api.educationError(problem))});return()=>{active=false} },[project.id])
+  useEffect(() => {
+    if(!persistence.ready||!savedView.ready)return
+    let active=true
+    const version=editVersion.current,selection=runSelectionVersion.current,id=project.id
+    setRuns([])
+    void Promise.all([api.listLanguageRuns(undefined,chapterId),getChapterProgress(chapterId)]).then(async([values,state])=>{
+      if(!active)return
+      setRuns(values)
+      if(runRef.current||!values.length||version!==editVersion.current||selection!==runSelectionVersion.current)return
+      const remembered=values.find(value=>value.id===(state.run_id||viewRef.current.selectedRunId)&&value.project_id===id)||values.find(value=>value.project_id===id)
+      if(!remembered)return
+      const full=await api.getLanguageRun(remembered.id)
+      if(active&&!runRef.current&&version===editVersion.current&&selection===runSelectionVersion.current)adoptRun(full,true)
+    }).catch(problem=>{if(active)setError(api.educationError(problem))})
+    return()=>{active=false}
+  },[project.id,persistence.ready,savedView.ready])
   useEffect(() => {
     if(!running || !run)return
     let active=true
@@ -178,20 +243,35 @@ export default function LanguageWorkshop({ chapterId, locale, conclusion }: { ch
     },450)
     return()=>{active=false;window.clearTimeout(timer)}
   },[JSON.stringify(project.task),project.training.seed,project.training.base_run_id,lesson.mode])
-  useEffect(()=>{localStorage.setItem('llmlab-final-objective',JSON.stringify(objective))},[objective])
-  useEffect(()=>{localStorage.setItem('llmlab-final-evaluation',JSON.stringify(evaluationText))},[evaluationText])
-  useEffect(() => { if(!run?.id)return; const state=read<Record<string,any>>('llmlab-education-progress',{}); const ids=state[chapterId]?.attempts||[]; if(!ids.includes(run.id)){state[chapterId]={...state[chapterId],visited:true,attempts:[...ids,run.id]};localStorage.setItem('llmlab-education-progress',JSON.stringify(state))} },[run?.id,chapterId])
+  useEffect(()=>{
+    if(!run?.id||!savedView.ready)return
+    if(viewRef.current.selectedRunId!==run.id)setViewField('selectedRunId',run.id)
+    if(run.chapter_id===chapterId)void selectChapterRun(chapterId,run.id,run.project_id).catch(problem=>setError(api.educationError(problem)))
+  },[run?.id,chapterId,savedView.ready])
+  useEffect(()=>{
+    const reference=savedView.value.lastInference
+    if(!savedView.ready||!run||!reference||reference.runId!==run.id||loadedInferenceArtifact.current===`${reference.runId}:${reference.artifact}`)return
+    let active=true
+    const version=inferenceVersion.current
+    void api.getEducationArtifact(reference.runId,reference.artifact).then(value=>{
+      if(!active||version!==inferenceVersion.current||runRef.current?.id!==reference.runId)return
+      loadedInferenceArtifact.current=`${reference.runId}:${reference.artifact}`
+      if(reference.mode==='generate')setGeneration(value);else setInspection(value)
+      const options=value.options
+      if(options&&typeof options==='object')savedView.setValue(previous=>({...previous,prompt:typeof options.prompt==='string'?options.prompt:previous.prompt,generationOptions:{...previous.generationOptions,...Object.fromEntries(Object.entries(options).filter(([key])=>key!=='prompt').map(([key,item])=>[key,String(item)]))}}))
+    }).catch(problem=>{if(active&&version===inferenceVersion.current)setError(api.educationError(problem))})
+    return()=>{active=false}
+  },[run?.id,savedView.ready,savedView.value.lastInference?.artifact])
 
   async function save(): Promise<LanguageProject> {
-    const version=editVersion.current, submitted=lessonProjectDefaults(copy(projectRef.current))
+    const submitted=lessonProjectDefaults(copy(projectRef.current))
     if(!submitted.name)submitted.name=chapter?.title[locale]||chapterId
-    const result=await api.saveLanguageProject(submitted)
-    if(editVersion.current===version){setProject(result);}else setProject(current=>({...current,id:result.id,revision:result.revision}))
+    const result=await persistence.flush(submitted)
     setConflict(undefined);return result
   }
   const addNode = (kind: LanguageKind) => {const id=uid();update({graph:{...project.graph,nodes:[...project.graph.nodes,{id,kind,params:kind==='rms_norm'||kind==='layer_norm'?{eps:1e-5}:kind==='rope'?{base:10000}:kind==='top_k'?{aux_weight:.01,z_weight:0}:kind==='selected_attention'?{index_loss_weight:1}:{},position:{x:30+project.graph.nodes.length%4*210,y:30+Math.floor(project.graph.nodes.length/4)*125}}]}});setSelectedNode(id)}
   const connect = (connection: Connection) => {if(!connection.source||!connection.target)return;const port=connection.targetHandle||'input';update(current=>({graph:{...current.graph,edges:[...current.graph.edges.filter(edge=>!(edge.target===connection.target&&(edge.targetHandle||'input')===port)),{source:connection.source!,target:connection.target!,targetHandle:port}]}}))}
-  const selectProject = (value: LanguageProject) => {editVersion.current+=1;setProject(lessonProjectDefaults(copy(value)));runSelectionVersion.current+=1;adoptRun(undefined);setError('');setPreview(undefined)}
+  const selectProject = (value: LanguageProject) => {editVersion.current+=1;const next=lessonProjectDefaults(copy(value));persistence.restore(next);projectRef.current=next;runSelectionVersion.current+=1;adoptRun(undefined,true);savedView.setValue(previous=>({...previous,selectedRunId:'',lastInference:null,captureIndex:''}));setError('');setPreview(undefined)}
   async function start(resume?:string) {
     if(resume&&run){
       if(!canUseCheckpoint)throw new Error(t('Sélectionner un modèle sauvegardé inactif pour continuer l’entraînement.','Select an inactive saved model to continue training.'))
@@ -219,14 +299,14 @@ export default function LanguageWorkshop({ chapterId, locale, conclusion }: { ch
     try{
       const result=await api.generateEducationLanguage(id,options)
       if(runRef.current?.id!==id||inferenceVersion.current!==version)return
-      setViewingCaptures(false);setGeneration(result);setAchievementRevision(value=>value+1);await refreshInferenceHistory(id)
+      setViewingCaptures(false);setGeneration(result);if(typeof result.saved_artifact==='string'){loadedInferenceArtifact.current=`${id}:${result.saved_artifact}`;setViewField('lastInference',{runId:id,artifact:result.saved_artifact,mode:'generate'})};setAchievementRevision(value=>value+1);await refreshInferenceHistory(id)
     }catch(problem){if(runRef.current?.id===id&&inferenceVersion.current===version)throw problem}
   }
   async function refreshInferenceHistory(id:string){const current=await api.getLanguageRun(id);if(runRef.current?.id!==id)return;setRun(current);setRuns(previous=>[current,...previous.filter(item=>item.id!==id)])}
   async function inspect(){
     if(!run||!canUseCheckpoint)throw new Error(t('Choisir une tentative inactive contenant un modèle sauvegardé.','Choose an inactive attempt containing a saved model.'))
     const id=run.id,version=clearInference()
-    try{const result=await api.inspectEducationLanguage(id,prompt,{...inferenceOptions(),...(generationOptions.temperature!==undefined&&generationOptions.temperature!==''?{temperature:Number(generationOptions.temperature)}:{}),...(generationOptions.top_k?{top_k:Number(generationOptions.top_k)}:{}),...(generationOptions.top_p?{top_p:Number(generationOptions.top_p)}:{})});if(runRef.current?.id!==id||inferenceVersion.current!==version)return;setViewingCaptures(false);setInspection(result);await refreshInferenceHistory(id)}
+    try{const result=await api.inspectEducationLanguage(id,prompt,{...inferenceOptions(),...(generationOptions.temperature!==undefined&&generationOptions.temperature!==''?{temperature:Number(generationOptions.temperature)}:{}),...(generationOptions.top_k?{top_k:Number(generationOptions.top_k)}:{}),...(generationOptions.top_p?{top_p:Number(generationOptions.top_p)}:{})});if(runRef.current?.id!==id||inferenceVersion.current!==version)return;setViewingCaptures(false);setInspection(result);if(typeof result.saved_artifact==='string'){loadedInferenceArtifact.current=`${id}:${result.saved_artifact}`;setViewField('lastInference',{runId:id,artifact:result.saved_artifact,mode:'inspect'})};await refreshInferenceHistory(id)}
     catch(problem){if(runRef.current?.id===id&&inferenceVersion.current===version)throw problem}
   }
   const errorMessage=typeof run?.error==='string'?run.error:run?.error?.message
@@ -254,7 +334,11 @@ export default function LanguageWorkshop({ chapterId, locale, conclusion }: { ch
 
   async function reuseModel(id:string, keepWeights=false) {
     if(!id)return
+    const selection=++runSelectionVersion.current,version=editVersion.current
+    await persistence.flush()
+    if(selection!==runSelectionVersion.current||version!==editVersion.current)return
     const value=await api.getLanguageRun(id)
+    if(selection!==runSelectionVersion.current||version!==editVersion.current)return
     if(!hasLanguageCheckpoint(value)||!value.request?.graph)throw new Error(t('Ce modèle sauvegardé est indisponible.','This saved model is unavailable.'))
     const source=copy(value.request)
     setPreview(undefined)
@@ -283,6 +367,7 @@ export default function LanguageWorkshop({ chapterId, locale, conclusion }: { ch
   </div>
   const reuseConstruction = lesson.baseChapterId&&<div className="mb-3 flex items-end gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3"><label className="min-w-0 flex-1 text-xs text-slate-400">{t('Construction à reprendre','Construction to reuse')}<select className={`${field} mt-1`} value={selectedReuse} disabled={busy||running} onChange={event=>setReuseId(event.target.value)}><option value="">{t('Choisir un entraînement précédent…','Choose previous training…')}</option>{reuseOptions.map(item=><option key={item.id} value={item.id}>{modelLabel(item)}</option>)}</select></label><button className={button} disabled={busy||running||!selectedReuse} onClick={()=>act(()=>reuseModel(selectedReuse))}>{t('Reprendre','Reuse')}</button></div>
   const errorContent = <>
+    {(persistence.error||savedView.error)&&<div role="alert" className="rounded-lg border border-amber-700 p-3 text-xs text-amber-200"><p>{t('Impossible de charger ou d’enregistrer automatiquement cette expérience. Réessayer avant de fermer l’outil.','This experiment could not be loaded or saved automatically. Retry before closing the tool.')}</p><button className={`${button} mt-2`} onClick={()=>{void persistence.retry();void savedView.retry()}}>{t('Réessayer','Retry')}</button></div>}
     {error&&<div role="alert" className="whitespace-pre-wrap rounded-xl border border-rose-500/50 bg-rose-950/30 p-3 text-sm text-rose-100">{error}</div>}
     {conflict&&<div className="rounded-lg border border-amber-700 p-3 text-sm text-amber-200"><p>{t('Une autre version de ce projet a été enregistrée.','Another version of this project was saved.')}</p><button className={`${button} mt-2`} onClick={()=>{selectProject(conflict);setConflict(undefined)}}>{t('Charger cette version','Load that version')}</button></div>}
   </>
@@ -303,7 +388,7 @@ export default function LanguageWorkshop({ chapterId, locale, conclusion }: { ch
     {comparisonReport&&<ObservationGuide chapterId={chapterId} place="comparison" locale={locale}/>}
   </div>
   const incompatibleAdaptation = lesson.mode==='adaptation' && (project.training.optimizer==='muon'||Number(project.training.accumulation_steps||1)!==1||!!project.training.precision&&project.training.precision!=='float32')
-  const trainingControls = <div className="space-y-3">{incompatibleAdaptation&&<div className={panel}><p className="text-xs text-amber-200">{t('L’adaptation utilise AdamW, une précision float32 et une mise à jour par batch. Les réglages repris demandent une autre configuration.','Adaptation uses AdamW, float32 precision and one update per batch. Reused settings request another configuration.')}</p><button className={`${button} mt-2`} onClick={()=>update({training:{...project.training,optimizer:'adamw',precision:'float32',accumulation_steps:1}})}>{t('Appliquer ces réglages','Apply these settings')}</button></div>}<LanguageLessonTraining chapterId={chapterId} training={project.training} graph={project.graph} locale={locale} busy={busy} running={running} onChange={training=>update({training:lessonProjectDefaults({...project,training}).training})} onStart={()=>act(beginTraining)} onStop={()=>void stop()}/></div>
+  const trainingControls = <div className="space-y-3">{incompatibleAdaptation&&<div className={panel}><p className="text-xs text-amber-200">{t('L’adaptation utilise AdamW, une précision float32 et une mise à jour par batch. Les réglages repris demandent une autre configuration.','Adaptation uses AdamW, float32 precision and one update per batch. Reused settings request another configuration.')}</p><button className={`${button} mt-2`} onClick={()=>update({training:{...project.training,optimizer:'adamw',precision:'float32',accumulation_steps:1}})}>{t('Appliquer ces réglages','Apply these settings')}</button></div>}<LanguageLessonTraining chapterId={chapterId} training={project.training} graph={project.graph} locale={locale} busy={busy||!persistence.ready} running={running} onChange={training=>update({training:lessonProjectDefaults({...project,training}).training})} onStart={()=>act(beginTraining)} onStop={()=>void stop()}/></div>
   const generator = <div className="space-y-3">
     <LanguageLessonGeneration chapterId={chapterId} prompt={prompt} options={generationOptions} locale={locale} busy={busy||running} ready={canUseCheckpoint} onPrompt={changePrompt} onOptions={changeGenerationOptions} onGenerate={()=>act(generate)} onInspect={()=>act(inspect)}/>
     {generation&&<div className={`${panel} space-y-3`}><p className="whitespace-pre-wrap text-base text-cyan-100">{generation.text??generation.generated_text??generation.continuation}</p>{trace.length>0&&<><label className="block text-xs text-slate-400">{t('Token généré','Generated token')} {Math.min(traceIndex+1,trace.length)} / {trace.length}<input aria-label={t('Étape de génération','Generation step')} type="range" min="0" max={trace.length-1} step="1" value={Math.min(traceIndex,trace.length-1)} onChange={event=>setTraceIndex(Number(event.target.value))} className="mt-2 block w-full accent-cyan-400"/></label><TokenStrip ids={step?.context_ids} pieces={step?.context_tokens||step?.context_pieces} label={t('Contexte utilisé','Context used')}/><div className="space-y-1">{generationCandidates.slice(0,8).map((item:any)=><div key={item.id} className="flex items-center gap-2 text-xs"><span className="w-28 truncate font-mono">{item.token??vocab[item.id]??item.id}</span><div className="h-2 flex-1 rounded bg-slate-800"><div className="h-full rounded bg-cyan-500" style={{width:`${Math.max(0,Math.min(1,item.probability))*100}%`}}/></div><span className="w-16 text-right">{(item.probability*100).toFixed(2)}%</span></div>)}</div><p className="text-xs text-slate-400">{t('Le modèle propose une distribution pour le prochain token, puis la génération recommence avec le token retenu.','The model proposes a distribution for the next token, then generation restarts with the selected token.')}</p></>}</div>}
@@ -334,7 +419,7 @@ export default function LanguageWorkshop({ chapterId, locale, conclusion }: { ch
     {renderStep(0,<label className={`${panel} block text-sm text-slate-300`}>{t('Quel problème le démonstrateur doit-il résoudre ?','What problem should the demonstrator solve?')}<textarea rows={2} className={`${field} mt-2`} value={objective} onChange={event=>setObjective(event.target.value)}/></label>)}
     {renderStep(1,chooseModel)}
     {renderStep(2,generator)}
-    {renderStep(3,<div className={`${panel} space-y-3`}><label className="block text-sm text-slate-300">{t('Exemples d’évaluation : entrée, réponse attendue et résultat observé','Evaluation examples: input, expected answer and observed result')}<textarea rows={4} value={evaluationText} onChange={event=>setEvaluationText(event.target.value)} className={`${field} mt-2`}/></label><p className="text-xs text-slate-400">{t('Inclure des cas réussis et des échecs. Le problème et les observations restent enregistrés dans ce navigateur.','Include successes and failures. The objective and observations stay saved in this browser.')}</p><ObservationGuide chapterId={chapterId} place="project" locale={locale}/><div className="flex gap-3"><a className={button} href="?view=projects">{t('Projets LLM','LLM Projects')} →</a><a className={button} href="?view=tools">{t('Outils LLM','LLM Tools')} →</a></div></div>)}{conclusion}
+    {renderStep(3,<div className={`${panel} space-y-3`}><label className="block text-sm text-slate-300">{t('Exemples d’évaluation : entrée, réponse attendue et résultat observé','Evaluation examples: input, expected answer and observed result')}<textarea rows={4} value={evaluationText} onChange={event=>setEvaluationText(event.target.value)} className={`${field} mt-2`}/></label><p className="text-xs text-slate-400">{t('Inclure des cas réussis et des échecs. Le problème et les observations sont enregistrés automatiquement dans cette installation.','Include successes and failures. The objective and observations are saved automatically in this installation.')}</p><ObservationGuide chapterId={chapterId} place="project" locale={locale}/><div className="flex gap-3"><a className={button} href="?view=projects">{t('Projets LLM','LLM Projects')} →</a><a className={button} href="?view=tools">{t('Outils LLM','LLM Tools')} →</a></div></div>)}{conclusion}
   </div>
   return <div className="space-y-3" data-testid="language-workshop">{errorContent}
     {renderStep(0,<div className="space-y-3">{lesson.mode==='adaptation'?chooseModel:reuseConstruction}{lesson.mode==='adaptation'?<LanguageAdaptationData chapterId={chapterId} task={project.task} locale={locale} onChange={task=>update({task})}/>:<LanguageLessonData chapterId={chapterId} task={project.task} locale={locale} onChange={task=>update({task:lessonProjectDefaults({...project,task}).task})}/>}{preparing&&<p role="status" className="text-xs text-cyan-200">{t('Préparation des exemples…','Preparing examples…')}</p>}{previewError&&<p role="alert" className="text-sm text-rose-200">{previewError}</p>}{lesson.mode==='adaptation'&&Number(data?.unknown_assistant_targets)>0&&<p role="alert" className="rounded-lg border border-amber-700 p-3 text-xs text-amber-200">{t('Le tokenizer de base ne connaît pas certains tokens des réponses','The base tokenizer does not cover some answer tokens')} : {data?.unknown_assistant_targets} / {data?.assistant_targets}. {t('Choisir une base dont le vocabulaire couvre ces réponses.','Choose a base whose vocabulary covers these answers.')}</p>}<LanguagePreparedData data={data} chapterId={chapterId} locale={locale}/></div>)}

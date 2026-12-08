@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
 import sqlite3
 import threading
 import uuid
@@ -15,6 +16,11 @@ def now():
 
 
 class DraftConflict(Exception):
+    def __init__(self, current):
+        self.current = current
+
+
+class StateConflict(Exception):
     def __init__(self, current):
         self.current = current
 
@@ -32,6 +38,9 @@ class EducationStore:
                 CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, data TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, data TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS attempt_events ON events(run_id,id);
+                CREATE TABLE IF NOT EXISTS curriculum_state(
+                    id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL,
+                    revision INTEGER NOT NULL, updated_at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS achievement_awards(
                     id TEXT PRIMARY KEY, achievement_id TEXT NOT NULL, rule_version TEXT NOT NULL,
                     data TEXT NOT NULL, UNIQUE(achievement_id,rule_version));
@@ -89,6 +98,75 @@ class EducationStore:
                 db.execute('UPDATE projects SET data=?,revision=? WHERE id=?', (self.encode(data), revision, id))
             return {**data, 'revision': revision}
 
+    @staticmethod
+    def _curriculum_state(row):
+        return dict(schema_version=1, revision=row['revision'], data=json.loads(row['data']),
+                    updated_at=row['updated_at']) if row is not None else dict(schema_version=1, revision=0, data={})
+
+    def curriculum_state(self):
+        with self.connection() as db:
+            return self._curriculum_state(db.execute('SELECT * FROM curriculum_state WHERE id=1').fetchone())
+
+    @staticmethod
+    def _validate_state_entry(db, key, value):
+        if not isinstance(key, str) or not re.fullmatch(r'[a-z][a-z0-9_:-]{0,127}', key):
+            raise ValueError('Use a short named key for saved curriculum progress.')
+        if not key.startswith('chapter:'):
+            return
+        chapter = key.removeprefix('chapter:')
+        if chapter not in {f'{number:02}' for number in range(1, 45)}:
+            raise ValueError('Choose an existing curriculum chapter.')
+        if value is None:
+            return
+        if not isinstance(value, dict):
+            raise ValueError('Saved chapter progress must be an object.')
+        if 'visited' in value and not isinstance(value['visited'], bool):
+            raise ValueError('The visited indicator must be true or false.')
+        project_id, run_id = value.get('project_id'), value.get('run_id')
+        if project_id is not None:
+            if not isinstance(project_id, str):
+                raise ValueError('Choose a saved chapter project.')
+            row = db.execute('SELECT data FROM projects WHERE id=?', (project_id,)).fetchone()
+            if row is None or json.loads(row['data']).get('chapter_id') != chapter:
+                raise ValueError('The saved project must belong to this chapter.')
+        if run_id is not None:
+            if not isinstance(run_id, str):
+                raise ValueError('Choose a saved chapter training run.')
+            row = db.execute('SELECT data FROM attempts WHERE id=?', (run_id,)).fetchone()
+            run = json.loads(row['data']) if row is not None else None
+            if run is None or run.get('chapter_id') != chapter:
+                raise ValueError('The saved training run must belong to this chapter.')
+            if project_id is not None and run.get('project_id') != project_id:
+                raise ValueError('The saved training run must belong to the selected project.')
+
+    def save_curriculum_state(self, changes, expected_revision):
+        """Merge UI state atomically; model records and achievement evidence stay separate."""
+        if type(expected_revision) is not int or expected_revision < 0:
+            raise ValueError('Provide the saved progress revision.')
+        if not isinstance(changes, dict) or len(changes) > 128:
+            raise ValueError('Provide a named set of curriculum progress changes.')
+        with self.connection() as db:
+            current = self._curriculum_state(db.execute('SELECT * FROM curriculum_state WHERE id=1').fetchone())
+            if current['revision'] != expected_revision:
+                raise StateConflict(current)
+            data = dict(current['data'])
+            for key, value in changes.items():
+                self._validate_state_entry(db, key, value)
+                if value is None:
+                    data.pop(key, None)
+                else:
+                    data[key] = value
+            encoded = self.encode(data)
+            if len(encoded.encode('utf-8')) > 2 * 1024 * 1024:
+                raise ValueError('Saved curriculum progress is too large. Keep model weights and datasets in their projects.')
+            if data == current['data']:
+                return current
+            revision, stamp = current['revision'] + 1, now()
+            db.execute('INSERT INTO curriculum_state(id,data,revision,updated_at) VALUES(1,?,?,?) '
+                       'ON CONFLICT(id) DO UPDATE SET data=excluded.data, revision=excluded.revision, updated_at=excluded.updated_at',
+                       (encoded, revision, stamp))
+            return dict(schema_version=1, revision=revision, data=json.loads(encoded), updated_at=stamp)
+
     def create_run(self, request):
         project = self.project(request['project_id'])
         dataset = request.get('task', {}).get('dataset')
@@ -132,11 +210,13 @@ class EducationStore:
                                    db.execute('SELECT * FROM events WHERE run_id=? ORDER BY id', (id,))]
             return value
 
-    def runs(self, project_id=None):
+    def runs(self, project_id=None, chapter_id=None):
         with self.connection() as db:
             rows = db.execute('SELECT data FROM attempts ORDER BY rowid DESC').fetchall()
             values = [json.loads(row['data']) for row in rows]
-            return [value for value in values if project_id is None or value['project_id'] == project_id]
+            return [value for value in values
+                    if (project_id is None or value['project_id'] == project_id)
+                    and (chapter_id is None or value.get('chapter_id') == chapter_id)]
 
     def update_run(self, id, *, event=None, **changes):
         with self.connection() as db:

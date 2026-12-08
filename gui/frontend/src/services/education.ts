@@ -27,8 +27,11 @@ export async function saveEducationProject(project: EducationProject): Promise<E
     ? (await axios.put(`${BASE}/projects/${encodeURIComponent(project.id)}`, { ...project, expected_revision: project.revision })).data
     : (await axios.post(`${BASE}/projects`, project)).data
 }
-export async function listEducationRuns(projectId: string): Promise<EducationRun[]> { return (await axios.get(`${BASE}/runs`, { params: { project_id: projectId } })).data.runs }
+export async function listEducationRuns(projectId?: string,chapterId?:string): Promise<EducationRun[]> { return (await axios.get(`${BASE}/runs`, { params: { ...(projectId?{project_id:projectId}:{}),...(chapterId?{chapter_id:chapterId}:{}) } })).data.runs }
 export async function getEducationRun(id: string): Promise<EducationRun> { return (await axios.get(`${BASE}/runs/${encodeURIComponent(id)}`)).data }
+export async function getEducationComparison(runA:string,runB:string):Promise<Record<string,any>> {
+  return (await axios.get(`${BASE}/comparisons`,{params:{run_a:runA,run_b:runB}})).data
+}
 export async function getEducationProject(id: string): Promise<EducationProject> { return (await axios.get(`${BASE}/projects/${encodeURIComponent(id)}`)).data }
 export async function startEducationRun(project: EducationProject, resumeRunId?: string): Promise<EducationRun> {
   return (await axios.post(`${BASE}/runs`, { project_id: project.id, graph: project.graph, task: project.task, training: project.training, ...(resumeRunId ? { resume_run_id: resumeRunId } : {}) })).data
@@ -71,7 +74,7 @@ export async function saveLanguageProject(project: LanguageProject): Promise<Lan
     ? (await axios.put(`${BASE}/projects/${encodeURIComponent(project.id)}`, { ...project, expected_revision: project.revision })).data
     : (await axios.post(`${BASE}/projects`, project)).data
 }
-export async function listLanguageRuns(id?: string): Promise<LanguageRun[]> { return ((await axios.get(`${BASE}/runs`, { params: id ? { project_id: id } : {} })).data.runs || []).map((run:LanguageRun)=>({...run,events:Array.isArray(run.events)?run.events:[]})) }
+export async function listLanguageRuns(id?: string,chapterId?:string): Promise<LanguageRun[]> { return ((await axios.get(`${BASE}/runs`, { params: { ...(id?{project_id:id}:{}),...(chapterId?{chapter_id:chapterId}:{}) } })).data.runs || []).map((run:LanguageRun)=>({...run,events:Array.isArray(run.events)?run.events:[]})) }
 export async function getLanguageRun(id: string): Promise<LanguageRun> { return (await axios.get(`${BASE}/runs/${encodeURIComponent(id)}`)).data }
 export async function startLanguageRun(project: LanguageProject, resumeRunId?: string, resumeCheckpoint?: string): Promise<LanguageRun> {
   return (await axios.post(`${BASE}/runs`, { project_id: project.id, graph: project.graph, task: project.task, training: project.training, ...(resumeRunId ? { resume_run_id: resumeRunId } : {}), ...(resumeCheckpoint ? { resume_checkpoint: resumeCheckpoint } : {}) })).data

@@ -586,6 +586,8 @@ def run_training(request: dict, output_dir: Path, emit: Callable, should_stop: C
                   augmentation=data.get('augmentation'),
                   metric_definitions=dict(loss='Mean cross-entropy over examples in this split.', accuracy='Fraction of correctly classified examples.',
                                           confusion_matrix='Rows are actual labels; columns are predicted labels.'))
+    if data.get('evaluation_fingerprint') is not None:
+        result['evaluation_fingerprint'] = data['evaluation_fingerprint']
     _atomic_json(output_dir / 'evaluation.json', result)
     emit(dict(type='evaluation', artifact='evaluation.json'))
     return result

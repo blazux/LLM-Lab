@@ -184,40 +184,40 @@ const firstChapters: Chapter[] = [
     ],
   },
   {
-    id: '04', number: 4, title: text('Apprendre sans simplement mémoriser', 'Learn beyond memorization'), prerequisites: ['01', '02', '03'], availability: 'available',
-    objective: text('Construire un reconnaisseur et évaluer ses prédictions sur des exemples inconnus, en comparant capacité et régularisation.', 'Build a recognizer and evaluate its predictions on unseen examples while comparing capacity and regularization.'),
+    id: '04', number: 4, title: text('Généraliser à d’autres écritures', 'Generalize to different handwriting'), prerequisites: ['01', '02', '03'], availability: 'available',
+    objective: text('Comparer une référence, le dropout seul et les variations d’images seules sur MNIST et sur les mêmes dessins enregistrés.', 'Compare a baseline, dropout only and image variations only on MNIST and on the same saved drawings.'),
     instructions: numericTutorialInstructions('04'),
     data: lines([
-      'Les mêmes données, fractions et graine reproduisent les groupes du jeu fourni. Conserver aussi les groupes choisis pour les dessins ajoutés pendant la comparaison des variantes.',
-      'Garder les copies d’un dessin dans un seul groupe. Pour l’évaluation, utiliser des images différentes de celles qui servent à ajuster les poids.',
-      'Examiner le nombre d’exemples par chiffre : une classe absente d’un groupe n’y a pas de mesure de reconnaissance. Quelques exemples donnent une mesure plus variable.',
+      'Garder MNIST, les fractions 0,9 et 0,1, la normalisation entre 0 et 1 et la graine 42 pour les trois versions. Le test officiel reste séparé.',
+      'La référence et le dropout seul n’utilisent aucune variation d’image. La troisième version utilise uniquement des déplacements jusqu’à 4 pixels, des rotations jusqu’à 15° et des changements de taille d’un facteur de 0,7 à 1,2 pendant l’entraînement.',
+      'Les dessins de comparaison restent enregistrés localement et sont réutilisés tels quels pour les trois modèles. Ils ne servent pas à ajuster les poids. Quelques dessins donnent une observation limitée à ces exemples.',
     ], [
-      'The same data, fractions and seed reproduce the supplied dataset’s splits. Also retain added drawings’ chosen splits while comparing variants.',
-      'Keep copies of a drawing in one split. For evaluation, use images different from those used to adjust weights.',
-      'Inspect counts by digit: a class absent from a split has no recognition measurement there. A few examples give a more variable measurement.',
+      'Keep MNIST, fractions 0.9 and 0.1, normalization between 0 and 1 and seed 42 for all three versions. The official test stays separate.',
+      'The baseline and dropout only use no image variations. The third version uses only shifts of up to 4 pixels, rotations of up to 15° and scaling by a factor from 0.7 to 1.2 during training.',
+      'Comparison drawings remain saved locally and are reused unchanged for all three models. They are not used to adjust weights. A few drawings provide an observation limited to those examples.',
     ]),
     observations: lines([
-      'Les courbes de fin d’époque évaluent les groupes entraînement et validation avec le dropout désactivé. Les captures d’entraînement montrent le calcul avec son masque aléatoire : examiner le mode et l’étape de chaque valeur.',
-      'Comparer la validation de la référence et de la variante. Une régularisation peut améliorer, dégrader ou peu modifier le résultat ; relever aussi le nombre d’exemples et les erreurs par chiffre.',
+      'Les courbes comparent les trois versions sur les mêmes groupes MNIST, sans variations aléatoires ni masque de dropout pendant les mesures de fin d’époque.',
+      'Une perte d’entraînement en baisse avec une perte de validation en hausse peut signaler du surapprentissage. De bons résultats MNIST avec des erreurs sur les dessins peuvent venir d’écritures différentes : position, taille ou tracé.',
+      'Comparer aussi les réponses aux mêmes dessins et leurs probabilités. Ni le dropout ni les variations ne garantissent une amélioration ; une réponse très probable peut être fausse.',
     ], [
-      'End-of-epoch curves evaluate training and validation splits with dropout disabled. Training captures show computation with its random mask: inspect each value’s mode and step.',
-      'Compare baseline and variant validation results. Regularization can improve, worsen or barely change the result; also record sample counts and errors by digit.',
+      'The curves compare all three versions on the same MNIST splits, without random image variations or dropout masking during end-of-epoch measurements.',
+      'Falling training loss alongside rising validation loss can indicate overfitting. Good MNIST results with drawing errors may reflect different handwriting: position, size or strokes.',
+      'Also compare predictions and probabilities on the same drawings. Neither dropout nor image variations guarantee improvement; a highly probable answer can be wrong.',
     ]),
     experiments: lines([
-      'Recharger la configuration de référence. Ajouter « + Dropout » et saisir 0,2 dans « Probabilité de dropout ». Supprimer avec × la connexion entre la première Activation relu et la couche Linéaire suivante, puis relier Activation → Dropout → Linéaire. Cliquer sur « Lancer l’expérience » avec les autres réglages inchangés.',
-      'Recharger de nouveau la référence sans dropout avec « Charger cette configuration dans l’atelier ». Saisir 0,01 dans « Régularisation des poids », puis « Lancer l’expérience ». Comparer cette seule modification à la référence de valeur 0.',
-      'Recharger la référence, remplacer les 256 neurones de la première couche Linéaire par 32 et régler la dimension d’entrée de la couche Linéaire suivante sur 32. Lancer une nouvelle expérience ; comparer le nombre de paramètres et les résultats de validation.',
+      'Facultatif — Repartir de « Référence », sans dropout ni variations d’images, et essayer une régularisation des poids de 0,001 au lieu de 0. Conserver les autres réglages et comparer la validation.',
+      'Facultatif — Repartir de « Référence », réduire la première couche cachée de 256 à 128 neurones et régler l’entrée de la couche linéaire suivante sur 128. Garder les autres réglages et comparer les deux courbes.',
     ], [
-      'Reload the baseline configuration. Add “+ Dropout” and enter 0.2 in “Dropout probability”. Delete the connection between the first Activation relu and the next Linear layer using ×, then connect Activation → Dropout → Linear. Click “Run the experiment” with other settings unchanged.',
-      'Reload the baseline without dropout again using “Load this configuration into the workshop”. Enter 0.01 in “Weight decay”, then “Run the experiment”. Compare this single change with the baseline value 0.',
-      'Reload the baseline, replace the first Linear layer’s 256 neurons with 32 and set the next Linear layer’s input dimension to 32. Run a new experiment; compare parameter count and validation results.',
+      'Optional — Start again from “Baseline”, without dropout or image variations, and try weight decay 0.001 instead of 0. Keep other settings fixed and compare validation.',
+      'Optional — Start again from “Baseline”, reduce the first hidden layer from 256 to 128 neurons and set the next linear layer’s input to 128. Keep other settings fixed and compare both curves.',
     ]),
     usage: lines([
-      'Choisir une variante à partir de la validation, puis relever sa perte et son pourcentage de bonnes réponses sur le test. Si le test sert à choisir encore des variantes, il devient lui aussi un groupe de sélection.',
-      'Enregistrer le réseau, les réglages et les résultats de la variante retenue. Tester de nouvelles écritures dans Test du modèle et décrire les réussites et erreurs observées.',
+      'Conserver les mêmes dessins de comparaison pour les trois modèles : les redessiner changerait les exemples évalués. Comparer les réponses au chiffre attendu et relever les erreurs.',
+      'Utiliser la validation pour choisir les réglages, puis mesurer le résultat sur le test officiel. Si les dessins ou le test servent à choisir encore des variantes, prévoir d’autres exemples pour une mesure finale indépendante.',
     ], [
-      'Choose a variant using validation, then record its loss and percentage of correct answers on test. If test is used to choose further variants, it also becomes selection data.',
-      'Save the selected variant’s network, settings and results. Test new handwriting in Test the model and describe observed successes and errors.',
+      'Keep the same comparison drawings for all three models: redrawing them would change the evaluated examples. Compare predictions with the expected digit and record errors.',
+      'Use validation to choose settings, then measure the result on the official test. If drawings or test results are used to choose further variants, use other examples for an independent final measurement.',
     ]),
     formula: [
       {

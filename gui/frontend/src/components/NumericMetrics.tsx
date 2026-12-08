@@ -24,7 +24,8 @@ function coordinates(row: EducationEvent, t: Translate): string {
   ].filter(Boolean).join(' · ')
 }
 
-export default function NumericMetrics({ runs, t, learning = false }: { runs: EducationRun[]; t: Translate; learning?: boolean }) {
+export default function NumericMetrics({ runs, t, learning = false, labels }: { runs: EducationRun[]; t: Translate; learning?: boolean; labels?: string[] }) {
+  const colors=['#22d3ee','#fbbf24','#c084fc','#4ade80']
   const rows = runs.map(run => (run.events || []).filter(event => event.type === 'metric'
     && (loss(event, 'train') !== undefined || loss(event, 'validation') !== undefined)))
   const maximum = rows.reduce((largest, values) => values.reduce((current, row) => Math.max(current, loss(row, 'train') ?? 0, loss(row, 'validation') ?? 0), largest), 1e-6)
@@ -51,7 +52,7 @@ export default function NumericMetrics({ runs, t, learning = false }: { runs: Ed
           const value = loss(row, split), step = position(row)
           return value === undefined || step === undefined ? [] : [{ row, value, x: 45 + step / maxStep * 575, y: 155 - value / maximum * 140 }]
         })
-        const color = runIndex ? '#fbbf24' : '#22d3ee'
+        const color = colors[runIndex%colors.length]
         return <g key={`${runIndex}-${split}`}>
           <polyline points={samples.map(({ x, y }) => `${x},${y}`).join(' ')} fill="none" stroke={color} strokeWidth="2" strokeDasharray={splitIndex ? '5 4' : undefined} />
           {samples.map(({ row, value, x, y }, index) => {
@@ -66,6 +67,7 @@ export default function NumericMetrics({ runs, t, learning = false }: { runs: Ed
       <text x="603" y="171" fill="#94a3b8" fontSize="10">{maxStep}</text>
       <text x="180" y="185" fill="#94a3b8" fontSize="10">{rows.some(values => values.some(row => finite(row.step))) ? t('Mises à jour', 'Updates') : t('Époques', 'Epochs')}</text>
     </svg>
-    <p className="mt-1 text-xs text-slate-400">{runs.length > 1 ? t('Trait plein : entraînement · Pointillés : validation. Cyan : essai sélectionné ; jaune : comparaison.', 'Solid: training · Dashed: validation. Cyan: selected attempt; yellow: comparison.') : t('Trait plein : entraînement · Pointillés : validation.', 'Solid: training · Dashed: validation.')}</p>
+    {labels&&<ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label={t('Modèles comparés','Compared models')}>{runs.map((run,index)=><li key={run.id} style={{color:colors[index%colors.length]}}><span aria-hidden="true">━ </span>{labels[index]}</li>)}</ul>}
+    <p className="mt-1 text-xs text-slate-400">{!labels&&runs.length > 1 ? t('Trait plein : entraînement · Pointillés : validation. Cyan : essai sélectionné ; jaune : comparaison.', 'Solid: training · Dashed: validation. Cyan: selected attempt; yellow: comparison.') : t('Trait plein : entraînement · Pointillés : validation.', 'Solid: training · Dashed: validation.')}</p>
   </div>
 }

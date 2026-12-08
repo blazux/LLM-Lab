@@ -109,9 +109,18 @@ Keep the mounted data directory when replacing the container. Follow the
 
 ## Projects and browser access
 
-Project definitions belong to the Lab installation. Open its URL from another
-browser to find the same saved projects, model graphs and training settings.
-Run files and tokenizers must remain accessible to that server.
+Project definitions and curriculum progress belong to the Lab installation.
+Chapter constructions and settings are saved automatically. Open the Lab again
+to find the saved projects and recorded experiments. Browsers connected to the
+same installation share this state. Run files and tokenizers must remain
+accessible to that server.
+
+The curriculum registry, saved progress and achievement receipts are stored in
+`education/education.sqlite3` inside `LLMLAB_DATA_DIR`; its recorded model files
+are under `education/runs/`. Preserve the whole data directory and retain its
+mounted volume when replacing or recreating a container.
+A calculation interrupted by a server restart is marked interrupted, with its
+previous measurements and any saved checkpoint still available.
 
 When upgrading from browser-only projects, open the Lab once in each browser
 that held projects. Its old projects are imported without replacing an existing

@@ -47,7 +47,7 @@ archives are cached locally after the first download. See
 | 1 — First MLP | Assemble the digit recognizer, train it, then draw digits and inspect its output probabilities, inputs, weights and contributions. |
 | 2 — How weights learn | Reuse the network, train with SGD and follow loss, gradients and recorded weight updates. There is no drawing exercise in this chapter. |
 | 3 — Build a dataset | Add labeled drawings, inspect counts and examine which digits the model confuses. |
-| 4 — Generalization | Compare a reference with dropout, which randomly masks some values during training. Read validation alongside training; capacity and weight decay are optional variations. |
+| 4 — Generalization | Compare a baseline, dropout only and image variations only on MNIST, then reuse the same saved drawings with all three models. Distinguish overfitting from differences in handwriting style. Capacity and weight decay are optional variations. |
 
 ### Build and test the first recognizer
 
@@ -105,10 +105,25 @@ drawing in one group and reserve different drawings for validation and test.
 Counts and per-class results help interpret sparse or unbalanced examples.
 Repeatedly choosing settings from test results makes that test part of selection.
 
-In chapter 4, train the reference, reuse it and introduce dropout for the guided
-comparison. Dropout is active during training and disabled for validation and
-prediction. Lower training loss alone does not establish better recognition of
-new images; read validation and the gap between the curves as well.
+Chapter 4 compares three versions with the same MLP, MNIST splits, seed,
+optimizer and training budget:
+
+- **Baseline:** no dropout and no image variations.
+- **Dropout only:** dropout probability `0.2`, with no image variations. Dropout
+  randomly masks activations during training and is disabled for evaluation and
+  prediction.
+- **Image variations only:** no dropout. During training only, images receive
+  shifts of up to `4` pixels, rotations of up to `15` degrees and scaling by a
+  factor from `0.7` to `1.2`. Evaluated images stay unchanged.
+
+Save comparison drawings locally with their expected digits and evaluate all
+three models on those same pixels. These drawings do not adjust the weights.
+Falling training loss alongside rising MNIST validation loss can indicate
+overfitting. Good MNIST results with poor drawing predictions may instead
+reflect differences in position, size or strokes. Neither dropout nor image
+variations guarantee improvement, and a few drawings cannot establish which
+method works best in general. If those drawings are used to choose further
+settings, use other examples for an independent final measurement.
 
 Fashion-MNIST, the legacy 8 × 8 digits dataset and two-coordinate datasets remain
 readable for existing projects and results. They are not extensions of the

@@ -21,11 +21,17 @@ In **Model Tools**, select the model source:
 The two checkpoint formats have different loaders. The source selector opens
 the appropriate operations; it does not convert the weights or architecture.
 
-**Profile** contains local progress, achievements and an optional Hugging Face
-connection. Visited workshops are recorded in the browser; attempts,
-achievements and saved Hub credentials belong to the installation. Credentials
-are stored on the server and are shared by people with access to that
-installation. Connecting Hugging Face does not synchronize achievements.
+Chapter projects and curriculum progress are saved automatically on the Lab
+server. Reopening a chapter restores its saved construction and recorded
+experiments. The browser also keeps a local recovery copy. Keep the server's
+data directory when restarting or replacing the installation. An interrupted
+calculation remains recorded as interrupted; reopening it does not restart training.
+
+**Profile** contains progress, achievements and an optional Hugging Face
+connection. Saved progress, attempts and achievements belong to the installation
+and are shared by browsers connected to it; they do not require a separate
+account. Hub credentials are also stored on the server and shared by people
+with access to that installation. Connecting Hugging Face does not synchronize achievements.
 Removing the profile connection leaves server environment and standard Hub
 cache credentials unchanged. Publication remains an explicit action in Model
 Tools. Interface language can be changed from any section and is remembered in
@@ -56,12 +62,19 @@ Les deux formats de sauvegarde utilisent des chargeurs distincts. Le choix de
 l’origine ouvre les opérations adaptées ; il ne convertit ni les poids ni
 l’architecture.
 
-Le **Profil** regroupe la progression locale, les succès et une connexion
-Hugging Face facultative. Les visites des ateliers sont conservées dans le
-navigateur ; les tentatives, les succès et les identifiants Hub enregistrés
-appartiennent à l’installation. Le jeton reste sur le serveur et sa connexion
-est partagée par les personnes ayant accès à cette installation. Hugging Face
-ne synchronise pas les succès. Retirer la connexion du profil laisse les
+Les projets des chapitres et la progression du cursus sont enregistrés
+automatiquement sur le serveur du Lab. Ouvrir un chapitre restaure sa construction
+et ses expériences enregistrées. Le navigateur conserve aussi une copie locale
+de récupération. Conserver le répertoire de données du serveur lors d’un
+redémarrage ou du remplacement de l’installation. Un calcul interrompu reste
+signalé comme interrompu ; le rouvrir ne relance pas l’entraînement.
+
+Le **Profil** regroupe la progression, les succès et une connexion Hugging Face
+facultative. La progression, les tentatives et les succès enregistrés appartiennent
+à l’installation et sont partagés entre les navigateurs qui s’y connectent ;
+aucun compte distinct n’est nécessaire. Le jeton Hub reste aussi sur le serveur,
+et sa connexion est partagée par les personnes ayant accès à cette installation.
+Hugging Face ne synchronise pas les succès. Retirer la connexion du profil laisse les
 identifiants de configuration et du cache standard du serveur inchangés.
 La publication reste une action explicite dans Outils LLM. La langue de
 l’interface se règle depuis chaque section et reste mémorisée dans le navigateur.
