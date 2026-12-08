@@ -266,7 +266,7 @@ export default function LanguageWorkshop({ chapterId, locale, conclusion }: { ch
   async function save(): Promise<LanguageProject> {
     const submitted=lessonProjectDefaults(copy(projectRef.current))
     if(!submitted.name)submitted.name=chapter?.title[locale]||chapterId
-    const result=await persistence.flush(submitted)
+    const result=await persistence.flush(submitted,{snapshot:true})
     setConflict(undefined);return result
   }
   const addNode = (kind: LanguageKind) => {const id=uid();update({graph:{...project.graph,nodes:[...project.graph.nodes,{id,kind,params:kind==='rms_norm'||kind==='layer_norm'?{eps:1e-5}:kind==='rope'?{base:10000}:kind==='top_k'?{aux_weight:.01,z_weight:0}:kind==='selected_attention'?{index_loss_weight:1}:{},position:{x:30+project.graph.nodes.length%4*210,y:30+Math.floor(project.graph.nodes.length/4)*125}}]}});setSelectedNode(id)}

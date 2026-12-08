@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import CurriculumLab from '../CurriculumLab'
+import { resetCurriculumTestStore } from '../../test-curriculum-store'
+
 import * as api from '../../services/education'
 import * as achievements from '../../services/achievements'
 import type { EducationProject, EducationRun } from '../../services/education'
+
+let CurriculumLab: typeof import('../CurriculumLab')['default']
 
 vi.mock('../../services/education', () => ({
   listEducationProjects: vi.fn(), saveEducationProject: vi.fn(), listEducationRuns: vi.fn(), getEducationRun: vi.fn(), startEducationRun: vi.fn(),
@@ -56,6 +59,7 @@ function captureRun(id: string, events: EducationRun['events'] = [
 }
 async function openCaptureRun(record: EducationRun, records = [record]) {
   localStorage.setItem(draftKey('02'), JSON.stringify(configuration('02')))
+  vi.mocked(api.listEducationProjects).mockResolvedValue([structuredClone(configuration('02'))])
   vi.mocked(api.listEducationRuns).mockResolvedValue(records)
   vi.mocked(api.getEducationRun).mockImplementation(async id => records.find(item => item.id === id)!)
   render(<CurriculumLab chapterId="02" />)
@@ -68,15 +72,21 @@ async function openCaptureRun(record: EducationRun, records = [record]) {
   await screen.findByRole('slider', { name: 'Capture d’entraînement' })
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear()
   window.history.replaceState(null, '', '/')
   vi.clearAllMocks()
+  await resetCurriculumTestStore()
+  CurriculumLab = (await import('../CurriculumLab')).default
   vi.mocked(api.getEducationArtifact).mockReset()
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   vi.mocked(achievements.getEducationAchievements).mockResolvedValue({ catalog_version: '1', achievements: [], totals: { unlocked: 0, total: 0, secret: 0 } })
   vi.mocked(achievements.acknowledgeEducationAchievements).mockResolvedValue()
   vi.mocked(api.listEducationProjects).mockResolvedValue([])
+  vi.mocked(api.getEducationProject).mockImplementation(async id => {
+    const chapter = id.endsWith('01') ? '01' : '02'
+    return structuredClone(configuration(chapter))
+  })
   vi.mocked(api.listEducationRuns).mockResolvedValue([])
   vi.mocked(api.saveEducationProject).mockImplementation(async project => ({ ...structuredClone(project), id: project.id || 'new-chapter-two', revision: 1 }))
   vi.mocked(api.startEducationRun).mockImplementation(async project => ({
@@ -102,10 +112,10 @@ describe('chapter two training journey', () => {
     expect(document.getElementById('numeric-try')).toBeNull()
     const curveStage = within(document.getElementById('chapter-step-3')!)
     expect(curveStage.queryByLabelText(locale === 'fr' ? 'Entraînement enregistré' : 'Saved training run')).toBeNull()
-    await waitFor(() => expect(api.listEducationProjects).toHaveBeenCalled())
-    expect(readDraft('02').graph.nodes).toEqual([])
-    expect(readDraft('02').task).toEqual({})
-    expect(readDraft('02').training).toEqual({})
+    await waitFor(() => expect((screen.getByRole('button', { name: locale === 'fr' ? 'Entraîner' : 'Train' }) as HTMLButtonElement).disabled).toBe(false))
+    expect(screen.queryByText(/^(Entrée|Input) \d+ →/)).toBeNull()
+    expect((screen.getByLabelText(locale === 'fr' ? 'Taux d’apprentissage' : 'Learning rate') as HTMLInputElement).value).toBe('')
+    expect((screen.getByLabelText(locale === 'fr' ? 'Optimiseur' : 'Optimizer') as HTMLSelectElement).value).toBe('')
     expect(api.saveEducationProject).not.toHaveBeenCalled()
     expect(api.startEducationRun).not.toHaveBeenCalled()
     expect(api.predictEducationRun).not.toHaveBeenCalled()
@@ -115,11 +125,12 @@ describe('chapter two training journey', () => {
     const source = configuration()
     localStorage.setItem(draftKey('01'), JSON.stringify(source))
     render(<CurriculumLab chapterId="02"/>)
-    expect(readDraft('02').graph.nodes).toEqual([])
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Entraîner' }) as HTMLButtonElement).disabled).toBe(false))
+    expect(screen.queryByText(/^Entrée \d+ →/)).toBeNull()
     expect(api.startEducationRun).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Reprendre le réseau du chapitre 1' }))
     await waitFor(() => expect(readDraft('02').graph).toEqual(source.graph))
-    expect(readDraft('02').id).toBeUndefined()
+    expect(readDraft('02').id).not.toBe(source.id)
     expect(readDraft('02').task.dataset).toBe('mnist')
     expect(readDraft('01')).toEqual(source)
     fireEvent.change(screen.getByLabelText('Taux d’apprentissage'), { target: { value: '.025' } })
@@ -130,7 +141,7 @@ describe('chapter two training journey', () => {
     expect(persisted.graph).toEqual(source.graph)
     expect(persisted.training.learning_rate).toBe(.025)
     expect(resume).toBeUndefined()
-    expect(api.saveEducationProject).toHaveBeenCalledTimes(1)
+    expect(api.saveEducationProject).toHaveBeenLastCalledWith(expect.objectContaining({ graph: source.graph, training: expect.objectContaining({ learning_rate: .025 }) }))
     expect(api.predictEducationRun).not.toHaveBeenCalled()
   })
 
@@ -139,17 +150,20 @@ describe('chapter two training journey', () => {
     vi.mocked(api.listEducationProjects).mockResolvedValue([source])
     render(<CurriculumLab chapterId="02"/>)
     const reuse = await screen.findByRole('button', { name: 'Reprendre le réseau du chapitre 1' })
-    expect(readDraft('02').graph.nodes).toHaveLength(0)
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Entraîner' }) as HTMLButtonElement).disabled).toBe(false))
+    expect(screen.queryByText(/^Entrée \d+ →/)).toBeNull()
     fireEvent.click(reuse)
     expect(readDraft('02').graph).toEqual(source.graph)
     expect(readDraft('02').chapter_id).toBe('02')
-    expect(api.saveEducationProject).not.toHaveBeenCalled()
+    await waitFor(() => expect(api.saveEducationProject).toHaveBeenCalledWith(expect.objectContaining({ chapter_id: '02', graph: source.graph })))
+    expect(readDraft('02').id).not.toBe(source.id)
     expect(api.startEducationRun).not.toHaveBeenCalled()
   })
 
   it('routes a captured construction error back to the chapter-one editor', async () => {
     const project = configuration('02')
     localStorage.setItem(draftKey('02'), JSON.stringify(project))
+    vi.mocked(api.listEducationProjects).mockResolvedValue([structuredClone(project)])
     const record: EducationRun = { id: 'invalid-layer', chapter_id: '02', project_id: project.id, status: 'failed',
       request: { graph: project.graph, task: project.task, training: project.training }, events: [],
       error: { code: 'dimension_error', node_id: 'scores', message: 'Fixture incompatible layer dimensions' } }
@@ -165,6 +179,7 @@ describe('chapter two training journey', () => {
   it('keeps global loss curves in step three and replays genuine before/after weights in step four', async () => {
     const project = configuration('02')
     localStorage.setItem(draftKey('02'), JSON.stringify(project))
+    vi.mocked(api.listEducationProjects).mockResolvedValue([structuredClone(project)])
     const record: EducationRun = {
       id: 'batch-study', chapter_id: '02', project_id: project.id, status: 'completed',
       request: { graph: project.graph, task: project.task, training: project.training },
@@ -280,6 +295,7 @@ describe('chapter two training journey', () => {
   it('loads the first capture when polling publishes it and retains the chosen frame as more arrive', async () => {
     const project = configuration('02')
     localStorage.setItem(draftKey('02'), JSON.stringify(project))
+    vi.mocked(api.listEducationProjects).mockResolvedValue([structuredClone(project)])
     const record = { ...captureRun('live-captures', []), status: 'running' }
     const polls: ((value: EducationRun) => void)[] = []
     let reads = 0
@@ -314,6 +330,7 @@ describe('chapter two training journey', () => {
   it('reloads a selected observation when polling publishes its artifact at the same slider position', async () => {
     const project = configuration('02')
     localStorage.setItem(draftKey('02'), JSON.stringify(project))
+    vi.mocked(api.listEducationProjects).mockResolvedValue([structuredClone(project)])
     const record = { ...captureRun('published-artifact', [{ type: 'observation', step: 1, epoch: 1, observation: captureValues(1) }]), status: 'running' }
     let publish!: (value: EducationRun) => void
     let reads = 0

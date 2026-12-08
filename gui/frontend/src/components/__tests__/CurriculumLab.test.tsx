@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import CurriculumLab from '../CurriculumLab'
+import { resetCurriculumTestStore } from '../../test-curriculum-store'
 import * as api from '../../services/education'
 import * as achievements from '../../services/achievements'
 import type { EducationProject, EducationRun } from '../../services/education'
 import { RECOMMENDED_IMAGE_AUGMENTATION } from '../../utils/image-augmentation'
+let CurriculumLab: typeof import('../CurriculumLab')['default']
 
 vi.mock('../../services/education', () => ({
   listEducationProjects: vi.fn(), saveEducationProject: vi.fn(), listEducationRuns: vi.fn(), getEducationRun: vi.fn(), startEducationRun: vi.fn(),
@@ -21,7 +22,11 @@ vi.mock('reactflow', () => ({
 }))
 
 const draft = (chapter='01') => JSON.parse(localStorage.getItem(`llmlab-education-draft:${chapter}`)!) as EducationProject
-const store = (project:EducationProject) => localStorage.setItem(`llmlab-education-draft:${project.chapter_id}`,JSON.stringify(project))
+const savedProjects = new Map<string,EducationProject>()
+const store = (project:EducationProject) => {
+  localStorage.setItem(`llmlab-education-draft:${project.chapter_id}`,JSON.stringify(project))
+  if(project.id)savedProjects.set(project.id,structuredClone(project))
+}
 const drawing = (pixel:number) => Array.from({length:784},(_,i)=>i===pixel-1?255:0)
 const configuredProject = (chapter='01'):EducationProject => ({
   id:'configured-project', revision:3, chapter_id:chapter, name:'MNIST recognizer',
@@ -45,27 +50,42 @@ const neuronResult = (options:any) => ({
   normalization:'unit',connection_view:{image:{width:28,height:28},inputs:options.inputs.map((value:number)=>value/255),weights:Array(784).fill(.1),products:options.inputs.map((value:number)=>value/255*.1)},
 })
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear()
+  savedProjects.clear()
   window.history.replaceState(null,'','/')
   vi.clearAllMocks()
+  await resetCurriculumTestStore()
+  CurriculumLab=(await import('../CurriculumLab')).default
   vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue(null)
   vi.mocked(achievements.getEducationAchievements).mockResolvedValue({catalog_version:'1',achievements:[],totals:{unlocked:0,total:0,secret:0}})
   vi.mocked(achievements.acknowledgeEducationAchievements).mockResolvedValue()
-  vi.mocked(api.listEducationProjects).mockResolvedValue([])
+  vi.mocked(api.listEducationProjects).mockReset().mockImplementation(async()=>structuredClone([...savedProjects.values()]))
+  vi.mocked(api.getEducationProject).mockReset().mockImplementation(async id=>structuredClone(savedProjects.get(id)!))
   vi.mocked(api.listEducationRuns).mockResolvedValue([])
-  vi.mocked(api.saveEducationProject).mockReset().mockImplementation(async project=>({...structuredClone(project),id:project.id||'project-1',revision:(project.revision||0)+1}))
+  vi.mocked(api.saveEducationProject).mockReset().mockImplementation(async project=>{
+    const saved={...structuredClone(project),id:project.id||'project-1',revision:(project.revision||0)+1}
+    savedProjects.set(saved.id,saved)
+    return structuredClone(saved)
+  })
   vi.mocked(api.startEducationRun).mockReset().mockImplementation(async project=>({...checkpointRun(project),id:'new-training'}))
   vi.mocked(api.inspectEducationNeuron).mockReset().mockImplementation(async (_id,options)=>neuronResult(options))
   vi.mocked(api.predictEducationRun).mockReset().mockImplementation(async (_id,inputs)=>predicted(inputs[0],7))
   vi.mocked(api.previewEducationDataset).mockReset().mockResolvedValue({dataset:'mnist',image:{width:28,height:28,pixel_max:255},splits:{train:54000,validation:6000,test:10000},examples:[]})
 })
 
+async function openWorkshop(chapterId='01',onChapter?: (id:string)=>void) {
+  const view=render(<CurriculumLab chapterId={chapterId} onChapter={onChapter}/>)
+  await waitFor(()=>expect(screen.queryByText('Chargement de l’expérience sauvegardée…')).toBeNull())
+  await waitFor(()=>expect(screen.queryByText('Loading the saved experiment…')).toBeNull())
+  return view
+}
+
 async function openCheckpointStudy(project=configuredProject(),record=checkpointRun(project)) {
   store(project)
   vi.mocked(api.listEducationRuns).mockResolvedValue([record])
   vi.mocked(api.getEducationRun).mockResolvedValue(record)
-  render(<CurriculumLab chapterId={project.chapter_id}/>)
+  await openWorkshop(project.chapter_id)
   await waitFor(()=>expect(api.getEducationRun).toHaveBeenCalledWith(record.id))
   await waitFor(()=>expect(screen.getByRole('status',{name:'État de l’entraînement'})).toBeTruthy())
   return {project,record}
@@ -87,7 +107,7 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
   it.each(['fr','en'] as const)('shows an introduction, four ordered steps, conclusion and optional exploration in %s',async locale=>{
     localStorage.setItem('llmlab-education-locale',locale)
     const onChapter=vi.fn()
-    render(<CurriculumLab chapterId="01" onChapter={onChapter}/>)
+    await openWorkshop("01",onChapter)
     const labels=locale==='fr'?[
       'Introduction','Étape 1 — Préparation du modèle','Étape 2 — Préparation des données d’entraînement','Étape 3 — Entraînement','Étape 4 — Tests','Conclusion',
     ]:[
@@ -110,11 +130,11 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
   })
 
   it('starts with only MNIST selected, an empty graph and no hidden execution or data download',async()=>{
-    render(<CurriculumLab chapterId="01"/>)
+    await openWorkshop()
     await waitFor(()=>expect(api.listEducationProjects).toHaveBeenCalled())
-    expect(draft().graph).toEqual({nodes:[],edges:[]})
-    expect(draft().task).toEqual({dataset:'mnist'})
-    expect(draft().training).toEqual({})
+    expect(screen.getByText('Ajouter une entrée, puis les couches du réseau.')).toBeTruthy()
+    expect(screen.queryAllByLabelText(/^Sélectionner la couche /)).toHaveLength(0)
+    for(const name of ['Époques','Taille de batch','Taux d’apprentissage'])expect((screen.getByLabelText(name) as HTMLInputElement).value).toBe('')
     expect(testArea().getByRole('group',{name:'Chiffre à reconnaître'}).querySelectorAll('[data-pixel]')).toHaveLength(784)
     expect(screen.queryByLabelText('Jeu de données')).toBeNull()
     expect(screen.queryByText(/Fashion/)).toBeNull()
@@ -127,9 +147,9 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
     expect(api.predictEducationRun).not.toHaveBeenCalled()
   })
 
-  it('connects and disconnects through graph ports without changing dimensions or training',()=>{
+  it('connects and disconnects through graph ports without changing dimensions or training',async()=>{
     const project=configuredProject();project.graph.edges=[];store(project)
-    render(<CurriculumLab chapterId="01"/>)
+    await openWorkshop()
     fireEvent.click(screen.getByLabelText('Choisir la sortie de 1. Entrée'))
     fireEvent.click(screen.getByLabelText('Relier à l’entrée de 2. Couche linéaire'))
     expect(draft().graph.edges).toEqual([{source:'pixels',target:'hidden'}])
@@ -141,9 +161,9 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
     expect(api.startEducationRun).not.toHaveBeenCalled()
   })
 
-  it('edits a selected layer and removes its connections with the layer',()=>{
+  it('edits a selected layer and removes its connections with the layer',async()=>{
     const project=configuredProject();store(project)
-    render(<CurriculumLab chapterId="01"/>)
+    await openWorkshop()
     fireEvent.click(screen.getByLabelText('Sélectionner la couche 2. Couche linéaire'))
     fireEvent.change(screen.getByLabelText('Nombre de neurones'),{target:{value:'32'}})
     expect(draft().graph.nodes[1].params.out_features).toBe(32)
@@ -155,7 +175,7 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
 
   it('preserves four explicit 1024-neuron layers with no connections when saving before a requested training run',async()=>{
     const project=configuredProject();project.graph={nodes:[],edges:[]};store(project)
-    const view=render(<CurriculumLab chapterId="01"/>)
+    const view=await openWorkshop()
     const construction=within(document.getElementById('numeric-network')!)
     const editor=within(document.getElementById('numeric-editor')!)
     const addLinear=construction.getByRole('button',{name:'+ Linéaire'})
@@ -172,14 +192,14 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
     expect(saved.graph.edges).toEqual([])
     expect(saved.graph.nodes.every(node=>node.params.in_features===1024&&node.params.out_features===1024)).toBe(true)
     expect(vi.mocked(api.startEducationRun).mock.calls[0][0].graph).toEqual(saved.graph)
-    view.unmount();render(<CurriculumLab chapterId="01"/>)
+    view.unmount();await openWorkshop()
     expect(draft().graph).toEqual(saved.graph)
     expect(within(document.getElementById('numeric-network')!).getAllByLabelText(/^Sélectionner la couche \d+\. Couche linéaire$/)).toHaveLength(4)
     expect((within(document.getElementById('chapter-step-3')!).getByLabelText('Époques') as HTMLInputElement).value).toBe('3')
   })
 
-  it('changes the full workshop language without altering the configured model',()=>{
-    store(configuredProject());render(<CurriculumLab chapterId="01"/>)
+  it('changes the full workshop language without altering the configured model',async()=>{
+    store(configuredProject());await openWorkshop()
     fireEvent.change(screen.getByLabelText('Language / Langue'),{target:{value:'en'}})
     expect(screen.getByRole('heading',{name:'Network'})).toBeTruthy()
     expect(screen.getByRole('button',{name:'Train'})).toBeTruthy()
@@ -189,19 +209,19 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
   })
 
   it('reports the first missing training value beside the controls without saving or starting',async()=>{
-    render(<CurriculumLab chapterId="01"/>)
+    await openWorkshop()
     fireEvent.click(screen.getByRole('button',{name:'Entraîner'}))
     const alert=await screen.findByRole('alert')
     expect(document.getElementById('chapter-step-3')!.contains(alert)).toBe(true)
     await waitFor(()=>expect(document.activeElement).toBe(screen.getByLabelText('Époques')))
-    expect(draft().training).toEqual({})
+    expect((screen.getByLabelText('Époques') as HTMLInputElement).value).toBe('')
     expect(api.saveEducationProject).not.toHaveBeenCalled()
     expect(api.startEducationRun).not.toHaveBeenCalled()
   })
 
   it('keeps essential MNIST normalization and image variations active on each new training run',async()=>{
     const project=configuredProject();project.training={...project.training,seed:123,epochs:7,batch_size:32,learning_rate:.002,device:'cuda'};store(project)
-    render(<CurriculumLab chapterId="01"/>)
+    await openWorkshop()
     expect(screen.getByText('Variations d’images activées')).toBeTruthy()
     fireEvent.click(screen.getByRole('button',{name:'Entraîner'}))
     await waitFor(()=>expect(api.startEducationRun).toHaveBeenCalledTimes(1))
@@ -216,7 +236,7 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
 
   it('defaults the random seed and introductory Adam settings while preserving explicit training values',async()=>{
     const project=configuredProject();project.training={epochs:4,batch_size:16,learning_rate:.003,device:'cpu'};store(project)
-    render(<CurriculumLab chapterId="01"/>)
+    await openWorkshop()
     fireEvent.click(screen.getByRole('button',{name:'Entraîner'}))
     await waitFor(()=>expect(api.startEducationRun).toHaveBeenCalledTimes(1))
     expect(vi.mocked(api.startEducationRun).mock.calls[0][0].training).toEqual({...project.training,seed:42,optimizer:'adam',weight_decay:0})
@@ -239,7 +259,7 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
     vi.mocked(api.getEducationRun).mockResolvedValue(record)
     vi.mocked(api.getEducationProject).mockResolvedValue(project)
     window.history.replaceState(null,'','/#view=curriculum&chapter=01&attempt=proof-run')
-    render(<CurriculumLab chapterId="01"/>)
+    await openWorkshop()
     await screen.findByText('Modèle prêt !')
     expect(api.getEducationRun).toHaveBeenCalledWith('proof-run')
     expect(api.getEducationProject).toHaveBeenCalledWith('proof-project')
@@ -356,24 +376,77 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
 
   it('keeps graph edits made while training saves an earlier configuration and adopts the saved identity',async()=>{
     let finish!:(project:EducationProject)=>void
-    vi.mocked(api.saveEducationProject).mockImplementation(()=>new Promise(resolve=>{finish=resolve}))
+    vi.mocked(api.saveEducationProject).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}))
     const project=configuredProject();delete project.id;delete project.revision;store(project)
-    render(<CurriculumLab chapterId="01"/>)
+    await openWorkshop()
     fireEvent.click(screen.getByRole('button',{name:'Entraîner'}))
     await waitFor(()=>expect(api.saveEducationProject).toHaveBeenCalledTimes(1))
     fireEvent.click(screen.getByLabelText('Sélectionner la couche 2. Couche linéaire'))
     fireEvent.change(screen.getByLabelText('Nombre de neurones'),{target:{value:'32'}})
     await act(async()=>finish({...vi.mocked(api.saveEducationProject).mock.calls[0][0],id:'project-1',revision:4}))
+    await waitFor(()=>expect(api.startEducationRun).toHaveBeenCalledTimes(1))
     expect(draft().graph.nodes[1].params.out_features).toBe(32)
-    expect(draft().id).toBe('project-1');expect(draft().revision).toBe(4)
+    expect(draft().id).toBe('project-1');expect(draft().revision).toBeGreaterThanOrEqual(4)
     expect(vi.mocked(api.startEducationRun).mock.calls[0][0].graph.nodes[1].params.out_features).toBe(16)
     expect((testArea().getByRole('button',{name:'Prédire'}) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('does not train changed settings when an older autosave succeeds but saving the requested configuration fails',async()=>{
+    let finishOlder!:(project:EducationProject)=>void,failRequested!:(error:Error)=>void
+    vi.mocked(api.saveEducationProject)
+      .mockImplementationOnce(()=>new Promise(resolve=>{finishOlder=resolve}))
+      .mockImplementationOnce(()=>new Promise((_resolve,reject)=>{failRequested=reject}))
+    const project=configuredProject();delete project.id;delete project.revision;store(project)
+    await openWorkshop()
+    await waitFor(()=>expect(api.saveEducationProject).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByLabelText('Sélectionner la couche 2. Couche linéaire'))
+    fireEvent.change(screen.getByLabelText('Nombre de neurones'),{target:{value:'32'}})
+    fireEvent.click(screen.getByLabelText('Sélectionner la couche 4. Couche linéaire'))
+    fireEvent.change(screen.getByLabelText('Dimension d’entrée'),{target:{value:'32'}})
+    fireEvent.click(screen.getByRole('button',{name:'Entraîner'}))
+    await act(async()=>finishOlder({...vi.mocked(api.saveEducationProject).mock.calls[0][0],id:'project-1',revision:1}))
+    await waitFor(()=>expect(api.saveEducationProject).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(api.saveEducationProject).mock.calls[1][0].graph.nodes[1].params.out_features).toBe(32)
+    expect(api.startEducationRun).not.toHaveBeenCalled()
+    await act(async()=>failRequested(new Error('Requested configuration could not be saved')))
+    expect(await screen.findByText(/Requested configuration could not be saved/)).toBeTruthy()
+    expect(api.startEducationRun).not.toHaveBeenCalled()
+    expect(draft().graph.nodes[1].params.out_features).toBe(32)
+    expect(draft().graph.nodes[3].params.in_features).toBe(32)
+  })
+
+  it('trains the explicitly requested settings after an older autosave while retaining subsequent edits',async()=>{
+    let finishOlder!:(project:EducationProject)=>void,finishRequested!:(project:EducationProject)=>void
+    vi.mocked(api.saveEducationProject)
+      .mockImplementationOnce(()=>new Promise(resolve=>{finishOlder=resolve}))
+      .mockImplementationOnce(()=>new Promise(resolve=>{finishRequested=resolve}))
+    const project=configuredProject();delete project.id;delete project.revision;store(project)
+    await openWorkshop()
+    await waitFor(()=>expect(api.saveEducationProject).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByLabelText('Sélectionner la couche 2. Couche linéaire'))
+    fireEvent.change(screen.getByLabelText('Nombre de neurones'),{target:{value:'24'}})
+    fireEvent.click(screen.getByLabelText('Sélectionner la couche 4. Couche linéaire'))
+    fireEvent.change(screen.getByLabelText('Dimension d’entrée'),{target:{value:'24'}})
+    fireEvent.click(screen.getByRole('button',{name:'Entraîner'}))
+    await act(async()=>finishOlder({...vi.mocked(api.saveEducationProject).mock.calls[0][0],id:'project-1',revision:1}))
+    await waitFor(()=>expect(api.saveEducationProject).toHaveBeenCalledTimes(2))
+    const requested=vi.mocked(api.saveEducationProject).mock.calls[1][0]
+    expect(requested.graph.nodes[1].params.out_features).toBe(24)
+    expect(api.startEducationRun).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByLabelText('Sélectionner la couche 2. Couche linéaire'))
+    fireEvent.change(screen.getByLabelText('Nombre de neurones'),{target:{value:'32'}})
+    await act(async()=>finishRequested({...requested,id:'project-1',revision:2}))
+    await waitFor(()=>expect(api.startEducationRun).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(api.startEducationRun).mock.calls[0][0].graph).toEqual(requested.graph)
+    expect(draft().graph.nodes[1].params.out_features).toBe(32)
+    expect(draft().id).toBe('project-1')
   })
 
   it('shows a revision conflict and replaces the local draft only when saved settings are reloaded',async()=>{
     const current={...configuredProject(),revision:4,name:'Saved elsewhere',graph:{nodes:[],edges:[]}}
     vi.mocked(api.saveEducationProject).mockRejectedValue({response:{status:409,data:{detail:{message:'A newer saved version exists',current}}}})
-    store(configuredProject());render(<CurriculumLab chapterId="01"/>)
+    store(configuredProject());await openWorkshop()
+    fireEvent.change(screen.getByLabelText('Époques'),{target:{value:'4'}})
     fireEvent.click(screen.getByRole('button',{name:'Entraîner'}))
     expect(await screen.findByText(/A newer saved version exists/)).toBeTruthy()
     expect(draft().graph.nodes).toHaveLength(4)
@@ -387,7 +460,7 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
     const project=configuredProject(),active=checkpointRun(project,'running');store(project)
     vi.mocked(api.startEducationRun).mockResolvedValue(active)
     vi.mocked(api.getEducationRun).mockResolvedValue({...active,status:'error',error:{code:'dimension_mismatch',message:'EducationError: Layer expects 512 inputs; its predecessor outputs 784.',node_id:'hidden'},events:[...active.events,{type:'metric',step:3000,epoch:1,train_loss:.13,validation_loss:.179}]})
-    render(<CurriculumLab chapterId="01"/>);fireEvent.click(screen.getByRole('button',{name:'Entraîner'}))
+    await openWorkshop();fireEvent.click(screen.getByRole('button',{name:'Entraîner'}))
     const alert=await screen.findByRole('alert')
     expect(document.getElementById('chapter-step-3')!.contains(alert)).toBe(true)
     expect(within(alert).getByText('Cette couche attend 512 valeurs, mais la précédente en produit 784.')).toBeTruthy()
@@ -404,7 +477,7 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
   ] as const)('shows a terminal failure immediately without a detail disclosure',async(error,message)=>{
     store(configuredProject())
     vi.mocked(api.startEducationRun).mockResolvedValue({id:'failed-at-start',status:'error',events:[],error})
-    render(<CurriculumLab chapterId="01"/>);fireEvent.click(screen.getByRole('button',{name:'Entraîner'}))
+    await openWorkshop();fireEvent.click(screen.getByRole('button',{name:'Entraîner'}))
     const alert=await screen.findByRole('alert')
     expect(alert.textContent).toContain(message)
     expect(within(alert).getByRole('link',{name:'Détails de l’erreur'})).toBeTruthy()
@@ -414,7 +487,7 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
 
   it('reports a rejected launch beside the training controls',async()=>{
     store(configuredProject());vi.mocked(api.startEducationRun).mockRejectedValue(new Error('Training service unavailable'))
-    render(<CurriculumLab chapterId="01"/>);fireEvent.click(screen.getByRole('button',{name:'Entraîner'}))
+    await openWorkshop();fireEvent.click(screen.getByRole('button',{name:'Entraîner'}))
     const alert=await screen.findByRole('alert')
     expect(alert.textContent).toContain('Training service unavailable')
     expect(document.getElementById('chapter-step-3')!.contains(alert)).toBe(true)
@@ -423,10 +496,13 @@ describe('MNIST learning journey',{timeout:10_000},()=>{
 })
 
 describe('MNIST data and generalization chapters',{timeout:10_000},()=>{
-  it('keeps an empty chapter-three workshop at 28 by 28 without choosing a model or training settings',()=>{
-    render(<CurriculumLab chapterId="03"/>)
+  it('keeps an empty chapter-three workshop at 28 by 28 without choosing a model or training settings',async()=>{
+    await openWorkshop("03")
     expect(screen.getByRole('group',{name:'Exemple à ajouter'}).querySelectorAll('[data-pixel]')).toHaveLength(784)
-    expect(draft('03').task).toEqual({});expect(draft('03').training).toEqual({})
+    expect(screen.getByRole('button',{name:'Construire le réseau au chapitre 1'})).toBeTruthy()
+    expect(screen.getByText('Reprendre d’abord le réseau et les données de l’étape précédente.')).toBeTruthy()
+    expect(screen.queryAllByLabelText(/^Sélectionner la couche /)).toHaveLength(0)
+    expect((screen.getByLabelText('Époques') as HTMLInputElement).value).toBe('')
     expect((screen.getByRole('button',{name:'Ajouter l’exemple'}) as HTMLButtonElement).disabled).toBe(true)
     expect(api.previewEducationDataset).not.toHaveBeenCalled()
     expect(api.startEducationRun).not.toHaveBeenCalled()
@@ -436,7 +512,7 @@ describe('MNIST data and generalization chapters',{timeout:10_000},()=>{
     const project=configuredProject('03')
     const first={inputs:drawing(5),label:2,split:'train' as const},second={inputs:drawing(9),label:8,split:'test' as const}
     project.task.personal_samples=[first,second];store(project)
-    render(<CurriculumLab chapterId="03"/>)
+    await openWorkshop("03")
     fireEvent.click(screen.getByRole('button',{name:'Modifier'}))
     expect((screen.getByLabelText('Étiquette attendue') as HTMLSelectElement).value).toBe('2')
     expect(screen.getByLabelText('Exemple à ajouter 5').getAttribute('title')).toBe('5: 255')
@@ -462,10 +538,10 @@ describe('MNIST data and generalization chapters',{timeout:10_000},()=>{
     expect(api.startEducationRun).not.toHaveBeenCalled()
   })
 
-  it.each(['02','03','04'])('migrates a legacy chapter %s construction explicitly and keeps its old examples separately',chapter=>{
+  it.each(['02','03','04'])('migrates a legacy chapter %s construction explicitly and keeps its old examples separately',async chapter=>{
     const project=configuredProject(chapter)
     const legacy={...project,chapter_id:chapter,task:{dataset:'fashion_mnist',normalization:'unit',personal_samples:[{inputs:drawing(10),label:3,split:'train' as const}]}}
-    store(legacy);render(<CurriculumLab chapterId={legacy.chapter_id}/>)
+    store(legacy);await openWorkshop(legacy.chapter_id)
     expect(draft(legacy.chapter_id).task.dataset).toBe('fashion_mnist')
     fireEvent.click(screen.getByRole('button',{name:'Reprendre ce réseau avec MNIST'}))
     expect(draft(legacy.chapter_id).task.dataset).toBe('mnist')

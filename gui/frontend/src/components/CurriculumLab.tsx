@@ -401,26 +401,25 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
   const metricLabels: Record<string,string> = { step:t('Mise à jour','Update'), epoch:t('Époque','Epoch'), train_loss:t('Perte entraînement','Training loss'), validation_loss:t('Perte validation','Validation loss'), train_accuracy:t('Exactitude entraînement','Training accuracy'), validation_accuracy:t('Exactitude validation','Validation accuracy') }
   const graphNodes = project.graph.nodes.map((node, i) => ({ id: node.id, type: 'educational', position: node.position || { x: 25 + i % 4 * 205, y: 30 + Math.floor(i / 4) * 110 }, selected: node.id === selectedNode, data: { ...node, title: nodeTitle(node), summary: nodeSummary(node), error: !!run?.error && typeof run.error === 'object' && run.error.node_id === node.id } }))
   const graphEdges = project.graph.edges.map(edge => ({ ...edge, id: `e-${edge.source}-${edge.target}` }))
-  const save = async (): Promise<EducationProject> => {
-    const result=await persistence.flush()
+  const save = async (snapshot=false): Promise<EducationProject> => {
+    const result=await persistence.flush(undefined,{snapshot})
     setSaved(true);setConflict(undefined);setProjects(previous=>[result,...previous.filter(item=>item.id!==result.id)])
     return result
   }
   const act = async (action: () => Promise<unknown>,isCurrent:()=>boolean=()=>true) => {const session=projectSession.current;setBusy(true);setError('');try{await action()}catch(problem:any){if(projectSession.current!==session||!isCurrent())return;setError(api.educationError(problem));if(problem?.response?.status===409)setConflict(problem.response.data.detail?.current)}finally{if(projectSession.current===session)setBusy(false)}}
-  const start = (resumeRunId?: string) => {if(!requireSettings('training'))return;const session=projectSession.current;setStartError('');setStartingTraining(true);return act(async () => {try{const persisted = await save(); const result = await api.startEducationRun(persisted, resumeRunId);if(projectSession.current!==session)return;setRun(result); setRuns(previous => [result, ...previous]); setObservationIndex(''); setPrediction(undefined)}catch(problem){if(projectSession.current===session)setStartError(api.educationError(problem));throw problem} }).finally(()=>{if(projectSession.current===session)setStartingTraining(false)})}
+  const start = (resumeRunId?: string) => {if(!requireSettings('training'))return;const session=projectSession.current;setStartError('');setStartingTraining(true);return act(async () => {try{const persisted = await save(true); const result = await api.startEducationRun(persisted, resumeRunId);if(projectSession.current!==session)return;setRun(result); setRuns(previous => [result, ...previous]); setObservationIndex(''); setPrediction(undefined)}catch(problem){if(projectSession.current===session)setStartError(api.educationError(problem));throw problem} }).finally(()=>{if(projectSession.current===session)setStartingTraining(false)})}
   const startLearning = () => {
     if(activeId!=='01'&&project.task.dataset!=='mnist'){setError(t('Reprendre une configuration MNIST avant de lancer cet entraînement.','Reuse a MNIST configuration before starting this training run.'));return}
     const effective:EducationProject={...project,task:activeId==='03'||activeId==='04'?studyTask(project.task):learningTask(activeId==='01'?{...project.task,dataset:'mnist'}:project.task),training:{...project.training,optimizer:activeId==='01'?'adam':activeId==='03'||activeId==='04'?project.training.optimizer||'adam':project.training.optimizer,weight_decay:activeId==='04'?project.training.weight_decay??0:0,seed:typeof project.training.seed==='number'&&Number.isSafeInteger(project.training.seed)?project.training.seed:42}}
     const issues=numericSettingsIssues(effective,'training')
     if(issues.length){setError(issues[0].message[locale]);window.setTimeout(()=>focusSetting(issues[0].field),0);return}
-    const session=projectSession.current,generation=editGeneration.current,selection=++runSelection.current,reference=activeId==='04'?studyReference:readStudyBaseline(project)||studyBaseline
+    const session=projectSession.current,selection=++runSelection.current,reference=activeId==='04'?studyReference:readStudyBaseline(project)||studyBaseline
     setStartError('');setStartingTraining(true)
     void act(async()=>{
       try{
-        const persisted=await persistence.flush(effective)
+        const persisted=await persistence.flush(effective,{snapshot:true})
         writeStudyBaseline(persisted,reference)
         if(projectSession.current!==session)return
-        setProject(current=>editGeneration.current===generation?persisted:{...current,id:persisted.id,revision:persisted.revision})
         setProjects(previous=>[persisted,...previous.filter(item=>item.id!==persisted.id)])
         const result=await api.startEducationRun(persisted)
         if(projectSession.current!==session||runSelection.current!==selection)return
@@ -737,7 +736,7 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
   const learningError=learningFailure?<div ref={failureRef} tabIndex={-1} role="alert" className="mt-3 rounded-lg border border-rose-700 bg-rose-950/30 p-3 text-sm text-rose-100">
     <p>{localizeError(learningFailure,locale)}</p>
     {typeof runError==='object'&&runError?.node_id&&<button className={`${button} mt-2`} onClick={()=>{if(chapter?.id!=='01'){openChapter('01');return}setSelectedNode(runError.node_id);revealElement('numeric-editor')?.scrollIntoView?.({block:'center',behavior:'smooth'})}}>{chapter?.id!=='01'?t('Corriger le réseau au chapitre 1','Correct the network in chapter 1'):t('Corriger la couche','Correct the layer')}</button>}
-    {conflict&&<button className={`${button} mt-2`} onClick={()=>{setProject(conflict);setConflict(undefined);setError('')}}>{t('Recharger les réglages enregistrés','Reload saved settings')}</button>}
+    {conflict&&<button className={`${button} mt-2`} onClick={()=>{persistence.restore(clone(conflict));setConflict(undefined);setError('')}}>{t('Recharger les réglages enregistrés','Reload saved settings')}</button>}
     {run&&terminalFailure&&<a href={api.educationLogUrl(run.id)} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs underline">{t('Détails de l’erreur','Error details')}</a>}
   </div>:null
   const learningControls=isFoundation?<>
@@ -871,7 +870,7 @@ export default function CurriculumLab({ chapterId, onChapter }: { chapterId?: st
     {activeId&&Number(activeId)<5&&!persistence.ready&&!persistence.error&&<p role="status" className="mb-3 text-xs text-slate-400">{t('Chargement de l’expérience sauvegardée…','Loading the saved experiment…')}</p>}
     {activeId&&Number(activeId)<5&&persistence.saving&&<p role="status" className="mb-3 text-xs text-slate-400">{t('Enregistrement automatique…','Saving automatically…')}</p>}
     {(progressError||baselineMemory.error||activeId&&Number(activeId)<5&&persistence.error)&&<div role="alert" className="mb-3 rounded-lg border border-amber-700 p-3 text-xs text-amber-200"><p>{activeId&&Number(activeId)<5&&persistence.error||baselineMemory.error||t('La progression n’a pas pu être enregistrée. Les changements restent en attente.','Progress could not be saved. Changes remain pending.')}</p><button className={`${button} mt-2`} onClick={()=>{void persistence.retry().catch(()=>{});void baselineMemory.retry();void retryCurriculumState().then(()=>setProgressError(false)).catch(()=>setProgressError(true))}}>{t('Réessayer la sauvegarde','Retry saving')}</button></div>}
-    {error && !isFoundation && !isDataStudy && <div role="alert" className="mb-4 whitespace-pre-wrap rounded-xl border border-rose-500/50 bg-rose-950/40 p-4 text-sm text-rose-200">{error}{conflict && <button className={`${button} ml-3`} onClick={() => { setProject(conflict); setConflict(undefined); setError('') }}>{t('Recharger la version enregistrée', 'Reload saved version')}</button>}</div>}
+    {error && !isFoundation && !isDataStudy && <div role="alert" className="mb-4 whitespace-pre-wrap rounded-xl border border-rose-500/50 bg-rose-950/40 p-4 text-sm text-rose-200">{error}{conflict && <button className={`${button} ml-3`} onClick={() => { persistence.restore(clone(conflict)); setConflict(undefined); setError('') }}>{t('Recharger la version enregistrée', 'Reload saved version')}</button>}</div>}
     {!chapter ? <><CurriculumIndex locale={locale} progress={progress} resumeChapterId={resumeChapter} onOpen={openChapter}/><CurriculumContinuation/></> : <>
       <div className="mb-4 flex flex-wrap items-center gap-2"><button className={button} onClick={() => { setActiveId(undefined); onChapter?.('') }}>{t('← Tous les chapitres', '← All chapters')}</button><label className="text-sm text-slate-400">{t('Chapitre', 'Chapter')} <select aria-label={t('Choisir un chapitre', 'Choose a chapter')} value={activeId} onChange={event => openChapter(event.target.value)} className={`${field} ml-2 inline w-auto`}>{CURRICULUM_THEMES.map(theme=><optgroup key={theme.id} label={theme.title[locale]}>{theme.chapterIds.map(id=>CHAPTERS.find(item=>item.id===id)!).map(item=><option key={item.id} value={item.id}>{item.number}. {item.title[locale]}</option>)}</optgroup>)}</select></label></div>
       {chapter.availability === 'planned' ? <section className={panel}><h2 className="text-xl">{t('Chapitre à venir', 'Chapter coming later')}</h2><p className="mt-3 text-slate-300">{chapter.objective[locale]}</p></section> : <>

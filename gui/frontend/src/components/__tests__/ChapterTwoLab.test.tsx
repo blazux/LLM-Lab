@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import CurriculumLab from '../CurriculumLab'
+import { resetCurriculumTestStore } from '../../test-curriculum-store'
+
 import * as api from '../../services/education'
 import * as achievements from '../../services/achievements'
 import type { EducationProject, EducationRun } from '../../services/education'
+
+let CurriculumLab: typeof import('../CurriculumLab')['default']
 
 vi.mock('../../services/education', () => ({
   listEducationProjects: vi.fn(), saveEducationProject: vi.fn(), listEducationRuns: vi.fn(),
@@ -60,6 +63,7 @@ function capture() {
 }
 async function openStudy(records: EducationRun[]) {
   localStorage.setItem('llmlab-education-draft:02', JSON.stringify(draft()))
+  vi.mocked(api.listEducationProjects).mockResolvedValue([structuredClone(draft())])
   vi.mocked(api.listEducationRuns).mockResolvedValue(records)
   vi.mocked(api.getEducationRun).mockImplementation(async id => records.find(record => record.id === id)!)
   render(<CurriculumLab chapterId="02"/>)
@@ -67,14 +71,18 @@ async function openStudy(records: EducationRun[]) {
   await screen.findByRole('slider', { name: 'Capture d’entraînement' })
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear()
   window.history.replaceState(null, '', '/')
   vi.clearAllMocks()
+  await resetCurriculumTestStore()
+  CurriculumLab = (await import('../CurriculumLab')).default
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   vi.mocked(achievements.getEducationAchievements).mockResolvedValue({ catalog_version: '1', achievements: [], totals: { unlocked: 0, total: 0, secret: 0 } })
   vi.mocked(achievements.acknowledgeEducationAchievements).mockResolvedValue()
   vi.mocked(api.listEducationProjects).mockResolvedValue([])
+  vi.mocked(api.getEducationProject).mockImplementation(async () => structuredClone(draft()))
+  vi.mocked(api.saveEducationProject).mockImplementation(async project => ({ ...structuredClone(project), id: project.id || 'new-chapter-two', revision: (project.revision || 0) + 1 }))
   vi.mocked(api.listEducationRuns).mockResolvedValue([])
   vi.mocked(api.getEducationArtifact).mockReset().mockResolvedValue(capture())
 })

@@ -18,7 +18,8 @@ interface Options<T extends CurriculumProjectShape> {
   enabled?:boolean
 }
 type Pending<T>={project:T;visibleSignature:string}
-type Session<T extends CurriculumProjectShape>={current:T; initialSignature:string; pending?:Pending<T>; server?:T; lastSaved:string; ready:boolean; blocked:boolean; issue:string; localIssue?:string; epoch:number; flight?:Promise<T>; loading?:Promise<void>; timer?:ReturnType<typeof setTimeout>;retry?:ReturnType<typeof setTimeout>;delay:number; alive:boolean; local:boolean;creationUncertain?:boolean;options?:Options<T>;notify?:()=>void}
+type Snapshot<T>=Pending<T>&{resolve:(value:T)=>void;reject:(error:unknown)=>void}
+type Session<T extends CurriculumProjectShape>={current:T; initialSignature:string; pending?:Pending<T>; server?:T; lastSaved:string; ready:boolean; blocked:boolean; issue:string; localIssue?:string; epoch:number; flight?:Promise<T>; snapshots?:Snapshot<T>[]; loading?:Promise<void>; timer?:ReturnType<typeof setTimeout>;retry?:ReturnType<typeof setTimeout>;delay:number; alive:boolean; local:boolean;creationUncertain?:boolean;options?:Options<T>;notify?:()=>void}
 const sessions=new Map<string,unknown>()
 const copy=<T,>(value:T):T=>JSON.parse(JSON.stringify(value))
 const text=(fr:string,en:string)=>readLocale()==='fr'?fr:en
@@ -74,22 +75,27 @@ export function useCurriculumPersistence<T extends CurriculumProjectShape>(optio
     const current=session.current
     if(content(current)===signature||content(current)===submitted.visibleSignature)apply(result)
     else apply({...current,id:result.id,revision:result.revision})
-    if(session.pending===submitted)session.pending=content(session.current)===session.lastSaved?undefined:{project:copy(session.current),visibleSignature:content(session.current)}
+    if(session.pending===submitted||session.pending&&content(session.pending.project)===signature)session.pending=content(session.current)===session.lastSaved?undefined:{project:copy(session.current),visibleSignature:content(session.current)}
     else if(session.pending)session.pending.project={...session.pending.project,id:result.id,revision:result.revision}
     retain(session.pending?.project||result,!!session.pending)
     if(result.id)void updateChapterProgress(result.chapter_id,{project_id:result.id}).catch(()=>{})
+    for(const snapshot of [...session.snapshots||[]])if(sameSubmission(snapshot.project,result)){
+      session.snapshots=session.snapshots!.filter(item=>item!==snapshot)
+      snapshot.resolve({...result,...snapshot.project,id:result.id,revision:result.revision})
+    }
   }
   const persist=async():Promise<T>=>{
     if(session.flight)return session.flight
     if(session.blocked)throw new Error(session.issue)
     if(!session.ready){await hydrate();if(!session.ready||session.blocked)throw new Error(session.issue)}
     if(session.flight)return session.flight
-    if(!session.pending)return session.current
+    if(!session.pending&&!session.snapshots?.length)return session.current
     session.flight=(async()=>{
       try{
-        while(session.pending&&!session.blocked){
-          const submitted=session.pending,epoch=session.epoch
+        while((session.snapshots?.length||session.pending)&&!session.blocked){
+          const snapshot=session.snapshots?.[0],submitted=snapshot||session.pending!,epoch=session.epoch
           const value=copy(submitted.project)
+          if(snapshot&&session.server&&!value.id)value.id=session.server.id
           if(session.server&&session.server.id===value.id)value.revision=session.server.revision
           const signature=content(value)
           const save=session.options?.saveProject||((item:T)=>api.saveEducationProject(item as unknown as api.EducationProject) as unknown as Promise<T>)
@@ -115,6 +121,10 @@ export function useCurriculumPersistence<T extends CurriculumProjectShape>(optio
           }
         }
         return session.current
+      }catch(error){
+        for(const snapshot of session.snapshots||[])snapshot.reject(error)
+        session.snapshots=[]
+        throw error
       }finally{session.flight=undefined;publish()}
     })()
     publish()
@@ -191,19 +201,28 @@ export function useCurriculumPersistence<T extends CurriculumProjectShape>(optio
     if(session.timer)clearTimeout(session.timer)
     session.timer=setTimeout(()=>{session.timer=undefined;void persist().catch(()=>{})},500)
     return()=>{if(session.timer)clearTimeout(session.timer)}
-  },[session,enabled,signature,project.id,project.revision])
-  const flush=useCallback(async(override?:T):Promise<T>=>{
+  },[session,enabled,signature,project.id,project.revision,status.ready])
+  const flush=useCallback(async(override?:T,flushOptions?:{snapshot?:boolean}):Promise<T>=>{
     if(!enabled)return override||latest.current.project
     if(latest.current.chapterId!==chapterId||latest.current.project.chapter_id!==chapterId)throw new Error(text('Le chapitre ouvert a changé.','The open chapter changed.'))
     if(session.timer){clearTimeout(session.timer);session.timer=undefined}
-    const value=override||latest.current.project
+    const value=copy(override||latest.current.project)
     if(content(value)!==session.lastSaved||!value.id)queue(value,content(latest.current.project))
     if(!session.ready)await hydrate()
     if(session.blocked)throw new Error(session.issue)
-    return persist()
+    if(!flushOptions?.snapshot)return persist()
+    if(session.server&&sameSubmission(value,session.server))return {...session.server,...value,id:session.server.id,revision:session.server.revision}
+    // Keep an explicit training snapshot ahead of later, coalesced draft edits.
+    return new Promise<T>((resolve,reject)=>{
+      session.snapshots??=[]
+      session.snapshots.push({project:value,visibleSignature:content(latest.current.project),resolve,reject})
+      void persist().catch(()=>{})
+    })
   },[session,enabled])
   const restore=useCallback((value:T,restoreOptions?:{dirty?:boolean})=>{
     if(value.chapter_id!==chapterId)throw new Error(text('Ouvrir le chapitre correspondant avant de restaurer cet atelier.','Open the matching chapter before restoring this workshop.'))
+    for(const snapshot of session.snapshots||[])snapshot.reject(new Error(text('L’atelier ouvert a changé.','The open workshop changed.')))
+    session.snapshots=[]
     session.epoch++;if(session.timer)clearTimeout(session.timer);if(session.retry)clearTimeout(session.retry)
     session.timer=undefined;session.retry=undefined;session.loading=undefined;session.issue='';session.blocked=false;session.ready=true;session.current=copy(value)
     session.server=value.id?copy(value):undefined;session.lastSaved=value.id&&!restoreOptions?.dirty?content(value):''
